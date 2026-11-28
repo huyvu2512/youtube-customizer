@@ -25,7 +25,12 @@
 ---
 
 <div align="center">
-  <img src="assets/preview.png" alt="Giao diện YouTube Customizer" width="480">
+
+| 1. Giao diện | 2. Bộ lọc | 3. Trình phát | 4. Tối ưu |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/preview.png" alt="Tab Giao diện" width="220"> | <img src="assets/preview1.png" alt="Tab Bộ lọc" width="220"> | <img src="assets/preview2.png" alt="Tab Trình phát" width="220"> | <img src="assets/preview3.png" alt="Tab Tối ưu" width="220"> |
+| Chia 3–5 cột lưới video, Logo Premium, Ambilight, 20 ngôn ngữ, Live Chat Ngang/Nổi và thông số phát thời gian thực. | Ẩn Shorts, Playables, Hội viên, bài cộng đồng, quảng cáo tìm kiếm, Khám phá, Shopping và Mix/Playlist. | Ẩn thẻ kết thúc, watermark, banner thông báo, tự thu gọn chat, đồng bộ Live, tua Live DVR và ẩn emoji Live Chat. | Ép độ phân giải (Auto–2K), chặn tự dừng, tắt chia đoạn video, dọn RAM Live Chat, phím tắt, Radio và chặn AV1. |
+
 </div>
 
 ---
@@ -75,7 +80,7 @@ Phiên bản **v3.9.42** tự động ẩn tin nhắn từ Nightbot và các cha
 
 ```text
  youtube-customizer/
- ├── assets/preview.png
+ ├── assets/                   # Ảnh minh họa (preview.png, preview1.png–preview3.png)
  ├── CHANGELOG.md
  ├── scripts/build.js
  ├── src/

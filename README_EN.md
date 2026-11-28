@@ -25,7 +25,12 @@
 ---
 
 <div align="center">
-  <img src="assets/preview.png" alt="YouTube Customizer Interface" width="480">
+
+| 1. Interface | 2. Filter | 3. Player | 4. Optimize |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/preview.png" alt="Interface Tab" width="220"> | <img src="assets/preview1.png" alt="Filter Tab" width="220"> | <img src="assets/preview2.png" alt="Player Tab" width="220"> | <img src="assets/preview3.png" alt="Optimize Tab" width="220"> |
+| Configure 3–5 grid columns, Premium Logo, Ambient Light, 20 languages, Danmaku/Float Live Chat, and real-time playback stats. | Hide Shorts, Playables, Members-Only videos, Community posts, Search ads, Explore shelves, YouTube Shopping, and Mixes/Playlists. | Hide Endscreen cards, channel watermark, promo banners, auto-collapse chat, Auto Live Sync, Live DVR rewind, and chat emojis. | Lock startup quality (Auto–2K), prevent auto-pause, disable video chapters, Live Chat memory GC, shortcuts, Radio mode, and block AV1. |
+
 </div>
 
 ---
@@ -75,7 +80,7 @@ Source modules live in `src/`; `youtube_customizer.js` is the generated distribu
 
 ```text
  youtube-customizer/
- ├── assets/preview.png
+ ├── assets/                   # Preview screenshots (preview.png, preview1.png–preview3.png)
  ├── CHANGELOG.md
  ├── scripts/build.js
  ├── src/
