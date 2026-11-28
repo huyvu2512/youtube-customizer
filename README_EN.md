@@ -24,14 +24,28 @@
 
 ---
 
-<div align="center">
-
-| 1. Interface | 2. Filter | 3. Player | 4. Optimize |
-| :---: | :---: | :---: | :---: |
-| <img src="assets/preview.png" alt="Interface Tab" width="220"> | <img src="assets/preview1.png" alt="Filter Tab" width="220"> | <img src="assets/preview2.png" alt="Player Tab" width="220"> | <img src="assets/preview3.png" alt="Optimize Tab" width="220"> |
-| Configure 3–5 grid columns, Premium Logo, Ambient Light, 20 languages, Danmaku/Float Live Chat, and real-time playback stats. | Hide Shorts, Playables, Members-Only videos, Community posts, Search ads, Explore shelves, YouTube Shopping, and Mixes/Playlists. | Hide Endscreen cards, channel watermark, promo banners, auto-collapse chat, Auto Live Sync, Live DVR rewind, and chat emojis. | Lock startup quality (Auto–2K), prevent auto-pause, disable video chapters, Live Chat memory GC, shortcuts, Radio mode, and block AV1. |
-
-</div>
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/preview.png" alt="Interface Tab" width="340"><br>
+      <sub><b>1. Interface</b> — 3–5 columns, Ambilight, 20 languages, Live Chat &amp; stats</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/preview1.png" alt="Filter Tab" width="340"><br>
+      <sub><b>2. Filter</b> — Hide Shorts, Playables, Members, Community, Ads &amp; Mixes</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/preview2.png" alt="Player Tab" width="340"><br>
+      <sub><b>3. Player</b> — Hide endscreens, watermark, banners, Live Sync &amp; DVR rewind</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/preview3.png" alt="Optimize Tab" width="340"><br>
+      <sub><b>4. Optimize</b> — Quality preference, anti-pause, no chapters, shortcuts &amp; AV1</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

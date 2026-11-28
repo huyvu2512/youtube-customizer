@@ -24,14 +24,28 @@
 
 ---
 
-<div align="center">
-
-| 1. Giao diện | 2. Bộ lọc | 3. Trình phát | 4. Tối ưu |
-| :---: | :---: | :---: | :---: |
-| <img src="assets/preview.png" alt="Tab Giao diện" width="220"> | <img src="assets/preview1.png" alt="Tab Bộ lọc" width="220"> | <img src="assets/preview2.png" alt="Tab Trình phát" width="220"> | <img src="assets/preview3.png" alt="Tab Tối ưu" width="220"> |
-| Chia 3–5 cột lưới video, Logo Premium, Ambilight, 20 ngôn ngữ, Live Chat Ngang/Nổi và thông số phát thời gian thực. | Ẩn Shorts, Playables, Hội viên, bài cộng đồng, quảng cáo tìm kiếm, Khám phá, Shopping và Mix/Playlist. | Ẩn thẻ kết thúc, watermark, banner thông báo, tự thu gọn chat, đồng bộ Live, tua Live DVR và ẩn emoji Live Chat. | Ép độ phân giải (Auto–2K), chặn tự dừng, tắt chia đoạn video, dọn RAM Live Chat, phím tắt, Radio và chặn AV1. |
-
-</div>
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/preview.png" alt="Tab Giao diện" width="340"><br>
+      <sub><b>1. Giao diện</b> — Lưới 3–5 cột, Ambilight, 20 ngôn ngữ, Live Chat &amp; thông số phát</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/preview1.png" alt="Tab Bộ lọc" width="340"><br>
+      <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên, cộng đồng, tìm kiếm &amp; Mix</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/preview2.png" alt="Tab Trình phát" width="340"><br>
+      <sub><b>3. Trình phát</b> — Ẩn thẻ kết thúc, watermark, banner, đồng bộ &amp; tua Live DVR</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/preview3.png" alt="Tab Tối ưu" width="340"><br>
+      <sub><b>4. Tối ưu</b> — Ép chất lượng, chặn tự dừng, tắt chia đoạn, phím tắt &amp; chặn AV1</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
