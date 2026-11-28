@@ -1,46 +1,55 @@
+## v3.9.43 — 28/11/2026 22:28
+
+- **[7eb03fa](https://github.com/huyvu2512/youtube-customizer/commit/7eb03fa89b9d6817265b5e8d89f2f664fe32d881)** Cắt đều 4 ảnh xem trước và chuyển thư viện README sang lưới 2×2.
+- **[b417291](https://github.com/huyvu2512/youtube-customizer/commit/b417291edc19a7a3184e1f10d81482aa8e04bd7d)** Chuyển giấy phép dự án từ MIT sang GNU GPL-3.0.
+- **[03cdbd7](https://github.com/huyvu2512/youtube-customizer/commit/03cdbd7b5105e200f60f9d17a224a67702a292ff)** Căn thẳng hàng trên và khóa kích thước đồng nhất cho lưới ảnh 2×2.
+
 ## v3.9.42 — 17/11/2026 21:24
-- Mặc định ẩn tin nhắn Nightbot và chatbot phổ biến trên Live Chat Ngang/Nổi.
-- Bổ sung lọc thêm bot kiểm duyệt viên tùy chỉnh trước khi đưa lên overlay video.
+
+- **[889ed05](https://github.com/huyvu2512/youtube-customizer/commit/889ed05b669a25f1e144bb358750b3cd3b19e951)** Mặc định ẩn tin nhắn Nightbot và chatbot phổ biến trên Live Chat Ngang/Nổi.
+- **[889ed05](https://github.com/huyvu2512/youtube-customizer/commit/889ed05b669a25f1e144bb358750b3cd3b19e951)** Bổ sung lọc thêm bot kiểm duyệt viên tùy chỉnh trước khi đưa lên overlay video.
 
 ## v3.9.41 — 17/11/2026 11:43
-- Gộp sóng heatmap chia đoạn thành một đường liền mạch ngay khi bật.
-- Tắt nổi bật đoạn chapter, nhảy sóng heatmap và viền snap lúc di chuột.
-- Lọc key chapter trong `loadMarkersCommand` và bảo toàn heatmap đi kèm chapter.
+
+- **[96b063a](https://github.com/huyvu2512/youtube-customizer/commit/96b063a2a677cce661b71ab1543863bf034b2e99)** Gộp sóng heatmap chia đoạn thành một đường liền mạch ngay khi bật.
+- **[96b063a](https://github.com/huyvu2512/youtube-customizer/commit/96b063a2a677cce661b71ab1543863bf034b2e99)** Tắt nổi bật đoạn chapter, nhảy sóng heatmap và viền snap lúc di chuột.
+- **[96b063a](https://github.com/huyvu2512/youtube-customizer/commit/96b063a2a677cce661b71ab1543863bf034b2e99)** Lọc key chapter trong `loadMarkersCommand` và bảo toàn heatmap đi kèm chapter.
 
 ## v3.9.40 — 17/11/2026 11:21
-- Thêm tùy chọn **Tắt chia đoạn video** dưới **Chặn tự dừng video** trong tab Tối ưu.
-- Gỡ dữ liệu chapter Watch để gộp thanh thời gian thành một đoạn liền mạch.
-- Ẩn nhãn tên chapter và nối kín khe hở thanh tiến trình ngay khi bật.
+
+- **[011b85e](https://github.com/huyvu2512/youtube-customizer/commit/011b85e0d2c459724ceca66f5eb038f26e9f3cd3)** Thêm tùy chọn **Tắt chia đoạn video** dưới **Chặn tự dừng video** trong tab Tối ưu.
+- **[011b85e](https://github.com/huyvu2512/youtube-customizer/commit/011b85e0d2c459724ceca66f5eb038f26e9f3cd3)** Gỡ dữ liệu chapter Watch để gộp thanh thời gian thành một đoạn liền mạch.
+- **[011b85e](https://github.com/huyvu2512/youtube-customizer/commit/011b85e0d2c459724ceca66f5eb038f26e9f3cd3)** Ẩn nhãn tên chapter và nối kín khe hở thanh tiến trình ngay khi bật.
 
 ## v3.9.39 — 17/11/2026 11:08
 
-- Lọc O(1) mutation của heatmap/chapter trước khi duyệt cây DOM trên Watch.
-- Thu hẹp bộ lọc `#secondary` về `#related` và `#playlist`, bỏ qua `#panels`.
-- Giảm lấy mẫu Ambilight về 1 lần/tick và bỏ CSS `filter` nền phóng to.
+- **[5b209df](https://github.com/huyvu2512/youtube-customizer/commit/5b209df964f806eee545afa1ed09ceb5c77c0159)** Lọc O(1) mutation của heatmap/chapter trước khi duyệt cây DOM trên Watch.
+- **[5b209df](https://github.com/huyvu2512/youtube-customizer/commit/5b209df964f806eee545afa1ed09ceb5c77c0159)** Thu hẹp bộ lọc `#secondary` về `#related` và `#playlist`, bỏ qua `#panels`.
+- **[5b209df](https://github.com/huyvu2512/youtube-customizer/commit/5b209df964f806eee545afa1ed09ceb5c77c0159)** Giảm lấy mẫu Ambilight về 1 lần/tick và bỏ CSS `filter` nền phóng to.
 
 ## v3.9.38 — 15/11/2026 22:21
 
-- Ngăn lọc nhầm video nhạc đơn kèm `list=RD` trên tab Âm nhạc.
-- Ẩn gọn shelf rỗng khi mọi thẻ bên trong đã bị lọc.
-- Loại thẻ dọc slim khỏi quy tắc ép rộng 4 cột của lưới chính.
+- **[a95023f](https://github.com/huyvu2512/youtube-customizer/commit/a95023f4d7ba9c8f79e68f02fa987d79ca47d1f3)** Ngăn lọc nhầm video nhạc đơn kèm `list=RD` trên tab Âm nhạc.
+- **[a95023f](https://github.com/huyvu2512/youtube-customizer/commit/a95023f4d7ba9c8f79e68f02fa987d79ca47d1f3)** Ẩn gọn shelf rỗng khi mọi thẻ bên trong đã bị lọc.
+- **[a95023f](https://github.com/huyvu2512/youtube-customizer/commit/a95023f4d7ba9c8f79e68f02fa987d79ca47d1f3)** Loại thẻ dọc slim khỏi quy tắc ép rộng 4 cột của lưới chính.
 
 ## v3.9.37 — 15/11/2026 21:18
 
-- Khắc phục lỗi lưới Trang chủ thưa cột khi bấm logo YouTube.
-- Quét lại thẻ tái sử dụng và đợi dữ liệu con trước khi khóa lọc.
-- Ẩn đồng bộ vỏ ngoài thẻ quảng cáo, Shorts, Mix, Hội viên và khảo sát.
+- **[5730b9a](https://github.com/huyvu2512/youtube-customizer/commit/5730b9a95828e70ac3d8aa3f276040477b84d8e7)** Khắc phục lỗi lưới Trang chủ thưa cột khi bấm logo YouTube.
+- **[5730b9a](https://github.com/huyvu2512/youtube-customizer/commit/5730b9a95828e70ac3d8aa3f276040477b84d8e7)** Quét lại thẻ tái sử dụng và đợi dữ liệu con trước khi khóa lọc.
+- **[5730b9a](https://github.com/huyvu2512/youtube-customizer/commit/5730b9a95828e70ac3d8aa3f276040477b84d8e7)** Ẩn đồng bộ vỏ ngoài thẻ quảng cáo, Shorts, Mix, Hội viên và khảo sát.
 
 ## v3.9.36 — 14/11/2026 23:05
 
-- Gỡ toàn bộ `:has()` CSS, scoping lưới và `content-visibility` bình luận.
-- Ngắt observer/interval logo, feed và promo ngoài vùng cần thiết trên trang xem.
-- Khử shader CSS blur/mask Ambilight và giữ hardware overlay khi phóng to.
+- **[9f881c2](https://github.com/huyvu2512/youtube-customizer/commit/9f881c2c816f8d6b1565d9d59e2a0ad9d1dea7ba)** Gỡ toàn bộ `:has()` CSS, scoping lưới và `content-visibility` bình luận.
+- **[9f881c2](https://github.com/huyvu2512/youtube-customizer/commit/9f881c2c816f8d6b1565d9d59e2a0ad9d1dea7ba)** Ngắt observer/interval logo, feed và promo ngoài vùng cần thiết trên trang xem.
+- **[9f881c2](https://github.com/huyvu2512/youtube-customizer/commit/9f881c2c816f8d6b1565d9d59e2a0ad9d1dea7ba)** Khử shader CSS blur/mask Ambilight và giữ hardware overlay khi phóng to.
 
 ## v3.9.35 — 14/11/2026 22:22
 
-- Tắt nền mờ letterbox khi tỷ lệ khung hình đã khớp.
-- Bỏ qua mutation nội bộ trình phát và giảm tải CSS blur.
-- Dừng luồng Ambilight, container chat thừa và tua phím quá dày.
+- **[56cff50](https://github.com/huyvu2512/youtube-customizer/commit/56cff50493367ef7096b756ddea64c3deda1e5e0)** Tắt nền mờ letterbox khi tỷ lệ khung hình đã khớp.
+- **[56cff50](https://github.com/huyvu2512/youtube-customizer/commit/56cff50493367ef7096b756ddea64c3deda1e5e0)** Bỏ qua mutation nội bộ trình phát và giảm tải CSS blur.
+- **[56cff50](https://github.com/huyvu2512/youtube-customizer/commit/56cff50493367ef7096b756ddea64c3deda1e5e0)** Dừng luồng Ambilight, container chat thừa và tua phím quá dày.
 
 ## v3.9.34 — 29/10/2026 23:39
 
