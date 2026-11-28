@@ -26,23 +26,23 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="50%">
-      <img src="assets/preview.png" alt="Interface Tab" width="340"><br>
-      <sub><b>1. Interface</b> — 3–5 columns, Ambilight, 20 languages, Live Chat &amp; stats</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview.png" alt="Interface Tab" width="340" height="384"><br>
+      <sub><b>1. Interface</b> — 3–5 columns, Ambilight, Live Chat &amp; stats</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="assets/preview1.png" alt="Filter Tab" width="340"><br>
-      <sub><b>2. Filter</b> — Hide Shorts, Playables, Members, Community, Ads &amp; Mixes</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview1.png" alt="Filter Tab" width="340" height="384"><br>
+      <sub><b>2. Filter</b> — Hide Shorts, Playables, Members, Community &amp; Mix</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="assets/preview2.png" alt="Player Tab" width="340"><br>
-      <sub><b>3. Player</b> — Hide endscreens, watermark, banners, Live Sync &amp; DVR rewind</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview2.png" alt="Player Tab" width="340" height="384"><br>
+      <sub><b>3. Player</b> — Hide endscreens, watermark, banners &amp; Live DVR</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="assets/preview3.png" alt="Optimize Tab" width="340"><br>
-      <sub><b>4. Optimize</b> — Quality preference, anti-pause, no chapters, shortcuts &amp; AV1</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview3.png" alt="Optimize Tab" width="340" height="384"><br>
+      <sub><b>4. Optimize</b> — Quality, anti-pause, no chapters, keys &amp; AV1</sub>
     </td>
   </tr>
 </table>

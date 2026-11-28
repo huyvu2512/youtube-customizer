@@ -26,23 +26,23 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="50%">
-      <img src="assets/preview.png" alt="Tab Giao diện" width="340"><br>
-      <sub><b>1. Giao diện</b> — Lưới 3–5 cột, Ambilight, 20 ngôn ngữ, Live Chat &amp; thông số phát</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview.png" alt="Tab Giao diện" width="340" height="384"><br>
+      <sub><b>1. Giao diện</b> — Lưới 3–5 cột, Ambilight, Live Chat &amp; thông số</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="assets/preview1.png" alt="Tab Bộ lọc" width="340"><br>
-      <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên, cộng đồng, tìm kiếm &amp; Mix</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview1.png" alt="Tab Bộ lọc" width="340" height="384"><br>
+      <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên, cộng đồng &amp; Mix</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="assets/preview2.png" alt="Tab Trình phát" width="340"><br>
-      <sub><b>3. Trình phát</b> — Ẩn thẻ kết thúc, watermark, banner, đồng bộ &amp; tua Live DVR</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview2.png" alt="Tab Trình phát" width="340" height="384"><br>
+      <sub><b>3. Trình phát</b> — Ẩn thẻ kết thúc, watermark, banner &amp; Live DVR</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="assets/preview3.png" alt="Tab Tối ưu" width="340"><br>
-      <sub><b>4. Tối ưu</b> — Ép chất lượng, chặn tự dừng, tắt chia đoạn, phím tắt &amp; chặn AV1</sub>
+    <td align="center" valign="top" width="50%">
+      <img src="assets/preview3.png" alt="Tab Tối ưu" width="340" height="384"><br>
+      <sub><b>4. Tối ưu</b> — Chất lượng, chống dừng, chia đoạn, phím tắt &amp; AV1</sub>
     </td>
   </tr>
 </table>
