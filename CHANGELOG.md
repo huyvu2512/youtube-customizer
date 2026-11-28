@@ -1,5 +1,6 @@
-## v3.9.43 — 28/11/2026 22:29
+## v3.9.43 — 28/11/2026 22:30
 
+- **[6d9e076](https://github.com/huyvu2512/youtube-customizer/commit/6d9e076812ffcab87b518159b9bb35b109dbd091)** Rút gọn chú thích tab Tối ưu thành một dòng cho cân lưới ảnh 2×2.
 - **[ce29834](https://github.com/huyvu2512/youtube-customizer/commit/ce29834eddb72d2aaea3ae72fced17bd9e4607ba)** Đồng bộ phiên bản v3.9.43, cập nhật quy tắc `AGENTS.md` và bổ sung link commit từ v3.9.35.
 - **[03cdbd7](https://github.com/huyvu2512/youtube-customizer/commit/03cdbd7b5105e200f60f9d17a224a67702a292ff)** Căn thẳng hàng trên và khóa kích thước đồng nhất cho lưới ảnh 2×2.
 - **[b417291](https://github.com/huyvu2512/youtube-customizer/commit/b417291edc19a7a3184e1f10d81482aa8e04bd7d)** Chuyển giấy phép dự án từ MIT sang GNU GPL-3.0.
