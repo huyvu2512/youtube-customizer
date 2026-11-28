@@ -42,7 +42,7 @@
     </td>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview3.png" alt="Tab Tối ưu" width="340" height="384"><br>
-      <sub><b>4. Tối ưu</b> — Chất lượng, chống dừng, chia đoạn, phím tắt &amp; AV1</sub>
+      <sub><b>4. Tối ưu</b> — Chất lượng, chia đoạn, phím tắt &amp; AV1</sub>
     </td>
   </tr>
 </table>

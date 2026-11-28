@@ -42,7 +42,7 @@
     </td>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview3.png" alt="Optimize Tab" width="340" height="384"><br>
-      <sub><b>4. Optimize</b> — Quality, anti-pause, no chapters, keys &amp; AV1</sub>
+      <sub><b>4. Optimize</b> — Quality, no chapters, keys &amp; AV1</sub>
     </td>
   </tr>
 </table>
