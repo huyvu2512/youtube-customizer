@@ -10,7 +10,7 @@
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
 [![Version](https://img.shields.io/badge/Version-3.9.42-red)](https://github.com/huyvu2512/youtube-customizer)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
 [![Forks](https://img.shields.io/github/forks/huyvu2512/youtube-customizer?style=flat-square&label=Forks&color=6e7681)](https://github.com/huyvu2512/youtube-customizer/forks)
@@ -194,7 +194,7 @@ Trên các trình duyệt nhân Chromium phiên bản mới chạy chuẩn Manif
 | :--- | :--- |
 | [CHANGELOG.md](./CHANGELOG.md) | Lịch sử thay đổi theo phiên bản |
 | [SECURITY.md](./SECURITY.md) | Chính sách bảo mật cho Userscript, an toàn dữ liệu và quy trình báo lỗi |
-| [LICENSE](./LICENSE) | Giấy phép mã nguồn mở MIT |
+| [LICENSE](./LICENSE) | Giấy phép mã nguồn mở GNU GPL v3.0 |
 
 ---
 
@@ -208,4 +208,4 @@ Người sử dụng chịu trách nhiệm về việc cài đặt và sử dụ
 
 ## Giấy phép
 
-Mã nguồn được phát hành theo giấy phép [MIT License](./LICENSE).
+Mã nguồn được phát hành theo giấy phép [GNU General Public License v3.0 (GPL-3.0)](./LICENSE).

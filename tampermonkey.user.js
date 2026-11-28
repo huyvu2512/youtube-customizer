@@ -4,6 +4,7 @@
 // @version      3.9.42
 // @description  YouTube Customizer v3.9.42 — Mặc định ẩn tin nhắn Nightbot và chatbot trên Live Chat Ngang/Nổi.
 // @author       Huy Vũ
+// @license      GPL-3.0-only
 // @require      https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/youtube_customizer.js?v=3.9.42
 // @match        https://www.youtube.com/*
 // @run-at       document-start
