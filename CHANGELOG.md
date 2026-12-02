@@ -1,3 +1,7 @@
+## v3.9.44 — 02/12/2026 22:58
+
+- **[dd09e02](https://github.com/huyvu2512/youtube-customizer/commit/dd09e0294a04e70d3262054612ede0ae9bc877b0)** Nâng phiên bản lên v3.9.44 và đồng bộ tài liệu cùng cấu hình phát hành.
+
 ## v3.9.43 — 02/12/2026 22:02
 
 - **[402e3fd](https://github.com/huyvu2512/youtube-customizer/commit/402e3fdfcaa6ef73d0a2121003a431af5d2c4ba9)** Bổ sung SponsorBlock ẩn danh qua `timeupdate`, hỗ trợ bỏ qua và tắt tiếng.
