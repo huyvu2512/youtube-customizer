@@ -2,7 +2,7 @@
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
 // @version      3.9.43
-// @description  YouTube Customizer v3.9.43 — Chuyển giấy phép GPL-3.0, chuẩn hóa lưới ảnh 2×2 và nhật ký commit.
+// @description  YouTube Customizer v3.9.43 — Bổ sung SponsorBlock, CPU Tamer, giấy phép GPL-3.0 và tối ưu đa ngôn ngữ.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @require      https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/youtube_customizer.js?v=3.9.43
@@ -18,7 +18,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
- * v3.9.43 — Chuyển giấy phép GPL-3.0, chuẩn hóa lưới ảnh 2×2 và nhật ký commit.
+ * v3.9.43 — Bổ sung SponsorBlock, CPU Tamer, GPL-3.0 và dọn Trusted Types/i18n.
  * v3.9.42 — Mặc định ẩn tin nhắn Nightbot và chatbot trên Live Chat Ngang/Nổi.
  * v3.9.41 — Gộp sóng heatmap liền mạch và tắt nổi bật đoạn khi di chuột.
  * v3.9.40 — Thêm tùy chọn tắt chia đoạn video trong mục Tối ưu.

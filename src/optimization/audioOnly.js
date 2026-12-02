@@ -2,6 +2,7 @@
 // AUDIO-ONLY MODE (RADIO MODE: HIDE VIDEO RENDERING & LOWER TO 144P)
 // ==========================================================================
 import { currentConfig } from '../core/config.js';
+import { t } from '../core/i18n.js';
 import { scheduleApplyQuality } from '../features/qualityManager.js';
 
 let audioBadgeElement = null;
@@ -11,16 +12,31 @@ function getPlayer() {
     return document.querySelector('#movie_player:not(#inline-preview-player)');
 }
 
+function updateAudioBadgeText(badge) {
+    if (!badge) return;
+    const titleEl = badge.querySelector('.ytc-audio-badge-title');
+    const subEl = badge.querySelector('.ytc-audio-badge-sub');
+    if (titleEl) titleEl.textContent = t('audio_only_active_title');
+    if (subEl) subEl.textContent = t('audio_only_active_sub');
+}
+
 function ensureAudioBadge(player) {
     if (!player) return;
-    if (document.getElementById('ytc-audio-only-badge')) return;
+    const existing = document.getElementById('ytc-audio-only-badge');
+    if (existing) {
+        audioBadgeElement = existing;
+        updateAudioBadgeText(existing);
+        return;
+    }
 
     audioBadgeElement = document.createElement('div');
     audioBadgeElement.id = 'ytc-audio-only-badge';
-    audioBadgeElement.innerHTML = `
-        <div class="ytc-audio-badge-title">Đang phát ở Chế độ Chỉ Âm Thanh</div>
-        <div class="ytc-audio-badge-sub">Đã tắt video để tiết kiệm tài nguyên</div>
-    `;
+    const titleEl = document.createElement('div');
+    titleEl.className = 'ytc-audio-badge-title';
+    const subEl = document.createElement('div');
+    subEl.className = 'ytc-audio-badge-sub';
+    audioBadgeElement.append(titleEl, subEl);
+    updateAudioBadgeText(audioBadgeElement);
     player.appendChild(audioBadgeElement);
 }
 

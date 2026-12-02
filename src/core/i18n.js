@@ -91,7 +91,17 @@ const TRANSLATIONS = {
         perf_ram: 'Buffer video',
         perf_fps: 'FPS Video',
         perf_ping: 'Trễ HTTP',
-        perf_speed: 'Tốc độ tải ước tính'
+        perf_speed: 'Tốc độ tải ước tính',
+        btn_close: 'Đóng',
+        perf_paused: 'Tạm dừng',
+        perf_unsupported: 'Không hỗ trợ',
+        perf_measuring: 'Đang đo...',
+        audio_only_active_title: 'Đang phát ở Chế độ Chỉ Âm Thanh',
+        audio_only_active_sub: 'Đã tắt video để tiết kiệm tài nguyên',
+        sponsor_block: 'Bỏ qua tài trợ (SponsorBlock)',
+        sb_skipped: 'Đã bỏ qua đoạn tài trợ',
+        sb_muted: 'Đã tắt tiếng đoạn tài trợ',
+        cpu_tamer: 'Giảm tải Timer YouTube (CPU Tamer)'
     },
     en: {
         tab_layout: 'Interface',
@@ -156,7 +166,17 @@ const TRANSLATIONS = {
         perf_ram: 'Video Buffer',
         perf_fps: 'Video FPS',
         perf_ping: 'HTTP Latency',
-        perf_speed: 'Est. Download Speed'
+        perf_speed: 'Est. Download Speed',
+        btn_close: 'Close',
+        perf_paused: 'Paused',
+        perf_unsupported: 'Unsupported',
+        perf_measuring: 'Measuring...',
+        audio_only_active_title: 'Playing in Audio-Only Mode',
+        audio_only_active_sub: 'Video rendering disabled to save resources',
+        sponsor_block: 'SponsorBlock (Skip Sponsors)',
+        sb_skipped: 'Skipped sponsor segment',
+        sb_muted: 'Muted sponsor segment',
+        cpu_tamer: 'YouTube CPU Tamer (Throttle Timers)'
     },
     ja: {
         tab_layout: '画面',
@@ -215,7 +235,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'ライブ配信またはチャット欄がある動画でのみ利用可能',
         chat_tip_off: 'チャットオーバーレイをオフ',
         chat_tip_danmaku: '弾幕コメント（画面を横切る文字）',
-        chat_tip_streamer: '配信者風フローティングチャット'
+        chat_tip_streamer: '配信者風フローティングチャット',
+        btn_close: '閉じる',
+        perf_paused: '一時停止',
+        perf_unsupported: '非対応',
+        perf_measuring: '計測中...',
+        audio_only_active_title: 'ラジオモードで再生中',
+        audio_only_active_sub: '負荷軽減のため映像を非表示にしています',
+        sponsor_block: 'SponsorBlock (提供スキップ)',
+        sb_skipped: 'スポンサー区間をスキップしました',
+        sb_muted: 'スポンサー区間をミュートしました',
+        cpu_tamer: 'YouTube CPU Tamer (タイマー軽減)'
     },
     ko: {
         tab_layout: '화면',
@@ -274,7 +304,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: '라이브 스트리밍 또는 채팅이 있는 영상에서만 가능',
         chat_tip_off: '화면 채팅 끄기',
         chat_tip_danmaku: '가로 탄막 자막',
-        chat_tip_streamer: '스트리머 플로팅 채팅창'
+        chat_tip_streamer: '스트리머 플로팅 채팅창',
+        btn_close: '닫기',
+        perf_paused: '일시정지',
+        perf_unsupported: '지원 안 함',
+        perf_measuring: '측정 중...',
+        audio_only_active_title: '오디오 전용 모드로 재생 중',
+        audio_only_active_sub: '리소스 절약을 위해 영상을 껐습니다',
+        sponsor_block: 'SponsorBlock (스폰서 건너뛰기)',
+        sb_skipped: '스폰서 구간을 건너뛰었습니다',
+        sb_muted: '스폰서 구간을 음소거했습니다',
+        cpu_tamer: 'YouTube CPU Tamer (타이머 부하 감소)'
     },
     'zh-CN': {
         tab_layout: '界面',
@@ -333,7 +373,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: '仅在直播或有聊天室的视频中可用',
         chat_tip_off: '关闭弹幕与浮窗',
         chat_tip_danmaku: '横向滚动弹幕',
-        chat_tip_streamer: '主播风格悬浮聊天框'
+        chat_tip_streamer: '主播风格悬浮聊天框',
+        btn_close: '关闭',
+        perf_paused: '已暂停',
+        perf_unsupported: '不支持',
+        perf_measuring: '检测中...',
+        audio_only_active_title: '正在以纯音频模式播放',
+        audio_only_active_sub: '已关闭画面渲染以节省资源',
+        sponsor_block: 'SponsorBlock (跳过赞助片段)',
+        sb_skipped: '已跳过赞助片段',
+        sb_muted: '已静音赞助片段',
+        cpu_tamer: 'YouTube CPU Tamer (降低定时器负载)'
     },
     'zh-TW': {
         tab_layout: '介面',
@@ -392,7 +442,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: '僅在直播或有聊天室的影片中可用',
         chat_tip_off: '關閉彈幕',
         chat_tip_danmaku: '橫向飛過彈幕',
-        chat_tip_streamer: '實況主風格浮動聊天窗'
+        chat_tip_streamer: '實況主風格浮動聊天窗',
+        btn_close: '關閉',
+        perf_paused: '已暫停',
+        perf_unsupported: '不支援',
+        perf_measuring: '偵測中...',
+        audio_only_active_title: '正以純音訊模式播放',
+        audio_only_active_sub: '已關閉影像渲染以節省資源',
+        sponsor_block: 'SponsorBlock (跳過贊助片段)',
+        sb_skipped: '已跳過贊助片段',
+        sb_muted: '已靜音贊助片段',
+        cpu_tamer: 'YouTube CPU Tamer (降低計時器負載)'
     },
     es: {
         tab_layout: 'Interfaz',
@@ -451,7 +511,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Solo disponible en transmisiones en vivo con chat',
         chat_tip_off: 'Desactivar chat',
         chat_tip_danmaku: 'Comentarios voladores horizontales Danmaku',
-        chat_tip_streamer: 'Ventana flotante de streamer'
+        chat_tip_streamer: 'Ventana flotante de streamer',
+        btn_close: 'Cerrar',
+        perf_paused: 'Pausado',
+        perf_unsupported: 'No compatible',
+        perf_measuring: 'Midiendo...',
+        audio_only_active_title: 'Reproduciendo en modo solo audio',
+        audio_only_active_sub: 'Video desactivado para ahorrar recursos',
+        sponsor_block: 'SponsorBlock (Saltar patrocinios)',
+        sb_skipped: 'Segmento patrocinado omitido',
+        sb_muted: 'Segmento patrocinado silenciado',
+        cpu_tamer: 'YouTube CPU Tamer (Reducir carga)'
     },
     fr: {
         tab_layout: 'Interface',
@@ -510,7 +580,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Disponible uniquement pendant les streams avec chat',
         chat_tip_off: 'Désactiver le chat',
         chat_tip_danmaku: 'Commentaires défilants Danmaku',
-        chat_tip_streamer: 'Fenêtre flottante de streamer'
+        chat_tip_streamer: 'Fenêtre flottante de streamer',
+        btn_close: 'Fermer',
+        perf_paused: 'En pause',
+        perf_unsupported: 'Non pris en charge',
+        perf_measuring: 'Mesure...',
+        audio_only_active_title: 'Lecture en mode audio uniquement',
+        audio_only_active_sub: 'Rendu vidéo désactivé pour économiser les ressources',
+        sponsor_block: 'SponsorBlock (Ignorer les sponsors)',
+        sb_skipped: 'Segment sponsorisé ignoré',
+        sb_muted: 'Segment sponsorisé coupé',
+        cpu_tamer: 'YouTube CPU Tamer (Alléger les minuteurs)'
     },
     de: {
         tab_layout: 'Layout',
@@ -569,7 +649,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Nur bei Livestreams mit Chat verfügbar',
         chat_tip_off: 'Chat ausschalten',
         chat_tip_danmaku: 'Horizontal fliegende Danmaku-Nachrichten',
-        chat_tip_streamer: 'Schwebendes Streamer-Chatfenster'
+        chat_tip_streamer: 'Schwebendes Streamer-Chatfenster',
+        btn_close: 'Schließen',
+        perf_paused: 'Pausiert',
+        perf_unsupported: 'Nicht unterstützt',
+        perf_measuring: 'Wird gemessen...',
+        audio_only_active_title: 'Wiedergabe im Nur-Audio-Modus',
+        audio_only_active_sub: 'Videowiedergabe deaktiviert, um Ressourcen zu sparen',
+        sponsor_block: 'SponsorBlock (Sponsoren überspringen)',
+        sb_skipped: 'Sponsor-Abschnitt übersprungen',
+        sb_muted: 'Sponsor-Abschnitt stummgeschaltet',
+        cpu_tamer: 'YouTube CPU Tamer (Timer drosseln)'
     },
     ru: {
         tab_layout: 'Интерфейс',
@@ -628,7 +718,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Доступно только во время стримов с чатом',
         chat_tip_off: 'Отключить чат',
         chat_tip_danmaku: 'Бегущие комментарии Данмаку',
-        chat_tip_streamer: 'Плавающее окно чата стримера'
+        chat_tip_streamer: 'Плавающее окно чата стримера',
+        btn_close: 'Закрыть',
+        perf_paused: 'Пауза',
+        perf_unsupported: 'Не поддерживается',
+        perf_measuring: 'Измерение...',
+        audio_only_active_title: 'Воспроизведение в режиме «Только звук»',
+        audio_only_active_sub: 'Видео отключено для экономии ресурсов',
+        sponsor_block: 'SponsorBlock (Пропуск спонсоров)',
+        sb_skipped: 'Спонсорский фрагмент пропущен',
+        sb_muted: 'Спонсорский фрагмент заглушён',
+        cpu_tamer: 'YouTube CPU Tamer (Снизить нагрузку таймеров)'
     },
     pt: {
         tab_layout: 'Interface',
@@ -687,7 +787,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Disponível apenas em transmissões com chat',
         chat_tip_off: 'Desativar chat',
         chat_tip_danmaku: 'Comentários horizontais Danmaku',
-        chat_tip_streamer: 'Janela flutuante de streamer'
+        chat_tip_streamer: 'Janela flutuante de streamer',
+        btn_close: 'Fechar',
+        perf_paused: 'Pausado',
+        perf_unsupported: 'Não suportado',
+        perf_measuring: 'Medindo...',
+        audio_only_active_title: 'Reproduzindo no modo Apenas áudio',
+        audio_only_active_sub: 'Vídeo desativado para economizar recursos',
+        sponsor_block: 'SponsorBlock (Pular patrocínios)',
+        sb_skipped: 'Trecho patrocinado ignorado',
+        sb_muted: 'Trecho patrocinado silenciado',
+        cpu_tamer: 'YouTube CPU Tamer (Reduzir timers)'
     },
     it: {
         tab_layout: 'Interfaccia',
@@ -746,7 +856,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Disponibile solo durante live stream con chat',
         chat_tip_off: 'Disattiva overlay chat',
         chat_tip_danmaku: 'Messaggi Danmaku scorrevoli',
-        chat_tip_streamer: 'Finestra chat fluttuante'
+        chat_tip_streamer: 'Finestra chat fluttuante',
+        btn_close: 'Chiudi',
+        perf_paused: 'In pausa',
+        perf_unsupported: 'Non supportato',
+        perf_measuring: 'Misurazione...',
+        audio_only_active_title: 'Riproduzione in modalità Solo audio',
+        audio_only_active_sub: 'Rendering video disattivato per risparmiare risorse',
+        sponsor_block: 'SponsorBlock (Salta sponsor)',
+        sb_skipped: 'Segmento sponsorizzato saltato',
+        sb_muted: 'Segmento sponsorizzato silenziato',
+        cpu_tamer: 'YouTube CPU Tamer (Riduci carico timer)'
     },
     id: {
         tab_layout: 'Tampilan',
@@ -805,7 +925,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Hanya tersedia saat siaran langsung dengan chat',
         chat_tip_off: 'Matikan tampilan chat',
         chat_tip_danmaku: 'Komentar melayang horizontal Danmaku',
-        chat_tip_streamer: 'Jendela chat melayang gaya streamer'
+        chat_tip_streamer: 'Jendela chat melayang gaya streamer',
+        btn_close: 'Tutup',
+        perf_paused: 'Dijeda',
+        perf_unsupported: 'Tidak didukung',
+        perf_measuring: 'Mengukur...',
+        audio_only_active_title: 'Memutar dalam Mode Audio Saja',
+        audio_only_active_sub: 'Render video dimatikan untuk menghemat sumber daya',
+        sponsor_block: 'SponsorBlock (Lewati Sponsor)',
+        sb_skipped: 'Segmen sponsor dilewati',
+        sb_muted: 'Segmen sponsor dibisukan',
+        cpu_tamer: 'YouTube CPU Tamer (Hemat Timer)'
     },
     th: {
         tab_layout: 'หน้าตา',
@@ -864,7 +994,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'ใช้ได้เฉพาะไลฟ์สตรีมที่มีแชทเท่านั้น',
         chat_tip_off: 'ปิดการแสดงผลแชท',
         chat_tip_danmaku: 'ข้อความวิ่งข้ามหน้าจอแบบดันมาคุ',
-        chat_tip_streamer: 'หน้าต่างแชทลอยสไตล์สตรีมเมอร์'
+        chat_tip_streamer: 'หน้าต่างแชทลอยสไตล์สตรีมเมอร์',
+        btn_close: 'ปิด',
+        perf_paused: 'หยุดชั่วคราว',
+        perf_unsupported: 'ไม่รองรับ',
+        perf_measuring: 'กำลังวัด...',
+        audio_only_active_title: 'กำลังเล่นในโหมดเสียงเท่านั้น',
+        audio_only_active_sub: 'ปิดการแสดงผลวิดีโอเพื่อประหยัดทรัพยากร',
+        sponsor_block: 'SponsorBlock (ข้ามช่วงสปอนเซอร์)',
+        sb_skipped: 'ข้ามช่วงสปอนเซอร์แล้ว',
+        sb_muted: 'ปิดเสียงช่วงสปอนเซอร์แล้ว',
+        cpu_tamer: 'YouTube CPU Tamer (ลดภาระไทเมอร์)'
     },
     hi: {
         tab_layout: 'इंटरफ़ेस',
@@ -923,7 +1063,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'केवल लाइव स्ट्रीम या चैट वाले वीडियो में उपलब्ध',
         chat_tip_off: 'चैट ओवरले बंद करें',
         chat_tip_danmaku: 'क्षैतिज उड़ती हुई टिप्पणियाँ',
-        chat_tip_streamer: 'स्ट्रीमर फ्लोटिंग चैट विंडो'
+        chat_tip_streamer: 'स्ट्रीमर फ्लोटिंग चैट विंडो',
+        btn_close: 'बंद करें',
+        perf_paused: 'रुका हुआ',
+        perf_unsupported: 'समर्थित नहीं',
+        perf_measuring: 'मापा जा रहा है...',
+        audio_only_active_title: 'केवल ऑडियो मोड में चल रहा है',
+        audio_only_active_sub: 'संसाधन बचाने के लिए वीडियो बंद है',
+        sponsor_block: 'SponsorBlock (स्पॉन्सर छोड़ें)',
+        sb_skipped: 'स्पॉन्सर भाग छोड़ा गया',
+        sb_muted: 'स्पॉन्सर भाग म्यूट किया गया',
+        cpu_tamer: 'YouTube CPU Tamer (टाइमर लोड कम करें)'
     },
     ar: {
         tab_layout: 'الواجهة',
@@ -982,7 +1132,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'متاح فقط أثناء البث المباشر الذي يحتوي على دردشة',
         chat_tip_off: 'إيقاف الدردشة',
         chat_tip_danmaku: 'تعليقات طائرة أفقية دانماكو',
-        chat_tip_streamer: 'نافذة دردشة عائمة للمذيعين'
+        chat_tip_streamer: 'نافذة دردشة عائمة للمذيعين',
+        btn_close: 'إغلاق',
+        perf_paused: 'متوقف مؤقتاً',
+        perf_unsupported: 'غير مدعوم',
+        perf_measuring: 'جاري القياس...',
+        audio_only_active_title: 'التشغيل في وضع الصوت فقط',
+        audio_only_active_sub: 'تم إيقاف عرض الفيديو لتوفير الموارد',
+        sponsor_block: 'SponsorBlock (تخطي الرعاة)',
+        sb_skipped: 'تم تخطي المقطع الدعائي',
+        sb_muted: 'تم كتم صوت المقطع الدعائي',
+        cpu_tamer: 'YouTube CPU Tamer (تخفيف المؤقتات)'
     },
     tr: {
         tab_layout: 'Arayüz',
@@ -1041,7 +1201,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Yalnızca sohbet içeren canlı yayınlarda kullanılabilir',
         chat_tip_off: 'Sohbet katmanını kapat',
         chat_tip_danmaku: 'Ekranda kayan Danmaku yorumları',
-        chat_tip_streamer: 'Yayıncı tarzı kayan sohbet penceresi'
+        chat_tip_streamer: 'Yayıncı tarzı kayan sohbet penceresi',
+        btn_close: 'Kapat',
+        perf_paused: 'Duraklatıldı',
+        perf_unsupported: 'Desteklenmiyor',
+        perf_measuring: 'Ölçülüyor...',
+        audio_only_active_title: 'Yalnızca Ses Modunda Oynatılıyor',
+        audio_only_active_sub: 'Kaynak tasarrufu için video kapatıldı',
+        sponsor_block: 'SponsorBlock (Sponsorları Atla)',
+        sb_skipped: 'Sponsorlu bölüm atlandı',
+        sb_muted: 'Sponsorlu bölüm sessize alındı',
+        cpu_tamer: 'YouTube CPU Tamer (Zamanlayıcı Yükünü Azalt)'
     },
     pl: {
         tab_layout: 'Interfejs',
@@ -1100,7 +1270,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Dostępne tylko podczas transmisji z czatem',
         chat_tip_off: 'Wyłącz czat na wideo',
         chat_tip_danmaku: 'Latające komentarze Danmaku',
-        chat_tip_streamer: 'Pływające okno czatu streamera'
+        chat_tip_streamer: 'Pływające okno czatu streamera',
+        btn_close: 'Zamknij',
+        perf_paused: 'Wstrzymano',
+        perf_unsupported: 'Nieobsługiwane',
+        perf_measuring: 'Pomiar...',
+        audio_only_active_title: 'Odtwarzanie w trybie Tylko dźwięk',
+        audio_only_active_sub: 'Wyłączono obraz, aby oszczędzać zasoby',
+        sponsor_block: 'SponsorBlock (Pomijaj sponsorów)',
+        sb_skipped: 'Pominięto fragment sponsorowany',
+        sb_muted: 'Wyciszono fragment sponsorowany',
+        cpu_tamer: 'YouTube CPU Tamer (Odciążenie timerów)'
     },
     nl: {
         tab_layout: 'Interface',
@@ -1159,7 +1339,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Alleen beschikbaar tijdens livestreams met chat',
         chat_tip_off: 'Chatoverlay uitschakelen',
         chat_tip_danmaku: 'Horizontaal vliegende Danmaku-opmerkingen',
-        chat_tip_streamer: 'Zwevend streamervenster'
+        chat_tip_streamer: 'Zwevend streamervenster',
+        btn_close: 'Sluiten',
+        perf_paused: 'Gepauzeerd',
+        perf_unsupported: 'Niet ondersteund',
+        perf_measuring: 'Meten...',
+        audio_only_active_title: 'Afspelen in Alleen-audio-modus',
+        audio_only_active_sub: 'Videoweergave uitgeschakeld om resources te besparen',
+        sponsor_block: 'SponsorBlock (Sponsors overslaan)',
+        sb_skipped: 'Gesponsord segment overgeslagen',
+        sb_muted: 'Gesponsord segment gedempt',
+        cpu_tamer: 'YouTube CPU Tamer (Timers verlichten)'
     },
     fil: {
         tab_layout: 'Hitsura',
@@ -1218,7 +1408,17 @@ const TRANSLATIONS = {
         chat_tip_disabled: 'Magagamit lamang sa mga Live Stream na may chat',
         chat_tip_off: 'I-off ang chat overlay',
         chat_tip_danmaku: 'Pahalang na lumilipad na komento (Danmaku)',
-        chat_tip_streamer: 'Lumulutang na window ng chat'
+        chat_tip_streamer: 'Lumulutang na window ng chat',
+        btn_close: 'Isara',
+        perf_paused: 'Naka-pause',
+        perf_unsupported: 'Hindi suportado',
+        perf_measuring: 'Sinusukat...',
+        audio_only_active_title: 'Nagpe-play sa Audio-Only Mode',
+        audio_only_active_sub: 'Pinatay ang video upang makatipid ng resources',
+        sponsor_block: 'SponsorBlock (Laktawan ang Sponsor)',
+        sb_skipped: 'Nilaktawan ang sponsor segment',
+        sb_muted: 'Na-mute ang sponsor segment',
+        cpu_tamer: 'YouTube CPU Tamer (Bawasan ang Timers)'
     }
 };
 

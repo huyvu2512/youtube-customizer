@@ -2,6 +2,7 @@
 // VIDEO QUALITY: APPLY THE SAVED PREFERENCE ONCE PER VIDEO
 // ===========================================================================
 import { currentConfig } from '../core/config.js';
+import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
 let applyTimeoutId = null;
 let applyGeneration = 0;
@@ -146,7 +147,7 @@ export function applyPreferredQuality() {
 export function scheduleApplyQuality(options = {}) {
     const force = options === true || !!options.force;
     if (applyTimeoutId !== null) {
-        clearTimeout(applyTimeoutId);
+        nativeClearTimeout(applyTimeoutId);
         applyTimeoutId = null;
     }
     const generation = ++applyGeneration;
@@ -206,13 +207,13 @@ export function scheduleApplyQuality(options = {}) {
 
     function scheduleRetry() {
         if (attempts < maxAttempts && generation === applyGeneration) {
-            applyTimeoutId = setTimeout(tryApply, 350);
+            applyTimeoutId = nativeSetTimeout(tryApply, 350);
         } else {
             applyTimeoutId = null;
         }
     }
 
-    applyTimeoutId = setTimeout(tryApply, 250);
+    applyTimeoutId = nativeSetTimeout(tryApply, 250);
 }
 
 export function initQualityManager() {
@@ -225,7 +226,7 @@ export function initQualityManager() {
 
     window.addEventListener('yt-navigate-start', () => {
         applyGeneration++;
-        if (applyTimeoutId !== null) clearTimeout(applyTimeoutId);
+        if (applyTimeoutId !== null) nativeClearTimeout(applyTimeoutId);
         lockedQualityVideoId = null;
         applyTimeoutId = null;
         lastAppliedQualityKey = null;

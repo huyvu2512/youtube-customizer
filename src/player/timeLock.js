@@ -4,10 +4,19 @@
 // SIÊU NHẸ - ZERO LAG - AN TOÀN TUYỆT ĐỐI
 // ==========================================================================
 import { currentConfig } from '../core/config.js';
+import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
 let timeLockInitialized = false;
 let isProgrammaticFix = false;
 let lastCorrectionTime = 0;
+let navTimers = [];
+let clickTimer = null;
+
+function clearNavTimers() {
+    while (navTimers.length) {
+        nativeClearTimeout(navTimers.pop());
+    }
+}
 
 /**
  * Tự động kiểm tra và chuyển thời gian về dạng dương (Thời gian đã phát) nếu đang bị âm
@@ -68,20 +77,25 @@ export function initTimeLock() {
         if (player && (player.classList.contains('ytp-live') || player.querySelector('.ytp-live-badge'))) return;
 
         // Ép định dạng thời gian về dạng số dương đã phát thay vì chặn click
-        setTimeout(normalizeTimeDisplay, 60);
+        if (clickTimer) nativeClearTimeout(clickTimer);
+        clickTimer = nativeSetTimeout(normalizeTimeDisplay, 60);
     }, false);
 
     // 2. Tự động kiểm tra và nắn về thời gian dương khi nạp / chuyển video
+    document.addEventListener('yt-navigate-start', clearNavTimers);
     document.addEventListener('yt-navigate-finish', () => {
-        setTimeout(normalizeTimeDisplay, 150);
-        setTimeout(normalizeTimeDisplay, 500);
-        setTimeout(normalizeTimeDisplay, 1200);
+        clearNavTimers();
+        navTimers.push(
+            nativeSetTimeout(normalizeTimeDisplay, 150),
+            nativeSetTimeout(normalizeTimeDisplay, 500),
+            nativeSetTimeout(normalizeTimeDisplay, 1200)
+        );
     });
 
     // 3. Kiểm tra thêm khi video bắt đầu phát lần đầu
     document.addEventListener('play', (e) => {
         if (e.target && e.target.tagName === 'VIDEO') {
-            setTimeout(normalizeTimeDisplay, 100);
+            nativeSetTimeout(normalizeTimeDisplay, 100);
         }
     }, true);
 }

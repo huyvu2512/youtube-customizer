@@ -2,7 +2,7 @@
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
 // @version      3.9.43
-// @description  YouTube Customizer v3.9.43 — Chuyển giấy phép GPL-3.0, chuẩn hóa lưới ảnh 2×2 và nhật ký commit.
+// @description  YouTube Customizer v3.9.43 — Bổ sung SponsorBlock, CPU Tamer, giấy phép GPL-3.0 và tối ưu đa ngôn ngữ.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,7 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
- * v3.9.43 — Chuyển giấy phép GPL-3.0, chuẩn hóa lưới ảnh 2×2 và nhật ký commit.
+ * v3.9.43 — Bổ sung SponsorBlock, CPU Tamer, GPL-3.0 và dọn Trusted Types/i18n.
  * v3.9.42 — Mặc định ẩn tin nhắn Nightbot và chatbot trên Live Chat Ngang/Nổi.
  * v3.9.41 — Gộp sóng heatmap liền mạch và tắt nổi bật đoạn khi di chuột.
  * v3.9.40 — Thêm tùy chọn tắt chia đoạn video trong mục Tối ưu.
@@ -43,7 +43,7 @@
   };
 
   // src/core/constants.js
-  var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG;
+  var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
       APP_VERSION = "3.9.43";
@@ -75,6 +75,8 @@
       HEADPHONES_SVG = `<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v7c0 1.1.9 2 2 2h4v-8H5v-1a7 7 0 0 1 14 0v1h-4v8h4c1.1 0 2-.9 2-2v-7a9 9 0 0 0-9-9z"/></svg>`;
       INFINITY_SVG = `<svg viewBox="0 0 24 24"><path d="M18.6 6.62c-1.44 0-2.8.56-3.77 1.53L12 10.98l-2.83-2.83A5.33 5.33 0 0 0 5.4 6.62C2.42 6.62 0 9.04 0 12s2.42 5.38 5.4 5.38c1.44 0 2.8-.56 3.77-1.53L12 13.02l2.83 2.83c.97.97 2.33 1.53 3.77 1.53 2.98 0 5.4-2.42 5.4-5.38s-2.42-5.38-5.4-5.38zm-13.2 8.78c-1.87 0-3.4-1.53-3.4-3.4s1.53-3.4 3.4-3.4c.91 0 1.77.36 2.38.97l2.43 2.43-2.43 2.43c-.61.61-1.47.97-2.38.97zm13.2 0c-.91 0-1.77-.36-2.38-.97L13.79 12l2.43-2.43c.61-.61 1.47-.97 2.38-.97 1.87 0 3.4 1.53 3.4 3.4s-1.53 3.4-3.4 3.4z"/></svg>`;
       CHAPTERS_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M3 10h18v4H3v-4zm0-5h12v2H3V5zm0 12h12v2H3v-2z"/></svg>`;
+      SPONSOR_SKIP_SVG = `<svg viewBox="0 0 24 24"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>`;
+      SPEED_GAUGE_SVG = `<svg viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z"/></svg>`;
       SHIELD_CHECK_SVG = `<svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>`;
       PLAYLIST_SVG = `<svg viewBox="0 0 24 24"><path d="M4 10h12v2H4zm0-4h12v2H4zm0 8h8v2H4zm10 0v6l5-3z"/></svg>`;
       AMBIENT_LIGHT_SVG = `<svg viewBox="0 0 24 24"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6A4.997 4.997 0 0 1 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z"/></svg>`;
@@ -238,6 +240,10 @@
         // Chặn tự dừng video "Bạn vẫn đang xem chứ?" (mặc định tắt)
         disableChapters: false,
         // Tắt chia đoạn video trên thanh tiến trình (mặc định tắt)
+        sponsorBlock: false,
+        // Tự động bỏ qua / tắt tiếng đoạn tài trợ SponsorBlock (mặc định tắt)
+        cpuTamer: false,
+        // Gom nhịp timer YouTube theo AnimationFrame để giảm tải CPU (mặc định tắt)
         preferredQuality: "auto",
         // Ưu tiên độ phân giải video: 'auto', 'max', '1440p', '1080p', '720p'
         lockElapsedTime: true,
@@ -251,6 +257,19 @@
       };
       currentConfig = loadConfig();
       configListeners = [];
+    }
+  });
+
+  // src/core/nativeTimers.js
+  var timerScope, nativeSetTimeout, nativeClearTimeout, nativeSetInterval, nativeClearInterval, nativeRequestAnimationFrame;
+  var init_nativeTimers = __esm({
+    "src/core/nativeTimers.js"() {
+      timerScope = typeof window !== "undefined" ? window : globalThis;
+      nativeSetTimeout = typeof timerScope.setTimeout === "function" ? timerScope.setTimeout.bind(timerScope) : (...args) => setTimeout(...args);
+      nativeClearTimeout = typeof timerScope.clearTimeout === "function" ? timerScope.clearTimeout.bind(timerScope) : (id) => clearTimeout(id);
+      nativeSetInterval = typeof timerScope.setInterval === "function" ? timerScope.setInterval.bind(timerScope) : (...args) => setInterval(...args);
+      nativeClearInterval = typeof timerScope.clearInterval === "function" ? timerScope.clearInterval.bind(timerScope) : (id) => clearInterval(id);
+      nativeRequestAnimationFrame = typeof timerScope.requestAnimationFrame === "function" ? timerScope.requestAnimationFrame.bind(timerScope) : (cb) => nativeSetTimeout(() => cb(Date.now()), 16);
     }
   });
 
@@ -301,7 +320,7 @@
     const observer = new MutationObserver(() => {
       const el = document.querySelector(selector);
       if (el) {
-        clearTimeout(timer);
+        nativeClearTimeout(timer);
         observer.disconnect();
         callback(el);
       }
@@ -309,7 +328,7 @@
     const root = document.querySelector("ytd-app") || document.documentElement || document;
     observer.observe(root, { childList: true, subtree: true });
     if (timeout > 0) {
-      timer = setTimeout(() => observer.disconnect(), timeout);
+      timer = nativeSetTimeout(() => observer.disconnect(), timeout);
     }
   }
   function getPageLiveChatRenderer(data = window.ytInitialData) {
@@ -387,14 +406,15 @@
     }
     toast.textContent = message;
     toast.classList.add("ytc-toast-show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
+    nativeClearTimeout(toastTimer);
+    toastTimer = nativeSetTimeout(() => {
       toast.classList.remove("ytc-toast-show");
     }, duration);
   }
   var ytcPolicy, toastTimer;
   var init_utils = __esm({
     "src/core/utils.js"() {
+      init_nativeTimers();
       ytcPolicy = null;
       if (typeof window !== "undefined" && window.trustedTypes) {
         if (!window.trustedTypes.defaultPolicy) {
@@ -1304,7 +1324,7 @@
   function scheduleApplyQuality(options = {}) {
     const force = options === true || !!options.force;
     if (applyTimeoutId !== null) {
-      clearTimeout(applyTimeoutId);
+      nativeClearTimeout(applyTimeoutId);
       applyTimeoutId = null;
     }
     const generation = ++applyGeneration;
@@ -1352,12 +1372,12 @@
     };
     function scheduleRetry() {
       if (attempts < maxAttempts && generation === applyGeneration) {
-        applyTimeoutId = setTimeout(tryApply, 350);
+        applyTimeoutId = nativeSetTimeout(tryApply, 350);
       } else {
         applyTimeoutId = null;
       }
     }
-    applyTimeoutId = setTimeout(tryApply, 250);
+    applyTimeoutId = nativeSetTimeout(tryApply, 250);
   }
   function initQualityManager() {
     if (isQualityManagerInitialized) return;
@@ -1365,7 +1385,7 @@
     document.addEventListener("click", releaseQualityRangeForManualSelection, true);
     window.addEventListener("yt-navigate-start", () => {
       applyGeneration++;
-      if (applyTimeoutId !== null) clearTimeout(applyTimeoutId);
+      if (applyTimeoutId !== null) nativeClearTimeout(applyTimeoutId);
       lockedQualityVideoId = null;
       applyTimeoutId = null;
       lastAppliedQualityKey = null;
@@ -1384,6 +1404,7 @@
   var init_qualityManager = __esm({
     "src/features/qualityManager.js"() {
       init_config();
+      init_nativeTimers();
       applyTimeoutId = null;
       applyGeneration = 0;
       lastAppliedQualityKey = null;
@@ -1709,7 +1730,7 @@
   }
   function scheduleNextTick() {
     if (!isRunning || loopTimeoutId !== null) return;
-    loopTimeoutId = setTimeout(() => {
+    loopTimeoutId = nativeSetTimeout(() => {
       loopTimeoutId = null;
       if (!isRunning || document.hidden || isFullscreenActive() || !isAmbientEnabled()) {
         stopLoop();
@@ -1762,7 +1783,7 @@
   function stopLoop() {
     isRunning = false;
     if (loopTimeoutId !== null) {
-      clearTimeout(loopTimeoutId);
+      nativeClearTimeout(loopTimeoutId);
       loopTimeoutId = null;
     }
     if (animFrameId) {
@@ -1991,6 +2012,7 @@
   var init_ambientLight = __esm({
     "src/player/ambientLight.js"() {
       init_config();
+      init_nativeTimers();
       ambientWrapper = null;
       ambientSpreadCanvas = null;
       ambientSpreadCtx = null;
@@ -2511,7 +2533,7 @@
     const busyDuration = Math.min(5500, Math.max(3200, textLen * 110 + 2e3));
     laneNextAvailableTime[laneIndex] = Date.now() + busyDuration;
     item.addEventListener("animationend", () => item.remove());
-    setTimeout(() => {
+    nativeSetTimeout(() => {
       if (item.isConnected) item.remove();
     }, 12e3);
   }
@@ -2519,7 +2541,7 @@
     if (document.hidden) return;
     if (danmakuQueue.length === 0) {
       if (danmakuSchedulerTimer) {
-        clearInterval(danmakuSchedulerTimer);
+        nativeClearInterval(danmakuSchedulerTimer);
         danmakuSchedulerTimer = null;
       }
       return;
@@ -2548,12 +2570,12 @@
   }
   function startDanmakuScheduler() {
     if (!danmakuSchedulerTimer) {
-      danmakuSchedulerTimer = setInterval(processDanmakuQueue, 50);
+      danmakuSchedulerTimer = nativeSetInterval(processDanmakuQueue, 50);
     }
   }
   function stopDanmakuScheduler() {
     if (danmakuSchedulerTimer) {
-      clearInterval(danmakuSchedulerTimer);
+      nativeClearInterval(danmakuSchedulerTimer);
       danmakuSchedulerTimer = null;
     }
     danmakuQueue.length = 0;
@@ -2565,6 +2587,7 @@
   var init_danmaku = __esm({
     "src/chat/danmaku.js"() {
       init_utils();
+      init_nativeTimers();
       init_chatState();
       TOTAL_LANES = 10;
       laneNextAvailableTime = new Array(TOTAL_LANES).fill(0);
@@ -2989,7 +3012,17 @@
           perf_ram: "Buffer video",
           perf_fps: "FPS Video",
           perf_ping: "Trễ HTTP",
-          perf_speed: "Tốc độ tải ước tính"
+          perf_speed: "Tốc độ tải ước tính",
+          btn_close: "Đóng",
+          perf_paused: "Tạm dừng",
+          perf_unsupported: "Không hỗ trợ",
+          perf_measuring: "Đang đo...",
+          audio_only_active_title: "Đang phát ở Chế độ Chỉ Âm Thanh",
+          audio_only_active_sub: "Đã tắt video để tiết kiệm tài nguyên",
+          sponsor_block: "Bỏ qua tài trợ (SponsorBlock)",
+          sb_skipped: "Đã bỏ qua đoạn tài trợ",
+          sb_muted: "Đã tắt tiếng đoạn tài trợ",
+          cpu_tamer: "Giảm tải Timer YouTube (CPU Tamer)"
         },
         en: {
           tab_layout: "Interface",
@@ -3054,7 +3087,17 @@
           perf_ram: "Video Buffer",
           perf_fps: "Video FPS",
           perf_ping: "HTTP Latency",
-          perf_speed: "Est. Download Speed"
+          perf_speed: "Est. Download Speed",
+          btn_close: "Close",
+          perf_paused: "Paused",
+          perf_unsupported: "Unsupported",
+          perf_measuring: "Measuring...",
+          audio_only_active_title: "Playing in Audio-Only Mode",
+          audio_only_active_sub: "Video rendering disabled to save resources",
+          sponsor_block: "SponsorBlock (Skip Sponsors)",
+          sb_skipped: "Skipped sponsor segment",
+          sb_muted: "Muted sponsor segment",
+          cpu_tamer: "YouTube CPU Tamer (Throttle Timers)"
         },
         ja: {
           tab_layout: "画面",
@@ -3113,7 +3156,17 @@
           chat_tip_disabled: "ライブ配信またはチャット欄がある動画でのみ利用可能",
           chat_tip_off: "チャットオーバーレイをオフ",
           chat_tip_danmaku: "弾幕コメント（画面を横切る文字）",
-          chat_tip_streamer: "配信者風フローティングチャット"
+          chat_tip_streamer: "配信者風フローティングチャット",
+          btn_close: "閉じる",
+          perf_paused: "一時停止",
+          perf_unsupported: "非対応",
+          perf_measuring: "計測中...",
+          audio_only_active_title: "ラジオモードで再生中",
+          audio_only_active_sub: "負荷軽減のため映像を非表示にしています",
+          sponsor_block: "SponsorBlock (提供スキップ)",
+          sb_skipped: "スポンサー区間をスキップしました",
+          sb_muted: "スポンサー区間をミュートしました",
+          cpu_tamer: "YouTube CPU Tamer (タイマー軽減)"
         },
         ko: {
           tab_layout: "화면",
@@ -3172,7 +3225,17 @@
           chat_tip_disabled: "라이브 스트리밍 또는 채팅이 있는 영상에서만 가능",
           chat_tip_off: "화면 채팅 끄기",
           chat_tip_danmaku: "가로 탄막 자막",
-          chat_tip_streamer: "스트리머 플로팅 채팅창"
+          chat_tip_streamer: "스트리머 플로팅 채팅창",
+          btn_close: "닫기",
+          perf_paused: "일시정지",
+          perf_unsupported: "지원 안 함",
+          perf_measuring: "측정 중...",
+          audio_only_active_title: "오디오 전용 모드로 재생 중",
+          audio_only_active_sub: "리소스 절약을 위해 영상을 껐습니다",
+          sponsor_block: "SponsorBlock (스폰서 건너뛰기)",
+          sb_skipped: "스폰서 구간을 건너뛰었습니다",
+          sb_muted: "스폰서 구간을 음소거했습니다",
+          cpu_tamer: "YouTube CPU Tamer (타이머 부하 감소)"
         },
         "zh-CN": {
           tab_layout: "界面",
@@ -3231,7 +3294,17 @@
           chat_tip_disabled: "仅在直播或有聊天室的视频中可用",
           chat_tip_off: "关闭弹幕与浮窗",
           chat_tip_danmaku: "横向滚动弹幕",
-          chat_tip_streamer: "主播风格悬浮聊天框"
+          chat_tip_streamer: "主播风格悬浮聊天框",
+          btn_close: "关闭",
+          perf_paused: "已暂停",
+          perf_unsupported: "不支持",
+          perf_measuring: "检测中...",
+          audio_only_active_title: "正在以纯音频模式播放",
+          audio_only_active_sub: "已关闭画面渲染以节省资源",
+          sponsor_block: "SponsorBlock (跳过赞助片段)",
+          sb_skipped: "已跳过赞助片段",
+          sb_muted: "已静音赞助片段",
+          cpu_tamer: "YouTube CPU Tamer (降低定时器负载)"
         },
         "zh-TW": {
           tab_layout: "介面",
@@ -3290,7 +3363,17 @@
           chat_tip_disabled: "僅在直播或有聊天室的影片中可用",
           chat_tip_off: "關閉彈幕",
           chat_tip_danmaku: "橫向飛過彈幕",
-          chat_tip_streamer: "實況主風格浮動聊天窗"
+          chat_tip_streamer: "實況主風格浮動聊天窗",
+          btn_close: "關閉",
+          perf_paused: "已暫停",
+          perf_unsupported: "不支援",
+          perf_measuring: "偵測中...",
+          audio_only_active_title: "正以純音訊模式播放",
+          audio_only_active_sub: "已關閉影像渲染以節省資源",
+          sponsor_block: "SponsorBlock (跳過贊助片段)",
+          sb_skipped: "已跳過贊助片段",
+          sb_muted: "已靜音贊助片段",
+          cpu_tamer: "YouTube CPU Tamer (降低計時器負載)"
         },
         es: {
           tab_layout: "Interfaz",
@@ -3349,7 +3432,17 @@
           chat_tip_disabled: "Solo disponible en transmisiones en vivo con chat",
           chat_tip_off: "Desactivar chat",
           chat_tip_danmaku: "Comentarios voladores horizontales Danmaku",
-          chat_tip_streamer: "Ventana flotante de streamer"
+          chat_tip_streamer: "Ventana flotante de streamer",
+          btn_close: "Cerrar",
+          perf_paused: "Pausado",
+          perf_unsupported: "No compatible",
+          perf_measuring: "Midiendo...",
+          audio_only_active_title: "Reproduciendo en modo solo audio",
+          audio_only_active_sub: "Video desactivado para ahorrar recursos",
+          sponsor_block: "SponsorBlock (Saltar patrocinios)",
+          sb_skipped: "Segmento patrocinado omitido",
+          sb_muted: "Segmento patrocinado silenciado",
+          cpu_tamer: "YouTube CPU Tamer (Reducir carga)"
         },
         fr: {
           tab_layout: "Interface",
@@ -3408,7 +3501,17 @@
           chat_tip_disabled: "Disponible uniquement pendant les streams avec chat",
           chat_tip_off: "Désactiver le chat",
           chat_tip_danmaku: "Commentaires défilants Danmaku",
-          chat_tip_streamer: "Fenêtre flottante de streamer"
+          chat_tip_streamer: "Fenêtre flottante de streamer",
+          btn_close: "Fermer",
+          perf_paused: "En pause",
+          perf_unsupported: "Non pris en charge",
+          perf_measuring: "Mesure...",
+          audio_only_active_title: "Lecture en mode audio uniquement",
+          audio_only_active_sub: "Rendu vidéo désactivé pour économiser les ressources",
+          sponsor_block: "SponsorBlock (Ignorer les sponsors)",
+          sb_skipped: "Segment sponsorisé ignoré",
+          sb_muted: "Segment sponsorisé coupé",
+          cpu_tamer: "YouTube CPU Tamer (Alléger les minuteurs)"
         },
         de: {
           tab_layout: "Layout",
@@ -3467,7 +3570,17 @@
           chat_tip_disabled: "Nur bei Livestreams mit Chat verfügbar",
           chat_tip_off: "Chat ausschalten",
           chat_tip_danmaku: "Horizontal fliegende Danmaku-Nachrichten",
-          chat_tip_streamer: "Schwebendes Streamer-Chatfenster"
+          chat_tip_streamer: "Schwebendes Streamer-Chatfenster",
+          btn_close: "Schließen",
+          perf_paused: "Pausiert",
+          perf_unsupported: "Nicht unterstützt",
+          perf_measuring: "Wird gemessen...",
+          audio_only_active_title: "Wiedergabe im Nur-Audio-Modus",
+          audio_only_active_sub: "Videowiedergabe deaktiviert, um Ressourcen zu sparen",
+          sponsor_block: "SponsorBlock (Sponsoren überspringen)",
+          sb_skipped: "Sponsor-Abschnitt übersprungen",
+          sb_muted: "Sponsor-Abschnitt stummgeschaltet",
+          cpu_tamer: "YouTube CPU Tamer (Timer drosseln)"
         },
         ru: {
           tab_layout: "Интерфейс",
@@ -3526,7 +3639,17 @@
           chat_tip_disabled: "Доступно только во время стримов с чатом",
           chat_tip_off: "Отключить чат",
           chat_tip_danmaku: "Бегущие комментарии Данмаку",
-          chat_tip_streamer: "Плавающее окно чата стримера"
+          chat_tip_streamer: "Плавающее окно чата стримера",
+          btn_close: "Закрыть",
+          perf_paused: "Пауза",
+          perf_unsupported: "Не поддерживается",
+          perf_measuring: "Измерение...",
+          audio_only_active_title: "Воспроизведение в режиме «Только звук»",
+          audio_only_active_sub: "Видео отключено для экономии ресурсов",
+          sponsor_block: "SponsorBlock (Пропуск спонсоров)",
+          sb_skipped: "Спонсорский фрагмент пропущен",
+          sb_muted: "Спонсорский фрагмент заглушён",
+          cpu_tamer: "YouTube CPU Tamer (Снизить нагрузку таймеров)"
         },
         pt: {
           tab_layout: "Interface",
@@ -3585,7 +3708,17 @@
           chat_tip_disabled: "Disponível apenas em transmissões com chat",
           chat_tip_off: "Desativar chat",
           chat_tip_danmaku: "Comentários horizontais Danmaku",
-          chat_tip_streamer: "Janela flutuante de streamer"
+          chat_tip_streamer: "Janela flutuante de streamer",
+          btn_close: "Fechar",
+          perf_paused: "Pausado",
+          perf_unsupported: "Não suportado",
+          perf_measuring: "Medindo...",
+          audio_only_active_title: "Reproduzindo no modo Apenas áudio",
+          audio_only_active_sub: "Vídeo desativado para economizar recursos",
+          sponsor_block: "SponsorBlock (Pular patrocínios)",
+          sb_skipped: "Trecho patrocinado ignorado",
+          sb_muted: "Trecho patrocinado silenciado",
+          cpu_tamer: "YouTube CPU Tamer (Reduzir timers)"
         },
         it: {
           tab_layout: "Interfaccia",
@@ -3644,7 +3777,17 @@
           chat_tip_disabled: "Disponibile solo durante live stream con chat",
           chat_tip_off: "Disattiva overlay chat",
           chat_tip_danmaku: "Messaggi Danmaku scorrevoli",
-          chat_tip_streamer: "Finestra chat fluttuante"
+          chat_tip_streamer: "Finestra chat fluttuante",
+          btn_close: "Chiudi",
+          perf_paused: "In pausa",
+          perf_unsupported: "Non supportato",
+          perf_measuring: "Misurazione...",
+          audio_only_active_title: "Riproduzione in modalità Solo audio",
+          audio_only_active_sub: "Rendering video disattivato per risparmiare risorse",
+          sponsor_block: "SponsorBlock (Salta sponsor)",
+          sb_skipped: "Segmento sponsorizzato saltato",
+          sb_muted: "Segmento sponsorizzato silenziato",
+          cpu_tamer: "YouTube CPU Tamer (Riduci carico timer)"
         },
         id: {
           tab_layout: "Tampilan",
@@ -3703,7 +3846,17 @@
           chat_tip_disabled: "Hanya tersedia saat siaran langsung dengan chat",
           chat_tip_off: "Matikan tampilan chat",
           chat_tip_danmaku: "Komentar melayang horizontal Danmaku",
-          chat_tip_streamer: "Jendela chat melayang gaya streamer"
+          chat_tip_streamer: "Jendela chat melayang gaya streamer",
+          btn_close: "Tutup",
+          perf_paused: "Dijeda",
+          perf_unsupported: "Tidak didukung",
+          perf_measuring: "Mengukur...",
+          audio_only_active_title: "Memutar dalam Mode Audio Saja",
+          audio_only_active_sub: "Render video dimatikan untuk menghemat sumber daya",
+          sponsor_block: "SponsorBlock (Lewati Sponsor)",
+          sb_skipped: "Segmen sponsor dilewati",
+          sb_muted: "Segmen sponsor dibisukan",
+          cpu_tamer: "YouTube CPU Tamer (Hemat Timer)"
         },
         th: {
           tab_layout: "หน้าตา",
@@ -3762,7 +3915,17 @@
           chat_tip_disabled: "ใช้ได้เฉพาะไลฟ์สตรีมที่มีแชทเท่านั้น",
           chat_tip_off: "ปิดการแสดงผลแชท",
           chat_tip_danmaku: "ข้อความวิ่งข้ามหน้าจอแบบดันมาคุ",
-          chat_tip_streamer: "หน้าต่างแชทลอยสไตล์สตรีมเมอร์"
+          chat_tip_streamer: "หน้าต่างแชทลอยสไตล์สตรีมเมอร์",
+          btn_close: "ปิด",
+          perf_paused: "หยุดชั่วคราว",
+          perf_unsupported: "ไม่รองรับ",
+          perf_measuring: "กำลังวัด...",
+          audio_only_active_title: "กำลังเล่นในโหมดเสียงเท่านั้น",
+          audio_only_active_sub: "ปิดการแสดงผลวิดีโอเพื่อประหยัดทรัพยากร",
+          sponsor_block: "SponsorBlock (ข้ามช่วงสปอนเซอร์)",
+          sb_skipped: "ข้ามช่วงสปอนเซอร์แล้ว",
+          sb_muted: "ปิดเสียงช่วงสปอนเซอร์แล้ว",
+          cpu_tamer: "YouTube CPU Tamer (ลดภาระไทเมอร์)"
         },
         hi: {
           tab_layout: "इंटरफ़ेस",
@@ -3821,7 +3984,17 @@
           chat_tip_disabled: "केवल लाइव स्ट्रीम या चैट वाले वीडियो में उपलब्ध",
           chat_tip_off: "चैट ओवरले बंद करें",
           chat_tip_danmaku: "क्षैतिज उड़ती हुई टिप्पणियाँ",
-          chat_tip_streamer: "स्ट्रीमर फ्लोटिंग चैट विंडो"
+          chat_tip_streamer: "स्ट्रीमर फ्लोटिंग चैट विंडो",
+          btn_close: "बंद करें",
+          perf_paused: "रुका हुआ",
+          perf_unsupported: "समर्थित नहीं",
+          perf_measuring: "मापा जा रहा है...",
+          audio_only_active_title: "केवल ऑडियो मोड में चल रहा है",
+          audio_only_active_sub: "संसाधन बचाने के लिए वीडियो बंद है",
+          sponsor_block: "SponsorBlock (स्पॉन्सर छोड़ें)",
+          sb_skipped: "स्पॉन्सर भाग छोड़ा गया",
+          sb_muted: "स्पॉन्सर भाग म्यूट किया गया",
+          cpu_tamer: "YouTube CPU Tamer (टाइमर लोड कम करें)"
         },
         ar: {
           tab_layout: "الواجهة",
@@ -3880,7 +4053,17 @@
           chat_tip_disabled: "متاح فقط أثناء البث المباشر الذي يحتوي على دردشة",
           chat_tip_off: "إيقاف الدردشة",
           chat_tip_danmaku: "تعليقات طائرة أفقية دانماكو",
-          chat_tip_streamer: "نافذة دردشة عائمة للمذيعين"
+          chat_tip_streamer: "نافذة دردشة عائمة للمذيعين",
+          btn_close: "إغلاق",
+          perf_paused: "متوقف مؤقتاً",
+          perf_unsupported: "غير مدعوم",
+          perf_measuring: "جاري القياس...",
+          audio_only_active_title: "التشغيل في وضع الصوت فقط",
+          audio_only_active_sub: "تم إيقاف عرض الفيديو لتوفير الموارد",
+          sponsor_block: "SponsorBlock (تخطي الرعاة)",
+          sb_skipped: "تم تخطي المقطع الدعائي",
+          sb_muted: "تم كتم صوت المقطع الدعائي",
+          cpu_tamer: "YouTube CPU Tamer (تخفيف المؤقتات)"
         },
         tr: {
           tab_layout: "Arayüz",
@@ -3939,7 +4122,17 @@
           chat_tip_disabled: "Yalnızca sohbet içeren canlı yayınlarda kullanılabilir",
           chat_tip_off: "Sohbet katmanını kapat",
           chat_tip_danmaku: "Ekranda kayan Danmaku yorumları",
-          chat_tip_streamer: "Yayıncı tarzı kayan sohbet penceresi"
+          chat_tip_streamer: "Yayıncı tarzı kayan sohbet penceresi",
+          btn_close: "Kapat",
+          perf_paused: "Duraklatıldı",
+          perf_unsupported: "Desteklenmiyor",
+          perf_measuring: "Ölçülüyor...",
+          audio_only_active_title: "Yalnızca Ses Modunda Oynatılıyor",
+          audio_only_active_sub: "Kaynak tasarrufu için video kapatıldı",
+          sponsor_block: "SponsorBlock (Sponsorları Atla)",
+          sb_skipped: "Sponsorlu bölüm atlandı",
+          sb_muted: "Sponsorlu bölüm sessize alındı",
+          cpu_tamer: "YouTube CPU Tamer (Zamanlayıcı Yükünü Azalt)"
         },
         pl: {
           tab_layout: "Interfejs",
@@ -3998,7 +4191,17 @@
           chat_tip_disabled: "Dostępne tylko podczas transmisji z czatem",
           chat_tip_off: "Wyłącz czat na wideo",
           chat_tip_danmaku: "Latające komentarze Danmaku",
-          chat_tip_streamer: "Pływające okno czatu streamera"
+          chat_tip_streamer: "Pływające okno czatu streamera",
+          btn_close: "Zamknij",
+          perf_paused: "Wstrzymano",
+          perf_unsupported: "Nieobsługiwane",
+          perf_measuring: "Pomiar...",
+          audio_only_active_title: "Odtwarzanie w trybie Tylko dźwięk",
+          audio_only_active_sub: "Wyłączono obraz, aby oszczędzać zasoby",
+          sponsor_block: "SponsorBlock (Pomijaj sponsorów)",
+          sb_skipped: "Pominięto fragment sponsorowany",
+          sb_muted: "Wyciszono fragment sponsorowany",
+          cpu_tamer: "YouTube CPU Tamer (Odciążenie timerów)"
         },
         nl: {
           tab_layout: "Interface",
@@ -4057,7 +4260,17 @@
           chat_tip_disabled: "Alleen beschikbaar tijdens livestreams met chat",
           chat_tip_off: "Chatoverlay uitschakelen",
           chat_tip_danmaku: "Horizontaal vliegende Danmaku-opmerkingen",
-          chat_tip_streamer: "Zwevend streamervenster"
+          chat_tip_streamer: "Zwevend streamervenster",
+          btn_close: "Sluiten",
+          perf_paused: "Gepauzeerd",
+          perf_unsupported: "Niet ondersteund",
+          perf_measuring: "Meten...",
+          audio_only_active_title: "Afspelen in Alleen-audio-modus",
+          audio_only_active_sub: "Videoweergave uitgeschakeld om resources te besparen",
+          sponsor_block: "SponsorBlock (Sponsors overslaan)",
+          sb_skipped: "Gesponsord segment overgeslagen",
+          sb_muted: "Gesponsord segment gedempt",
+          cpu_tamer: "YouTube CPU Tamer (Timers verlichten)"
         },
         fil: {
           tab_layout: "Hitsura",
@@ -4116,7 +4329,17 @@
           chat_tip_disabled: "Magagamit lamang sa mga Live Stream na may chat",
           chat_tip_off: "I-off ang chat overlay",
           chat_tip_danmaku: "Pahalang na lumilipad na komento (Danmaku)",
-          chat_tip_streamer: "Lumulutang na window ng chat"
+          chat_tip_streamer: "Lumulutang na window ng chat",
+          btn_close: "Isara",
+          perf_paused: "Naka-pause",
+          perf_unsupported: "Hindi suportado",
+          perf_measuring: "Sinusukat...",
+          audio_only_active_title: "Nagpe-play sa Audio-Only Mode",
+          audio_only_active_sub: "Pinatay ang video upang makatipid ng resources",
+          sponsor_block: "SponsorBlock (Laktawan ang Sponsor)",
+          sb_skipped: "Nilaktawan ang sponsor segment",
+          sb_muted: "Na-mute ang sponsor segment",
+          cpu_tamer: "YouTube CPU Tamer (Bawasan ang Timers)"
         }
       };
     }
@@ -4178,7 +4401,7 @@
         <div class="ytc-onboarding-arrow"></div>
         <div class="ytc-onboarding-header">
             <span class="ytc-onboarding-badge"${badgeBg ? ` style="background:${badgeBg};"` : ""}>${badge}</span>
-            <button class="ytc-onboarding-close" title="Đóng">✕</button>
+            <button class="ytc-onboarding-close" title="${t("btn_close")}">✕</button>
         </div>
         <div class="ytc-onboarding-content">
             <div class="ytc-onboarding-title">${title}</div>
@@ -4391,6 +4614,7 @@
     "src/ui/notifier.js"() {
       init_constants();
       init_config();
+      init_i18n();
       init_utils();
       ONBOARDING_KEY = `ytc_onboarding_v${APP_VERSION.replace(/\./g, "_")}`;
       updateCheckInitiated = false;
@@ -4472,7 +4696,7 @@
         lastFrameTime = null;
         lastVideoIdentity = null;
         currentVideoFps = null;
-        elFps.textContent = "Tạm dừng";
+        elFps.textContent = t("perf_paused");
         elFps.className = "ytc-perf-value";
       } else if (typeof video.getVideoPlaybackQuality === "function") {
         const q = video.getVideoPlaybackQuality();
@@ -4480,13 +4704,13 @@
         const identity = `${video.currentSrc || video.src}|${video.videoWidth}x${video.videoHeight}`;
         const frames = q.totalVideoFrames;
         if (!Number.isFinite(frames)) {
-          elFps.textContent = "Không hỗ trợ";
+          elFps.textContent = t("perf_unsupported");
           elFps.className = "ytc-perf-value";
         } else {
           if (identity !== lastVideoIdentity || lastFrameTime === null || frames < lastVideoFrames) {
             lastVideoIdentity = identity;
-            lastVideoFrames = frames;
             lastFrameTime = now2;
+            lastVideoFrames = frames;
             currentVideoFps = null;
           } else if (now2 > lastFrameTime) {
             const dt = (now2 - lastFrameTime) / 1e3;
@@ -4499,7 +4723,7 @@
             }
           }
           if (currentVideoFps === null) {
-            elFps.textContent = "Đang đo...";
+            elFps.textContent = t("perf_measuring");
             elFps.className = "ytc-perf-value";
           } else {
             const fps = currentVideoFps;
@@ -4514,7 +4738,7 @@
           }
         }
       } else {
-        elFps.textContent = "Không hỗ trợ";
+        elFps.textContent = t("perf_unsupported");
         elFps.className = "ytc-perf-value";
       }
     }
@@ -4535,7 +4759,7 @@
           elPing.className = "ytc-perf-value ytc-stat-red";
         }
       } else {
-        elPing.textContent = "Đang đo...";
+        elPing.textContent = t("perf_measuring");
         elPing.className = "ytc-perf-value";
       }
     }
@@ -4557,7 +4781,7 @@
           elSpeed.className = "ytc-perf-value ytc-stat-red";
         }
       } else {
-        elSpeed.textContent = "Đang đo...";
+        elSpeed.textContent = t("perf_measuring");
         elSpeed.className = "ytc-perf-value";
       }
     }
@@ -4571,11 +4795,11 @@
     lastPingTime = 0;
     measureRealPing();
     updatePerfStats();
-    monitorInterval = setInterval(updatePerfStats, 1e3);
+    monitorInterval = nativeSetInterval(updatePerfStats, 1e3);
   }
   function stopPerfMonitoring() {
     if (monitorInterval) {
-      clearInterval(monitorInterval);
+      nativeClearInterval(monitorInterval);
       monitorInterval = null;
     }
     lastFrameTime = null;
@@ -4586,6 +4810,8 @@
   var monitorInterval, lastVideoFrames, lastFrameTime, lastVideoIdentity, currentVideoFps, lastPingTime, currentPing, currentSpeed, currentSpeedTime, isPinging;
   var init_perfMonitor = __esm({
     "src/ui/perfMonitor.js"() {
+      init_i18n();
+      init_nativeTimers();
       monitorInterval = null;
       lastVideoFrames = null;
       lastFrameTime = null;
@@ -5134,6 +5360,28 @@
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
+
+                <div class="ytc-item" data-toggle="sponsorBlock" data-i18n-title="sponsor_block">
+                    <div class="ytc-item-left">
+                        ${SPONSOR_SKIP_SVG}
+                        <span data-i18n="sponsor_block">Bỏ qua tài trợ (SponsorBlock)</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-sponsorblock">
+                        <input type="checkbox" id="ytc-chk-sponsorblock" name="sponsorBlock" aria-label="Bỏ qua tài trợ (SponsorBlock)" ${currentConfig.sponsorBlock ? "checked" : ""}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
+
+                <div class="ytc-item" data-toggle="cpuTamer" data-i18n-title="cpu_tamer">
+                    <div class="ytc-item-left">
+                        ${SPEED_GAUGE_SVG}
+                        <span data-i18n="cpu_tamer">Giảm tải Timer YouTube (CPU Tamer)</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-cputamer">
+                        <input type="checkbox" id="ytc-chk-cputamer" name="cpuTamer" aria-label="Giảm tải Timer YouTube (CPU Tamer)" ${currentConfig.cpuTamer ? "checked" : ""}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
             </div>
 
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
@@ -5239,10 +5487,17 @@
         langMenu = document.createElement("div");
         langMenu.id = "ytc-lang-menu";
         langMenu.setAttribute("role", "listbox");
-        langMenu.innerHTML = SUPPORTED_LANGUAGES.map((lang) => {
-          const isSelected = (currentConfig.language || "auto") === lang.code;
-          return `<div class="ytc-dropdown-item ${isSelected ? "active" : ""}" data-code="${lang.code}" role="option">${lang.name}</div>`;
-        }).join("");
+        const selectedCode = currentConfig.language || "auto";
+        for (const lang of SUPPORTED_LANGUAGES) {
+          const item = document.createElement("div");
+          const isSelected = selectedCode === lang.code;
+          item.className = `ytc-dropdown-item${isSelected ? " active" : ""}`;
+          item.setAttribute("data-code", lang.code);
+          item.setAttribute("role", "option");
+          item.setAttribute("aria-selected", isSelected ? "true" : "false");
+          item.textContent = lang.name;
+          langMenu.appendChild(item);
+        }
         (document.body || document.documentElement).appendChild(langMenu);
       }
       const langTrigger = panel.querySelector("#ytc-lang-trigger");
@@ -6473,7 +6728,7 @@
     }
     if (danmaku) {
       danmaku.style.display = showDanmaku ? "block" : "none";
-      danmaku.innerHTML = "";
+      danmaku.replaceChildren();
       setLastDanmakuSpawnTime(Date.now() + 400);
       setLastSpawnedLane(-1);
       if (showDanmaku) {
@@ -6485,7 +6740,7 @@
       streamer.style.display = showStreamer ? "flex" : "none";
       const msgs = streamer.querySelector(".ytc-box-messages");
       if (msgs) {
-        msgs.innerHTML = "";
+        msgs.replaceChildren();
         if (showStreamer) {
           const loading = document.createElement("div");
           loading.className = "ytc-box-item ytc-box-loading";
@@ -9650,6 +9905,31 @@ html:not([dark]) .ytc-stat-red {
     color: #cc0000 !important;
 }
 
+/* ==========================================================================
+   CPU TAMER ANIMATION TICK DRIVER (CHỈ CHÈN KHI BẬT)
+   ========================================================================== */
+@keyframes ytcAfTick {
+    0% { order: 0; }
+    100% { order: 1; }
+}
+#ytc-af-tick[id] {
+    visibility: collapse !important;
+    position: fixed !important;
+    display: block !important;
+    top: -100px !important;
+    left: -100px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    outline: 0 !important;
+    border: 0 !important;
+    z-index: -1 !important;
+    width: 0 !important;
+    height: 0 !important;
+    contain: strict !important;
+    pointer-events: none !important;
+    animation: 1ms steps(2, jump-none) 0ms infinite alternate forwards running ytcAfTick !important;
+}
+
 `;
 
   // src/index.js
@@ -9964,6 +10244,12 @@ html:not([dark]) .ytc-stat-red {
         let targetIgnored = false;
         for (const node of mutation.addedNodes) {
           if (!shouldInspectPromoAddedNode(node, target)) continue;
+          if (!currentConfig.autoDismissPromos && !currentConfig.hideShopping) {
+            const tag = node.tagName ? node.tagName.toUpperCase() : "";
+            if (tag === "YTD-MEALBAR-PROMO-RENDERER" || tag === "YT-MEALBAR-PROMO-RENDERER" || tag === "YTD-UPSELL-DIALOG-RENDERER" || tag === "YTD-IN-FEED-SURVEY-RENDERER" || tag === "YTD-SINGLE-OPTION-SURVEY-RENDERER" || tag === "YTD-MERCH-SHELF-RENDERER" || tag === "YTD-PRODUCTS-SHELF-RENDERER" || tag === "YTD-PRODUCT-SHELF-RENDERER") {
+              continue;
+            }
+          }
           if (!targetChecked) {
             targetChecked = true;
             targetIgnored = isIgnoredPromoMutationNode(target);
@@ -9979,7 +10265,12 @@ html:not([dark]) .ytc-stat-red {
           const scopes = Array.from(pendingScopes);
           pendingScopes.clear();
           for (const scope of scopes) {
-            if (scope.isConnected) dismissPromoBanners(scope);
+            if (!scope.isConnected) continue;
+            if (!currentConfig.autoDismissPromos && !currentConfig.hideShopping) {
+              dismissInterruptionPrompts(scope);
+            } else {
+              dismissPromoBanners(scope);
+            }
           }
         });
       }
@@ -9996,9 +10287,16 @@ html:not([dark]) .ytc-stat-red {
   init_shoppingFilter();
 
   // src/player/fullscreenLock.js
+  init_nativeTimers();
   var isWatchLoading = false;
   var unlockTimer = null;
+  var readyCheckTimers = [];
   var boundVideo = null;
+  function clearReadyCheckTimers() {
+    while (readyCheckTimers.length) {
+      nativeClearTimeout(readyCheckTimers.pop());
+    }
+  }
   function onVideoReady() {
     setWatchLoading(false);
   }
@@ -10016,7 +10314,7 @@ html:not([dark]) .ytc-stat-red {
   }
   function setWatchLoading(loading, duration = 3e3) {
     if (unlockTimer) {
-      clearTimeout(unlockTimer);
+      nativeClearTimeout(unlockTimer);
       unlockTimer = null;
     }
     if (loading) {
@@ -10027,18 +10325,18 @@ html:not([dark]) .ytc-stat-red {
         const video = player.querySelector("video.html5-main-video") || player.querySelector("video");
         if (video) {
           if (video.readyState >= 2 && !player.classList.contains("ytp-loading")) {
-            isWatchLoading = false;
-            document.documentElement.classList.remove("ytc-fs-locked");
+            setWatchLoading(false);
             return;
           }
           bindVideoEvents(video);
         }
       }
-      unlockTimer = setTimeout(() => {
+      unlockTimer = nativeSetTimeout(() => {
         setWatchLoading(false);
       }, duration || 3e3);
     } else {
       isWatchLoading = false;
+      clearReadyCheckTimers();
       document.documentElement.classList.remove("ytc-fs-locked");
       if (boundVideo) {
         ["playing", "canplay", "timeupdate", "loadeddata"].forEach((evt) => {
@@ -10081,10 +10379,14 @@ html:not([dark]) .ytc-stat-red {
         }
       }
     };
+    window.addEventListener("yt-navigate-start", clearReadyCheckTimers);
     window.addEventListener("yt-navigate-finish", () => {
-      setTimeout(checkReady, 200);
-      setTimeout(checkReady, 600);
-      setTimeout(checkReady, 1200);
+      clearReadyCheckTimers();
+      readyCheckTimers.push(
+        nativeSetTimeout(checkReady, 200),
+        nativeSetTimeout(checkReady, 600),
+        nativeSetTimeout(checkReady, 1200)
+      );
     });
   }
 
@@ -10246,6 +10548,7 @@ html:not([dark]) .ytc-stat-red {
 
   // src/player/autoLive.js
   init_config();
+  init_nativeTimers();
   var autoLiveSyncTimer = null;
   var autoLiveSyncInitialized = false;
   var initialSnapTimer = null;
@@ -10276,7 +10579,7 @@ html:not([dark]) .ytc-stat-red {
   function recordUserSeek() {
     if (!currentConfig.autoLiveSync) return;
     lastUserSeekTime = Date.now();
-    setTimeout(() => {
+    nativeSetTimeout(() => {
       if (!currentConfig.autoLiveSync) return;
       const p = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (!p || !isCurrentlyActiveLive(p)) return;
@@ -10450,7 +10753,7 @@ html:not([dark]) .ytc-stat-red {
     }
     let attempts = 0;
     let stableReadySince = 0;
-    initialSnapTimer = setInterval(() => {
+    initialSnapTimer = nativeSetInterval(() => {
       attempts++;
       const player = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (!player) stableReadySince = 0;
@@ -10458,7 +10761,7 @@ html:not([dark]) .ytc-stat-red {
         if (typeof player.getVideoData === "function") {
           const vd = player.getVideoData();
           if (vd && (vd.isPostLiveDvr === true || vd.isLive === false && !vd.isLiveDvr)) {
-            clearInterval(initialSnapTimer);
+            nativeClearInterval(initialSnapTimer);
             initialSnapTimer = null;
             return;
           }
@@ -10466,7 +10769,7 @@ html:not([dark]) .ytc-stat-red {
         if (isCurrentlyActiveLive(player)) {
           if (isAtLiveEdge(player)) {
             stableReadySince = 0;
-            clearInterval(initialSnapTimer);
+            nativeClearInterval(initialSnapTimer);
             initialSnapTimer = null;
             return;
           }
@@ -10475,7 +10778,7 @@ html:not([dark]) .ytc-stat-red {
             if (video.readyState < 3 || player.classList.contains("ytp-loading")) {
               stableReadySince = 0;
               if (attempts >= 30) {
-                clearInterval(initialSnapTimer);
+                nativeClearInterval(initialSnapTimer);
                 initialSnapTimer = null;
               }
               return;
@@ -10484,14 +10787,14 @@ html:not([dark]) .ytc-stat-red {
             if (!userIsRewound && delay > LIVE_SNAP_THRESHOLD_SECONDS) {
               if (!stableReadySince) stableReadySince = Date.now();
               if (Date.now() - stableReadySince >= LIVE_SNAP_STABLE_MS) {
-                clearInterval(initialSnapTimer);
+                nativeClearInterval(initialSnapTimer);
                 initialSnapTimer = null;
                 lastSnapTime = Date.now();
                 snapToLive(player);
                 return;
               }
             } else {
-              clearInterval(initialSnapTimer);
+              nativeClearInterval(initialSnapTimer);
               initialSnapTimer = null;
               return;
             }
@@ -10503,18 +10806,18 @@ html:not([dark]) .ytc-stat-red {
         }
       }
       if (attempts >= 30) {
-        clearInterval(initialSnapTimer);
+        nativeClearInterval(initialSnapTimer);
         initialSnapTimer = null;
       }
     }, 500);
   }
   function stopAutoLiveSyncTimer() {
     if (autoLiveSyncTimer) {
-      clearInterval(autoLiveSyncTimer);
+      nativeClearInterval(autoLiveSyncTimer);
       autoLiveSyncTimer = null;
     }
     if (initialSnapTimer) {
-      clearInterval(initialSnapTimer);
+      nativeClearInterval(initialSnapTimer);
       initialSnapTimer = null;
     }
     snapReadySince = 0;
@@ -10522,7 +10825,7 @@ html:not([dark]) .ytc-stat-red {
   function syncAutoLiveSyncTimer() {
     const isWatchRoute3 = location.pathname.startsWith("/watch") || location.pathname.startsWith("/live");
     if (currentConfig.autoLiveSync && isWatchRoute3) {
-      if (!autoLiveSyncTimer) autoLiveSyncTimer = setInterval(checkLiveSync, 1e3);
+      if (!autoLiveSyncTimer) autoLiveSyncTimer = nativeSetInterval(checkLiveSync, 1e3);
       return;
     }
     stopAutoLiveSyncTimer();
@@ -10534,7 +10837,7 @@ html:not([dark]) .ytc-stat-red {
     syncAutoLiveSyncTimer();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && currentConfig.autoLiveSync) {
-        setTimeout(checkLiveSync, 1e3);
+        nativeSetTimeout(checkLiveSync, 1e3);
       }
     });
     document.addEventListener("click", (e) => {
@@ -10824,9 +11127,17 @@ html:not([dark]) .ytc-stat-red {
 
   // src/player/timeLock.js
   init_config();
+  init_nativeTimers();
   var timeLockInitialized = false;
   var isProgrammaticFix = false;
   var lastCorrectionTime = 0;
+  var navTimers = [];
+  var clickTimer = null;
+  function clearNavTimers() {
+    while (navTimers.length) {
+      nativeClearTimeout(navTimers.pop());
+    }
+  }
   function normalizeTimeDisplay() {
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
     const now = Date.now();
@@ -10860,16 +11171,21 @@ html:not([dark]) .ytc-stat-red {
       if (isProgrammaticFix) return;
       const player = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (player && (player.classList.contains("ytp-live") || player.querySelector(".ytp-live-badge"))) return;
-      setTimeout(normalizeTimeDisplay, 60);
+      if (clickTimer) nativeClearTimeout(clickTimer);
+      clickTimer = nativeSetTimeout(normalizeTimeDisplay, 60);
     }, false);
+    document.addEventListener("yt-navigate-start", clearNavTimers);
     document.addEventListener("yt-navigate-finish", () => {
-      setTimeout(normalizeTimeDisplay, 150);
-      setTimeout(normalizeTimeDisplay, 500);
-      setTimeout(normalizeTimeDisplay, 1200);
+      clearNavTimers();
+      navTimers.push(
+        nativeSetTimeout(normalizeTimeDisplay, 150),
+        nativeSetTimeout(normalizeTimeDisplay, 500),
+        nativeSetTimeout(normalizeTimeDisplay, 1200)
+      );
     });
     document.addEventListener("play", (e) => {
       if (e.target && e.target.tagName === "VIDEO") {
-        setTimeout(normalizeTimeDisplay, 100);
+        nativeSetTimeout(normalizeTimeDisplay, 100);
       }
     }, true);
   }
@@ -10939,21 +11255,36 @@ html:not([dark]) .ytc-stat-red {
 
   // src/optimization/audioOnly.js
   init_config();
+  init_i18n();
   init_qualityManager();
   var audioBadgeElement = null;
   var lastQualityMode = null;
   function getPlayer2() {
     return document.querySelector("#movie_player:not(#inline-preview-player)");
   }
+  function updateAudioBadgeText(badge) {
+    if (!badge) return;
+    const titleEl = badge.querySelector(".ytc-audio-badge-title");
+    const subEl = badge.querySelector(".ytc-audio-badge-sub");
+    if (titleEl) titleEl.textContent = t("audio_only_active_title");
+    if (subEl) subEl.textContent = t("audio_only_active_sub");
+  }
   function ensureAudioBadge(player) {
     if (!player) return;
-    if (document.getElementById("ytc-audio-only-badge")) return;
+    const existing = document.getElementById("ytc-audio-only-badge");
+    if (existing) {
+      audioBadgeElement = existing;
+      updateAudioBadgeText(existing);
+      return;
+    }
     audioBadgeElement = document.createElement("div");
     audioBadgeElement.id = "ytc-audio-only-badge";
-    audioBadgeElement.innerHTML = `
-        <div class="ytc-audio-badge-title">Đang phát ở Chế độ Chỉ Âm Thanh</div>
-        <div class="ytc-audio-badge-sub">Đã tắt video để tiết kiệm tài nguyên</div>
-    `;
+    const titleEl = document.createElement("div");
+    titleEl.className = "ytc-audio-badge-title";
+    const subEl = document.createElement("div");
+    subEl.className = "ytc-audio-badge-sub";
+    audioBadgeElement.append(titleEl, subEl);
+    updateAudioBadgeText(audioBadgeElement);
     player.appendChild(audioBadgeElement);
   }
   function applyAudioOnlyState() {
@@ -10984,6 +11315,7 @@ html:not([dark]) .ytc-stat-red {
   // src/optimization/preventAutoPause.js
   init_config();
   init_utils();
+  init_nativeTimers();
   var lactInterval = null;
   var dialogObserver = null;
   var preventAutoPauseBound = false;
@@ -11020,7 +11352,7 @@ html:not([dark]) .ytc-stat-red {
       return;
     }
     if (!lactInterval) {
-      lactInterval = setInterval(() => {
+      lactInterval = nativeSetInterval(() => {
         if (currentConfig.preventAutoPause) {
           refreshLact();
         } else {
@@ -11036,7 +11368,7 @@ html:not([dark]) .ytc-stat-red {
           dialogObserver = new MutationObserver(() => {
             if (!currentConfig.preventAutoPause) return;
             if (debounceTimer) return;
-            debounceTimer = setTimeout(() => {
+            debounceTimer = nativeSetTimeout(() => {
               debounceTimer = null;
               checkAndDismissPauseDialog();
             }, 500);
@@ -11055,7 +11387,7 @@ html:not([dark]) .ytc-stat-red {
   }
   function stopPreventAutoPause() {
     if (lactInterval) {
-      clearInterval(lactInterval);
+      nativeClearInterval(lactInterval);
       lactInterval = null;
     }
     if (dialogObserver) {
@@ -11646,20 +11978,591 @@ html:not([dark]) .ytc-stat-red {
     }
   }
 
+  // src/optimization/sponsorBlock.js
+  init_config();
+  init_i18n();
+  init_utils();
+  var SB_API_BASE = "https://sponsor.ajay.app/api/skipSegments";
+  var DEFAULT_SPONSOR_CATEGORIES = ["sponsor", "selfpromo", "interaction", "intro", "outro"];
+  var SB_ACTION_TYPES = ["skip", "mute"];
+  var SB_CACHE_TTL_MS = 5 * 60 * 1e3;
+  var SB_CACHE_MAX_ENTRIES = 20;
+  var SB_SKIP_COOLDOWN_MS = 2500;
+  var SB_VIDEO_EVENTS = ["timeupdate", "seeking", "emptied"];
+  var segmentCache = /* @__PURE__ */ new Map();
+  var recentlySkipped = /* @__PURE__ */ new Map();
+  var initialized2 = false;
+  var currentVideoId = "";
+  var currentSegments = [];
+  var boundVideo3 = null;
+  var mutedBySegmentUuid = null;
+  var savedPreMuteState = null;
+  var fetchGeneration = 0;
+  var activeAbortController = null;
+  var lastVideoTime = 0;
+  function extractWatchVideoIdFromUrl(href = typeof location !== "undefined" ? location.href : "") {
+    if (!href || typeof href !== "string") return "";
+    return href.match(/[?&]v=([^&#]{11})/)?.[1] || href.match(/\/shorts\/([^?&#/]{11})/)?.[1] || "";
+  }
+  async function computeSha256Prefix(videoId, prefixLen = 4) {
+    const cryptoObj = globalThis.crypto;
+    if (!videoId || !cryptoObj?.subtle || typeof TextEncoder === "undefined") return null;
+    try {
+      const digest = await cryptoObj.subtle.digest("SHA-256", new TextEncoder().encode(videoId));
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, prefixLen);
+    } catch (e) {
+      return null;
+    }
+  }
+  function normalizeSponsorSegmentsPayload(payload, targetVideoId) {
+    if (!Array.isArray(payload) || payload.length === 0) return [];
+    let rawSegments = [];
+    if (payload[0] && Array.isArray(payload[0].segments)) {
+      const match = payload.find((item) => item && item.videoID === targetVideoId);
+      rawSegments = match?.segments || [];
+    } else if (payload[0] && Array.isArray(payload[0].segment)) {
+      rawSegments = payload;
+    }
+    return rawSegments.filter(
+      (item) => item && Array.isArray(item.segment) && item.segment.length >= 2 && Number.isFinite(Number(item.segment[0])) && Number.isFinite(Number(item.segment[1])) && Number(item.segment[1]) > Number(item.segment[0])
+    ).map((item) => ({
+      start: Number(item.segment[0]),
+      end: Number(item.segment[1]),
+      category: String(item.category || "sponsor"),
+      actionType: item.actionType === "mute" ? "mute" : "skip",
+      uuid: String(item.UUID || `${item.segment[0]}-${item.segment[1]}`)
+    })).sort((a, b) => a.start - b.start);
+  }
+  function evaluateSponsorPlayback(currentTime, segments, options = {}) {
+    const {
+      mutedUuid = null,
+      cooldownMap = recentlySkipped,
+      now = Date.now()
+    } = options;
+    if (!Number.isFinite(currentTime) || !Array.isArray(segments) || segments.length === 0) {
+      return mutedUuid ? { type: "unmute" } : null;
+    }
+    let activeMuteSeg = null;
+    for (const seg of segments) {
+      if (seg.actionType === "mute") {
+        if (currentTime >= seg.start && currentTime < seg.end - 0.15) {
+          activeMuteSeg = seg;
+          break;
+        }
+        continue;
+      }
+      if (currentTime >= seg.start && currentTime < seg.end - 0.25) {
+        const skipUntil = cooldownMap?.get?.(seg.uuid) || 0;
+        if (skipUntil > now) continue;
+        return { type: "skip", segment: seg };
+      }
+    }
+    if (activeMuteSeg) {
+      if (mutedUuid !== activeMuteSeg.uuid) {
+        return { type: "mute", segment: activeMuteSeg };
+      }
+      return null;
+    }
+    if (mutedUuid) {
+      return { type: "unmute" };
+    }
+    return null;
+  }
+  function getCachedSegments(videoId, now = Date.now()) {
+    const entry = segmentCache.get(videoId);
+    if (!entry) return null;
+    if (now - entry.ts > SB_CACHE_TTL_MS) {
+      segmentCache.delete(videoId);
+      return null;
+    }
+    return entry.segments;
+  }
+  function setCachedSegments(videoId, segments, now = Date.now()) {
+    if (segmentCache.size >= SB_CACHE_MAX_ENTRIES) {
+      const oldestKey = segmentCache.keys().next().value;
+      if (oldestKey !== void 0) segmentCache.delete(oldestKey);
+    }
+    segmentCache.set(videoId, { ts: now, segments });
+  }
+  function isLiveStreamPlayer() {
+    try {
+      const player = document.querySelector("#movie_player:not(#inline-preview-player)") || document.getElementById("movie_player");
+      if (!player) return false;
+      const vd = player.getVideoData?.();
+      if (vd && vd.isLive === true && !vd.isPostLiveDvr) return true;
+      return player.classList.contains("ytp-live") && !!player.querySelector(".ytp-live-badge");
+    } catch (e) {
+      return false;
+    }
+  }
+  function buildSponsorQueryUrl(prefix, videoId, categories = DEFAULT_SPONSOR_CATEGORIES) {
+    const params = new URLSearchParams();
+    categories.forEach((c) => params.append("category", c));
+    SB_ACTION_TYPES.forEach((a) => params.append("actionType", a));
+    if (prefix) {
+      return `${SB_API_BASE}/${encodeURIComponent(prefix)}?${params.toString()}`;
+    }
+    params.set("videoID", videoId);
+    return `${SB_API_BASE}?${params.toString()}`;
+  }
+  async function fetchSponsorSegments(videoId) {
+    if (!videoId || !currentConfig.sponsorBlock) return [];
+    const cached = getCachedSegments(videoId);
+    if (cached !== null) return cached;
+    if (activeAbortController) {
+      try {
+        activeAbortController.abort();
+      } catch (e) {
+      }
+      activeAbortController = null;
+    }
+    const generation = ++fetchGeneration;
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    activeAbortController = ctrl;
+    try {
+      const prefix = await computeSha256Prefix(videoId, 4);
+      if (generation !== fetchGeneration || !currentConfig.sponsorBlock) return [];
+      const url = buildSponsorQueryUrl(prefix, videoId);
+      const res = await fetch(url, { signal: ctrl ? ctrl.signal : void 0 });
+      if (generation !== fetchGeneration || !currentConfig.sponsorBlock) return [];
+      if (res.status === 404) {
+        setCachedSegments(videoId, []);
+        return [];
+      }
+      if (!res.ok) return [];
+      const data = await res.json();
+      const normalized = normalizeSponsorSegmentsPayload(data, videoId);
+      setCachedSegments(videoId, normalized);
+      return normalized;
+    } catch (e) {
+      return [];
+    } finally {
+      if (activeAbortController === ctrl) activeAbortController = null;
+    }
+  }
+  function restorePreMuteState(video = boundVideo3) {
+    if (mutedBySegmentUuid !== null && video) {
+      try {
+        video.muted = savedPreMuteState !== null ? savedPreMuteState : false;
+      } catch (e) {
+      }
+    }
+    mutedBySegmentUuid = null;
+    savedPreMuteState = null;
+  }
+  function onVideoTimeUpdate() {
+    if (!currentConfig.sponsorBlock || !boundVideo3 || boundVideo3.paused || !currentSegments.length) return;
+    const currentTime = boundVideo3.currentTime;
+    lastVideoTime = currentTime;
+    const action = evaluateSponsorPlayback(currentTime, currentSegments, {
+      mutedUuid: mutedBySegmentUuid,
+      cooldownMap: recentlySkipped
+    });
+    if (!action) return;
+    if (action.type === "skip") {
+      const seg = action.segment;
+      recentlySkipped.set(seg.uuid, Date.now() + SB_SKIP_COOLDOWN_MS);
+      try {
+        boundVideo3.currentTime = seg.end;
+      } catch (e) {
+      }
+      showToast(`${t("sb_skipped")} (${seg.category})`);
+    } else if (action.type === "mute") {
+      if (mutedBySegmentUuid === null) {
+        savedPreMuteState = !!boundVideo3.muted;
+      }
+      mutedBySegmentUuid = action.segment.uuid;
+      try {
+        boundVideo3.muted = true;
+      } catch (e) {
+      }
+      showToast(`${t("sb_muted")} (${action.segment.category})`);
+    } else if (action.type === "unmute") {
+      restorePreMuteState(boundVideo3);
+    }
+  }
+  function onVideoSeeking() {
+    if (!boundVideo3) return;
+    const tNow = boundVideo3.currentTime;
+    if (Math.abs(tNow - lastVideoTime) > 1.2) {
+      const now = Date.now();
+      for (const seg of currentSegments) {
+        if (seg.actionType === "skip" && tNow >= seg.start && tNow < seg.end) {
+          recentlySkipped.set(seg.uuid, now + SB_SKIP_COOLDOWN_MS);
+        }
+      }
+    }
+    lastVideoTime = tNow;
+  }
+  function onVideoEmptied() {
+    restorePreMuteState();
+    recentlySkipped.clear();
+  }
+  function attachVideoListeners(video) {
+    if (!video || video === boundVideo3) return;
+    detachVideoListeners();
+    boundVideo3 = video;
+    lastVideoTime = video.currentTime || 0;
+    boundVideo3.addEventListener("timeupdate", onVideoTimeUpdate, { passive: true });
+    boundVideo3.addEventListener("seeking", onVideoSeeking, { passive: true });
+    boundVideo3.addEventListener("emptied", onVideoEmptied, { passive: true });
+  }
+  function detachVideoListeners() {
+    if (!boundVideo3) return;
+    restorePreMuteState(boundVideo3);
+    SB_VIDEO_EVENTS.forEach((evt) => {
+      if (evt === "timeupdate") boundVideo3.removeEventListener(evt, onVideoTimeUpdate);
+      else if (evt === "seeking") boundVideo3.removeEventListener(evt, onVideoSeeking);
+      else if (evt === "emptied") boundVideo3.removeEventListener(evt, onVideoEmptied);
+    });
+    boundVideo3 = null;
+  }
+  function findActiveWatchVideo() {
+    const player = document.querySelector("#movie_player:not(#inline-preview-player)") || document.getElementById("movie_player");
+    return player?.querySelector?.("video.html5-main-video, video") || null;
+  }
+  function stopSponsorBlock() {
+    fetchGeneration++;
+    if (activeAbortController) {
+      try {
+        activeAbortController.abort();
+      } catch (e) {
+      }
+      activeAbortController = null;
+    }
+    detachVideoListeners();
+    currentVideoId = "";
+    currentSegments = [];
+    recentlySkipped.clear();
+  }
+  async function syncSponsorBlock() {
+    if (!currentConfig.sponsorBlock || typeof location === "undefined") {
+      stopSponsorBlock();
+      return;
+    }
+    const vid = extractWatchVideoIdFromUrl(location.href);
+    if (!vid || isLiveStreamPlayer()) {
+      stopSponsorBlock();
+      return;
+    }
+    const video = findActiveWatchVideo();
+    if (video) attachVideoListeners(video);
+    if (vid === currentVideoId && currentSegments.length > 0) return;
+    const prevVid = currentVideoId;
+    currentVideoId = vid;
+    if (prevVid !== vid) {
+      currentSegments = [];
+      recentlySkipped.clear();
+      restorePreMuteState();
+    }
+    const myGen = fetchGeneration + 1;
+    const segments = await fetchSponsorSegments(vid);
+    if (!currentConfig.sponsorBlock || extractWatchVideoIdFromUrl(location.href) !== vid || fetchGeneration > myGen) {
+      return;
+    }
+    currentVideoId = vid;
+    currentSegments = segments;
+    const activeVideo2 = findActiveWatchVideo();
+    if (activeVideo2) attachVideoListeners(activeVideo2);
+  }
+  function initSponsorBlock() {
+    if (!initialized2) {
+      initialized2 = true;
+      onConfigChange(syncSponsorBlock);
+      document.addEventListener("yt-navigate-start", () => {
+        restorePreMuteState();
+        recentlySkipped.clear();
+        currentSegments = [];
+        currentVideoId = "";
+      });
+      document.addEventListener("yt-navigate-finish", syncSponsorBlock);
+      document.addEventListener("yt-page-data-updated", syncSponsorBlock);
+      document.addEventListener("loadedmetadata", (event) => {
+        if (!currentConfig.sponsorBlock) return;
+        const v = event.target;
+        if (v?.tagName === "VIDEO" && v.closest?.("#movie_player:not(#inline-preview-player)")) {
+          attachVideoListeners(v);
+          syncSponsorBlock();
+        }
+      }, true);
+    }
+    syncSponsorBlock();
+  }
+
+  // src/optimization/cpuTamer.js
+  init_config();
+  init_nativeTimers();
+  var TICK_ELEMENT_ID = "ytc-af-tick";
+  var WATCHDOG_INTERVAL_MS = 125;
+  var COALESCE_WINDOW_MS = 800;
+  var isHooked2 = false;
+  var isRuntimeActive = false;
+  var listenersRegistered = false;
+  var deferredExternal = false;
+  var cleanIframeUpgraded = false;
+  var lastPlaybackTime = 0;
+  var refSetTimeout = nativeSetTimeout;
+  var refSetInterval = nativeSetInterval;
+  var refClearTimeout = nativeClearTimeout;
+  var refClearInterval = nativeClearInterval;
+  var refRaf = nativeRequestAnimationFrame;
+  var tickElement = null;
+  var pendingFrameResolve = null;
+  var lastWatchdogResolve = null;
+  var watchdogIntervalId = null;
+  var frameTokenCounter = 0;
+  var activeFramePromise = null;
+  var pendingTimerIds = /* @__PURE__ */ new Set();
+  function hasExternalCpuTamer(win = typeof window !== "undefined" ? window : globalThis) {
+    if (!win) return false;
+    return !!(win.nzsxclvflluv || typeof win.__j6YiAc__ === "number" && !win.__ytcCpuTamerActive);
+  }
+  function shouldCoalesceTimer(nowMs, playbackMs, lastCallMs, windowMs = COALESCE_WINDOW_MS) {
+    if (!Number.isFinite(nowMs) || !Number.isFinite(playbackMs) || !Number.isFinite(lastCallMs)) {
+      return false;
+    }
+    return playbackMs > 0 && nowMs - playbackMs < windowMs && nowMs - lastCallMs < windowMs;
+  }
+  function onPlaybackTimeUpdate() {
+    lastPlaybackTime = Date.now();
+  }
+  function ensureTickElement() {
+    if (typeof document === "undefined" || !document.documentElement) return null;
+    if (tickElement && tickElement.isConnected) return tickElement;
+    const existing = document.getElementById(TICK_ELEMENT_ID);
+    if (existing) {
+      tickElement = existing;
+      return existing;
+    }
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "ytcframe");
+    if (!("onanimationiteration" in el)) return null;
+    el.id = TICK_ELEMENT_ID;
+    el.onanimationiteration = null;
+    document.documentElement.insertBefore(el, document.documentElement.firstChild);
+    tickElement = el;
+    return el;
+  }
+  function triggerPendingFrame() {
+    const resolve = pendingFrameResolve;
+    if (!resolve) return;
+    pendingFrameResolve = null;
+    lastWatchdogResolve = null;
+    if (tickElement) tickElement.onanimationiteration = null;
+    frameTokenCounter = frameTokenCounter + 1 & 1073741823;
+    resolve(frameTokenCounter);
+  }
+  function waitForNextFrame() {
+    if (activeFramePromise) return activeFramePromise;
+    activeFramePromise = new Promise((resolve) => {
+      const done = (token) => {
+        activeFramePromise = null;
+        resolve(token);
+      };
+      pendingFrameResolve = done;
+      const el = ensureTickElement();
+      if (el) {
+        el.onanimationiteration = triggerPendingFrame;
+      } else {
+        refRaf(() => {
+          if (pendingFrameResolve === done) {
+            pendingFrameResolve = null;
+            frameTokenCounter = frameTokenCounter + 1 & 1073741823;
+            done(frameTokenCounter);
+          }
+        });
+      }
+    });
+    return activeFramePromise;
+  }
+  function upgradeNativeTimersFromCleanIframe(win) {
+    if (typeof document === "undefined" || !win || deferredExternal) return;
+    try {
+      const frameId = "ytc-clean-timers-frame";
+      if (document.getElementById(frameId)) return;
+      const frame = document.createElement("iframe");
+      frame.id = frameId;
+      frame.sandbox = "allow-same-origin";
+      const holder = document.createElement("noscript");
+      holder.appendChild(frame);
+      const attach = () => {
+        const root = document.documentElement;
+        if (!root || deferredExternal) return;
+        root.appendChild(holder);
+        try {
+          const fc = frame.contentWindow;
+          if (fc && typeof fc.setTimeout === "function" && typeof fc.setInterval === "function") {
+            refSetTimeout = fc.setTimeout.bind(win);
+            refSetInterval = fc.setInterval.bind(win);
+            refClearTimeout = fc.clearTimeout.bind(win);
+            refClearInterval = fc.clearInterval.bind(win);
+            if (typeof fc.requestAnimationFrame === "function") {
+              refRaf = fc.requestAnimationFrame.bind(win);
+            }
+          }
+        } catch (e) {
+        }
+        const removeHolder = () => {
+          try {
+            holder.remove();
+          } catch (e) {
+          }
+        };
+        if (document.readyState !== "loading") {
+          nativeSetTimeout(removeHolder, 200);
+        } else {
+          win.addEventListener("DOMContentLoaded", () => nativeSetTimeout(removeHolder, 200), { once: true });
+        }
+      };
+      if (document.documentElement) {
+        attach();
+      } else {
+        win.addEventListener("DOMContentLoaded", attach, { once: true });
+      }
+    } catch (e) {
+    }
+  }
+  function stopCpuTamerRuntime() {
+    isRuntimeActive = false;
+    if (typeof document !== "undefined") {
+      document.removeEventListener("timeupdate", onPlaybackTimeUpdate, true);
+    }
+    if (watchdogIntervalId !== null) {
+      refClearInterval(watchdogIntervalId);
+      watchdogIntervalId = null;
+    }
+    if (tickElement) {
+      tickElement.onanimationiteration = null;
+      try {
+        tickElement.remove();
+      } catch (e) {
+      }
+      tickElement = null;
+    }
+    triggerPendingFrame();
+    pendingTimerIds.clear();
+    lastWatchdogResolve = null;
+    try {
+      if (typeof window !== "undefined") delete window.__ytcCpuTamerActive;
+    } catch (e) {
+    }
+  }
+  function syncCpuTamerState() {
+    const win = typeof window !== "undefined" ? window : globalThis;
+    if (!currentConfig.cpuTamer || deferredExternal || hasExternalCpuTamer(win)) {
+      if (hasExternalCpuTamer(win)) deferredExternal = true;
+      stopCpuTamerRuntime();
+      return;
+    }
+    if (isRuntimeActive) return;
+    isRuntimeActive = true;
+    if (!cleanIframeUpgraded) {
+      cleanIframeUpgraded = true;
+      upgradeNativeTimersFromCleanIframe(win);
+    }
+    try {
+      if (win) win.__ytcCpuTamerActive = true;
+    } catch (e) {
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("timeupdate", onPlaybackTimeUpdate, true);
+    }
+    ensureTickElement();
+    if (watchdogIntervalId === null) {
+      watchdogIntervalId = refSetInterval(() => {
+        if (!isRuntimeActive) {
+          stopCpuTamerRuntime();
+          return;
+        }
+        if (lastWatchdogResolve === pendingFrameResolve) {
+          if (lastWatchdogResolve !== null) {
+            triggerPendingFrame();
+          }
+        } else {
+          lastWatchdogResolve = pendingFrameResolve;
+        }
+      }, WATCHDOG_INTERVAL_MS);
+    }
+  }
+  function initCpuTamer() {
+    const win = typeof window !== "undefined" ? window : globalThis;
+    if (!win) return;
+    if (!listenersRegistered) {
+      listenersRegistered = true;
+      onConfigChange(syncCpuTamerState);
+    }
+    if (hasExternalCpuTamer(win)) {
+      deferredExternal = true;
+      stopCpuTamerRuntime();
+      return;
+    }
+    if (!isHooked2) {
+      isHooked2 = true;
+      async function runCoalesced(handler, store) {
+        const now = Date.now();
+        if (isRuntimeActive && shouldCoalesceTimer(now, lastPlaybackTime, store.lastRunTime)) {
+          const cid = store.cid;
+          pendingTimerIds.add(cid);
+          const token = await waitForNextFrame();
+          const stillPending = pendingTimerIds.delete(cid);
+          if (!stillPending) return;
+          if (isRuntimeActive && token === store.lastFrameToken) return;
+          store.lastFrameToken = token;
+        }
+        store.lastRunTime = Date.now();
+        handler();
+      }
+      const wrapScheduler = (nativeFn) => function(fn, ms = 0, ...args) {
+        if (!isRuntimeActive || deferredExternal || typeof fn !== "function") {
+          return nativeFn(fn, ms, ...args);
+        }
+        const store = { lastRunTime: Date.now(), lastFrameToken: -1, cid: 0 };
+        const boundFn = args.length > 0 ? fn.bind(null, ...args) : fn;
+        store.cid = nativeFn(runCoalesced, ms, boundFn, store);
+        return store.cid;
+      };
+      const wrapClear = (nativeClearFn) => function(cid) {
+        if (cid) pendingTimerIds.delete(cid);
+        return nativeClearFn(cid);
+      };
+      const wrappedSetTimeout = wrapScheduler((...a) => refSetTimeout(...a));
+      const wrappedSetInterval = wrapScheduler((...a) => refSetInterval(...a));
+      const wrappedClearTimeout = wrapClear((cid) => refClearTimeout(cid));
+      const wrappedClearInterval = wrapClear((cid) => refClearInterval(cid));
+      try {
+        wrappedSetTimeout.toString = nativeSetTimeout.toString.bind(nativeSetTimeout);
+        wrappedSetInterval.toString = nativeSetInterval.toString.bind(nativeSetInterval);
+        wrappedClearTimeout.toString = nativeClearTimeout.toString.bind(nativeClearTimeout);
+        wrappedClearInterval.toString = nativeClearInterval.toString.bind(nativeClearInterval);
+      } catch (e) {
+      }
+      try {
+        win.setTimeout = wrappedSetTimeout;
+        win.setInterval = wrappedSetInterval;
+        win.clearTimeout = wrappedClearTimeout;
+        win.clearInterval = wrappedClearInterval;
+      } catch (e) {
+      }
+    }
+    syncCpuTamerState();
+  }
+
   // src/optimization/index.js
   init_chatMemoryGc();
   var isOptInitialized = false;
   function initOptimization() {
+    initCpuTamer();
     initCodecBlocker();
     initDisableChaptersHook();
     initChatMemoryGc();
     initAudioOnly();
     initPreventAutoPause();
+    initSponsorBlock();
     isOptInitialized = true;
   }
 
   // src/index.js
   if (window.self === window.top) {
+    initCpuTamer();
     initCodecBlocker();
     initDisableChaptersHook();
     initLiveDvrHook();

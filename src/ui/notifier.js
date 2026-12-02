@@ -3,6 +3,7 @@
 // ==========================================================================
 import { APP_VERSION } from '../core/constants.js';
 import { currentConfig } from '../core/config.js';
+import { t } from '../core/i18n.js';
 import { safeHTML, setElementHTML } from '../core/utils.js';
 
 const ONBOARDING_KEY = `ytc_onboarding_v${APP_VERSION.replace(/\./g, '_')}`;
@@ -63,7 +64,7 @@ export function showTipCard(btn, { badge, badgeBg, title, desc, btnText, onActio
         <div class="ytc-onboarding-arrow"></div>
         <div class="ytc-onboarding-header">
             <span class="ytc-onboarding-badge"${badgeBg ? ` style="background:${badgeBg};"` : ''}>${badge}</span>
-            <button class="ytc-onboarding-close" title="Đóng">✕</button>
+            <button class="ytc-onboarding-close" title="${t('btn_close')}">✕</button>
         </div>
         <div class="ytc-onboarding-content">
             <div class="ytc-onboarding-title">${title}</div>

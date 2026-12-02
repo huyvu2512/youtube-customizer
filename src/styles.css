@@ -2543,3 +2543,28 @@ html:not([dark]) .ytc-stat-red {
     color: #cc0000 !important;
 }
 
+/* ==========================================================================
+   CPU TAMER ANIMATION TICK DRIVER (CHỈ CHÈN KHI BẬT)
+   ========================================================================== */
+@keyframes ytcAfTick {
+    0% { order: 0; }
+    100% { order: 1; }
+}
+#ytc-af-tick[id] {
+    visibility: collapse !important;
+    position: fixed !important;
+    display: block !important;
+    top: -100px !important;
+    left: -100px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    outline: 0 !important;
+    border: 0 !important;
+    z-index: -1 !important;
+    width: 0 !important;
+    height: 0 !important;
+    contain: strict !important;
+    pointer-events: none !important;
+    animation: 1ms steps(2, jump-none) 0ms infinite alternate forwards running ytcAfTick !important;
+}
+

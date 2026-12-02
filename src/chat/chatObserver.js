@@ -989,7 +989,7 @@ export function updateChatOverlayVisibility() {
 
     if (danmaku) {
         danmaku.style.display = showDanmaku ? 'block' : 'none';
-        danmaku.innerHTML = '';
+        danmaku.replaceChildren();
         setLastDanmakuSpawnTime(Date.now() + 400);
         setLastSpawnedLane(-1);
         if (showDanmaku) {
@@ -1001,7 +1001,7 @@ export function updateChatOverlayVisibility() {
         streamer.style.display = showStreamer ? 'flex' : 'none';
         const msgs = streamer.querySelector('.ytc-box-messages');
         if (msgs) {
-            msgs.innerHTML = '';
+            msgs.replaceChildren();
             if (showStreamer) {
                 const loading = document.createElement('div');
                 loading.className = 'ytc-box-item ytc-box-loading';

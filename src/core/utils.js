@@ -1,6 +1,7 @@
 // ==========================================================================
 // CORE UTILITIES (DOM, TRUSTED TYPES, TIMING)
 // ==========================================================================
+import { nativeSetTimeout, nativeClearTimeout, nativeRequestAnimationFrame } from './nativeTimers.js';
 
 let ytcPolicy = null;
 if (typeof window !== 'undefined' && window.trustedTypes) {
@@ -92,7 +93,7 @@ export function whenElement(selector, callback, timeout = 5000) {
     const observer = new MutationObserver(() => {
         const el = document.querySelector(selector);
         if (el) {
-            clearTimeout(timer);
+            nativeClearTimeout(timer);
             observer.disconnect();
             callback(el);
         }
@@ -100,7 +101,7 @@ export function whenElement(selector, callback, timeout = 5000) {
     const root = document.querySelector('ytd-app') || document.documentElement || document;
     observer.observe(root, { childList: true, subtree: true });
     if (timeout > 0) {
-        timer = setTimeout(() => observer.disconnect(), timeout);
+        timer = nativeSetTimeout(() => observer.disconnect(), timeout);
     }
 }
 
@@ -194,8 +195,8 @@ export function showToast(message, duration = 3000) {
     }
     toast.textContent = message;
     toast.classList.add('ytc-toast-show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
+    nativeClearTimeout(toastTimer);
+    toastTimer = nativeSetTimeout(() => {
         toast.classList.remove('ytc-toast-show');
     }, duration);
 }

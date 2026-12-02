@@ -1,6 +1,8 @@
 // ==========================================================================
 // WEB PERFORMANCE & SYSTEM VITALS MONITOR (THÔNG SỐ WEB & HỆ THỐNG REAL-TIME)
 // ==========================================================================
+import { t } from '../core/i18n.js';
+import { nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 
 let monitorInterval = null;
 let lastVideoFrames = null;
@@ -95,7 +97,7 @@ export function updatePerfStats() {
             lastFrameTime = null;
             lastVideoIdentity = null;
             currentVideoFps = null;
-            elFps.textContent = 'Tạm dừng';
+            elFps.textContent = t('perf_paused');
             elFps.className = 'ytc-perf-value';
         } else if (typeof video.getVideoPlaybackQuality === 'function') {
             const q = video.getVideoPlaybackQuality();
@@ -103,13 +105,13 @@ export function updatePerfStats() {
             const identity = `${video.currentSrc || video.src}|${video.videoWidth}x${video.videoHeight}`;
             const frames = q.totalVideoFrames;
             if (!Number.isFinite(frames)) {
-                elFps.textContent = 'Không hỗ trợ';
+                elFps.textContent = t('perf_unsupported');
                 elFps.className = 'ytc-perf-value';
             } else {
                 if (identity !== lastVideoIdentity || lastFrameTime === null || frames < lastVideoFrames) {
                     lastVideoIdentity = identity;
-                    lastVideoFrames = frames;
                     lastFrameTime = now;
+                    lastVideoFrames = frames;
                     currentVideoFps = null;
                 } else if (now > lastFrameTime) {
                     const dt = (now - lastFrameTime) / 1000;
@@ -122,7 +124,7 @@ export function updatePerfStats() {
                     }
                 }
                 if (currentVideoFps === null) {
-                    elFps.textContent = 'Đang đo...';
+                    elFps.textContent = t('perf_measuring');
                     elFps.className = 'ytc-perf-value';
                 } else {
                     const fps = currentVideoFps;
@@ -137,7 +139,7 @@ export function updatePerfStats() {
                 }
             }
         } else {
-            elFps.textContent = 'Không hỗ trợ';
+            elFps.textContent = t('perf_unsupported');
             elFps.className = 'ytc-perf-value';
         }
     }
@@ -162,7 +164,7 @@ export function updatePerfStats() {
                 elPing.className = 'ytc-perf-value ytc-stat-red';
             }
         } else {
-            elPing.textContent = 'Đang đo...';
+            elPing.textContent = t('perf_measuring');
             elPing.className = 'ytc-perf-value';
         }
     }
@@ -186,7 +188,7 @@ export function updatePerfStats() {
                 elSpeed.className = 'ytc-perf-value ytc-stat-red';
             }
         } else {
-            elSpeed.textContent = 'Đang đo...';
+            elSpeed.textContent = t('perf_measuring');
             elSpeed.className = 'ytc-perf-value';
         }
     }
@@ -203,12 +205,12 @@ export function startPerfMonitoring() {
 
     measureRealPing();
     updatePerfStats();
-    monitorInterval = setInterval(updatePerfStats, 1000);
+    monitorInterval = nativeSetInterval(updatePerfStats, 1000);
 }
 
 export function stopPerfMonitoring() {
     if (monitorInterval) {
-        clearInterval(monitorInterval);
+        nativeClearInterval(monitorInterval);
         monitorInterval = null;
     }
     lastFrameTime = null;

@@ -59,6 +59,8 @@ import {
     initCodecBlocker,
     initDisableChaptersHook,
     syncDisableChaptersUI,
+    initSponsorBlock,
+    initCpuTamer,
     initOptimization,
     applyAudioOnlyState
 } from './optimization/index.js';
@@ -66,8 +68,9 @@ import {
 // Re-export for compatibility
 export { CONFIG_KEY, DEFAULT_CONFIG, loadConfig, saveConfig, currentConfig, applyConfigToRoot };
 
-// Khởi chạy hook Codec Blocker, Live DVR và Tắt chia đoạn ngay từ đầu trong top window
+// Khởi chạy hook CPU Tamer, Codec Blocker, Live DVR và Tắt chia đoạn ngay từ đầu trong top window
 if (window.self === window.top) {
+    initCpuTamer();
     initCodecBlocker();
     initDisableChaptersHook();
     initLiveDvrHook();

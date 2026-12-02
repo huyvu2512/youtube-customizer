@@ -53,7 +53,7 @@
 
 **YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
 
-Phiên bản **v3.9.43** chuyển đổi giấy phép sang GNU GPL-3.0, chuẩn hóa lưới ảnh xem trước 2×2 và bổ sung quy tắc ghi nhật ký kèm trích dẫn commit trong `AGENTS.md`. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
+Phiên bản **v3.9.43** bổ sung **SponsorBlock** riêng tư, tùy chọn **CPU Tamer (AnimationFrame)**, tối ưu Trusted Types / đa ngôn ngữ và chuyển giấy phép sang GNU GPL-3.0. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
 
 ---
 
@@ -68,7 +68,7 @@ Phiên bản **v3.9.43** chuyển đổi giấy phép sang GNU GPL-3.0, chuẩn 
 - **Công cụ phát trực tiếp** - Mở khóa tua Live DVR và đồng bộ về thời gian thực bằng Auto Live Sync.
 - **Live Chat Overlay** - Hiển thị tin nhắn dạng chạy ngang (Danmaku) hoặc trong khung nổi (Streamer), mặc định tự ẩn tin nhắn Nightbot và các chatbot tự động. Mặc định tắt.
 - **Ưu tiên độ phân giải** - Chọn Tự động, Cao nhất, 1440p, 1080p hoặc 720p. Chất lượng cuối cùng còn phụ thuộc video và khả năng phát của YouTube.
-- **Tùy chọn tối ưu** - Chế độ chỉ phát âm thanh hạ chất lượng xuống mức thấp nhất; các tùy chọn khác có thể chặn AV1, tắt chia đoạn video, dọn DOM Live Chat hoặc đóng hộp thoại hỏi tiếp tục xem. Các tùy chọn này mặc định tắt.
+- **Tùy chọn tối ưu** - Chế độ chỉ phát âm thanh hạ chất lượng xuống mức thấp nhất; các tùy chọn khác có thể tự bỏ qua tài trợ (SponsorBlock), giảm tải timer YouTube (CPU Tamer), chặn AV1, tắt chia đoạn video, dọn DOM Live Chat hoặc đóng hộp thoại hỏi tiếp tục xem. Các tùy chọn này mặc định tắt.
 - **Thông số phát video** - Bảng cài đặt có thể hiển thị FPS, thời lượng buffer, độ trễ phản hồi HTTP tới YouTube và tốc độ tải ước tính.
 - **Phím tắt** - Khi bật, A/D tua lùi/tiến và S phát/tạm dừng khi con trỏ ở trên trình phát hoặc đang toàn màn hình; Numpad 4/6 tua 10 giây mỗi nhịp khi giữ phím, 5 phát/tạm dừng, 8/2 chỉnh âm lượng.
 - **Khóa thời gian đã phát** - Chuẩn hóa hiển thị thời gian đã xem trên video thường; không áp dụng cho livestream.

@@ -2,6 +2,7 @@
 // TỰ ĐỘNG GIỮ MỐC TRỰC TIẾP (AUTO LIVE SYNC) - PHIÊN BẢN ZERO-LAG KHÔNG GIẬT BUFFER
 // ==========================================================================
 import { currentConfig, onConfigChange } from '../core/config.js';
+import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 
 let autoLiveSyncTimer = null;
 let autoLiveSyncInitialized = false;
@@ -35,7 +36,7 @@ export function resetAutoLiveState() {
 export function recordUserSeek() {
     if (!currentConfig.autoLiveSync) return;
     lastUserSeekTime = Date.now();
-    setTimeout(() => {
+    nativeSetTimeout(() => {
         if (!currentConfig.autoLiveSync) return;
         const p = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (!p || !isCurrentlyActiveLive(p)) return;
@@ -260,7 +261,7 @@ export function checkInitialLiveSnap() {
     }
     let attempts = 0;
     let stableReadySince = 0;
-    initialSnapTimer = setInterval(() => {
+    initialSnapTimer = nativeSetInterval(() => {
         attempts++;
         const player = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (!player) stableReadySince = 0;
@@ -268,7 +269,7 @@ export function checkInitialLiveSnap() {
             if (typeof player.getVideoData === 'function') {
                 const vd = player.getVideoData();
                 if (vd && (vd.isPostLiveDvr === true || (vd.isLive === false && !vd.isLiveDvr))) {
-                    clearInterval(initialSnapTimer);
+                    nativeClearInterval(initialSnapTimer);
                     initialSnapTimer = null;
                     return;
                 }
@@ -278,7 +279,7 @@ export function checkInitialLiveSnap() {
                 // Nếu đã ở mốc trực tiếp thì dừng luôn, không can thiệp
                 if (isAtLiveEdge(player)) {
                     stableReadySince = 0;
-                    clearInterval(initialSnapTimer);
+                    nativeClearInterval(initialSnapTimer);
                     initialSnapTimer = null;
                     return;
                 }
@@ -288,7 +289,7 @@ export function checkInitialLiveSnap() {
                     if (video.readyState < 3 || player.classList.contains('ytp-loading')) {
                         stableReadySince = 0;
                         if (attempts >= 30) {
-                            clearInterval(initialSnapTimer);
+                            nativeClearInterval(initialSnapTimer);
                             initialSnapTimer = null;
                         }
                         return;
@@ -298,14 +299,14 @@ export function checkInitialLiveSnap() {
                     if (!userIsRewound && delay > LIVE_SNAP_THRESHOLD_SECONDS) {
                         if (!stableReadySince) stableReadySince = Date.now();
                         if (Date.now() - stableReadySince >= LIVE_SNAP_STABLE_MS) {
-                            clearInterval(initialSnapTimer);
+                            nativeClearInterval(initialSnapTimer);
                             initialSnapTimer = null;
                             lastSnapTime = Date.now();
                             snapToLive(player);
                             return;
                         }
                     } else {
-                        clearInterval(initialSnapTimer);
+                        nativeClearInterval(initialSnapTimer);
                         initialSnapTimer = null;
                         return;
                     }
@@ -317,7 +318,7 @@ export function checkInitialLiveSnap() {
             }
         }
         if (attempts >= 30) {
-            clearInterval(initialSnapTimer);
+            nativeClearInterval(initialSnapTimer);
             initialSnapTimer = null;
         }
     }, 500);
@@ -325,11 +326,11 @@ export function checkInitialLiveSnap() {
 
 function stopAutoLiveSyncTimer() {
     if (autoLiveSyncTimer) {
-        clearInterval(autoLiveSyncTimer);
+        nativeClearInterval(autoLiveSyncTimer);
         autoLiveSyncTimer = null;
     }
     if (initialSnapTimer) {
-        clearInterval(initialSnapTimer);
+        nativeClearInterval(initialSnapTimer);
         initialSnapTimer = null;
     }
     snapReadySince = 0;
@@ -338,7 +339,7 @@ function stopAutoLiveSyncTimer() {
 function syncAutoLiveSyncTimer() {
     const isWatchRoute = location.pathname.startsWith('/watch') || location.pathname.startsWith('/live');
     if (currentConfig.autoLiveSync && isWatchRoute) {
-        if (!autoLiveSyncTimer) autoLiveSyncTimer = setInterval(checkLiveSync, 1000);
+        if (!autoLiveSyncTimer) autoLiveSyncTimer = nativeSetInterval(checkLiveSync, 1000);
         return;
     }
 
@@ -354,7 +355,7 @@ export function initAutoLiveSync() {
 
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden && currentConfig.autoLiveSync) {
-            setTimeout(checkLiveSync, 1000);
+            nativeSetTimeout(checkLiveSync, 1000);
         }
     });
 

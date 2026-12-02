@@ -217,6 +217,21 @@ export function setupPromoObserver() {
             let targetIgnored = false;
             for (const node of mutation.addedNodes) {
                 if (!shouldInspectPromoAddedNode(node, target)) continue;
+                if (!currentConfig.autoDismissPromos && !currentConfig.hideShopping) {
+                    const tag = node.tagName ? node.tagName.toUpperCase() : '';
+                    if (
+                        tag === 'YTD-MEALBAR-PROMO-RENDERER' ||
+                        tag === 'YT-MEALBAR-PROMO-RENDERER' ||
+                        tag === 'YTD-UPSELL-DIALOG-RENDERER' ||
+                        tag === 'YTD-IN-FEED-SURVEY-RENDERER' ||
+                        tag === 'YTD-SINGLE-OPTION-SURVEY-RENDERER' ||
+                        tag === 'YTD-MERCH-SHELF-RENDERER' ||
+                        tag === 'YTD-PRODUCTS-SHELF-RENDERER' ||
+                        tag === 'YTD-PRODUCT-SHELF-RENDERER'
+                    ) {
+                        continue;
+                    }
+                }
                 if (!targetChecked) {
                     targetChecked = true;
                     targetIgnored = isIgnoredPromoMutationNode(target);
@@ -233,7 +248,12 @@ export function setupPromoObserver() {
                 const scopes = Array.from(pendingScopes);
                 pendingScopes.clear();
                 for (const scope of scopes) {
-                    if (scope.isConnected) dismissPromoBanners(scope);
+                    if (!scope.isConnected) continue;
+                    if (!currentConfig.autoDismissPromos && !currentConfig.hideShopping) {
+                        dismissInterruptionPrompts(scope);
+                    } else {
+                        dismissPromoBanners(scope);
+                    }
                 }
             });
         }

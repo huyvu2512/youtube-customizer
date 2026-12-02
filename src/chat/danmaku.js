@@ -2,6 +2,7 @@
 // DANMAKU (10 LÀN CHỮ CHẠY NGANG, ĐIỀU PHỐI THƯA THỚT, CHỐNG CHỒNG ĐÈ)
 // ==========================================================================
 import { safeHTML, setElementHTML } from '../core/utils.js';
+import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 import { danmakuContainer } from './chatState.js';
 
 export const TOTAL_LANES = 10;
@@ -64,7 +65,7 @@ function spawnDanmakuItem(data, laneIndex) {
     laneNextAvailableTime[laneIndex] = Date.now() + busyDuration;
 
     item.addEventListener('animationend', () => item.remove());
-    setTimeout(() => {
+    nativeSetTimeout(() => {
         if (item.isConnected) item.remove();
     }, 12000);
 }
@@ -73,7 +74,7 @@ function processDanmakuQueue() {
     if (document.hidden) return;
     if (danmakuQueue.length === 0) {
         if (danmakuSchedulerTimer) {
-            clearInterval(danmakuSchedulerTimer);
+            nativeClearInterval(danmakuSchedulerTimer);
             danmakuSchedulerTimer = null;
         }
         return;
@@ -106,13 +107,13 @@ function processDanmakuQueue() {
 
 export function startDanmakuScheduler() {
     if (!danmakuSchedulerTimer) {
-        danmakuSchedulerTimer = setInterval(processDanmakuQueue, 50);
+        danmakuSchedulerTimer = nativeSetInterval(processDanmakuQueue, 50);
     }
 }
 
 export function stopDanmakuScheduler() {
     if (danmakuSchedulerTimer) {
-        clearInterval(danmakuSchedulerTimer);
+        nativeClearInterval(danmakuSchedulerTimer);
         danmakuSchedulerTimer = null;
     }
     danmakuQueue.length = 0;

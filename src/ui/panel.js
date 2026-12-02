@@ -32,6 +32,8 @@ import {
     HEADPHONES_SVG,
     INFINITY_SVG,
     CHAPTERS_OFF_SVG,
+    SPONSOR_SKIP_SVG,
+    SPEED_GAUGE_SVG,
     SHIELD_CHECK_SVG,
     PLAYLIST_SVG,
     QUALITY_SVG,
@@ -520,6 +522,28 @@ export function createSettingsPanel() {
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
+
+                <div class="ytc-item" data-toggle="sponsorBlock" data-i18n-title="sponsor_block">
+                    <div class="ytc-item-left">
+                        ${SPONSOR_SKIP_SVG}
+                        <span data-i18n="sponsor_block">Bỏ qua tài trợ (SponsorBlock)</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-sponsorblock">
+                        <input type="checkbox" id="ytc-chk-sponsorblock" name="sponsorBlock" aria-label="Bỏ qua tài trợ (SponsorBlock)" ${currentConfig.sponsorBlock ? 'checked' : ''}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
+
+                <div class="ytc-item" data-toggle="cpuTamer" data-i18n-title="cpu_tamer">
+                    <div class="ytc-item-left">
+                        ${SPEED_GAUGE_SVG}
+                        <span data-i18n="cpu_tamer">Giảm tải Timer YouTube (CPU Tamer)</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-cputamer">
+                        <input type="checkbox" id="ytc-chk-cputamer" name="cpuTamer" aria-label="Giảm tải Timer YouTube (CPU Tamer)" ${currentConfig.cpuTamer ? 'checked' : ''}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
             </div>
 
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
@@ -634,10 +658,17 @@ export function createSettingsPanel() {
             langMenu = document.createElement('div');
             langMenu.id = 'ytc-lang-menu';
             langMenu.setAttribute('role', 'listbox');
-            langMenu.innerHTML = SUPPORTED_LANGUAGES.map(lang => {
-                const isSelected = (currentConfig.language || 'auto') === lang.code;
-                return `<div class="ytc-dropdown-item ${isSelected ? 'active' : ''}" data-code="${lang.code}" role="option">${lang.name}</div>`;
-            }).join('');
+            const selectedCode = currentConfig.language || 'auto';
+            for (const lang of SUPPORTED_LANGUAGES) {
+                const item = document.createElement('div');
+                const isSelected = selectedCode === lang.code;
+                item.className = `ytc-dropdown-item${isSelected ? ' active' : ''}`;
+                item.setAttribute('data-code', lang.code);
+                item.setAttribute('role', 'option');
+                item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+                item.textContent = lang.name;
+                langMenu.appendChild(item);
+            }
             (document.body || document.documentElement).appendChild(langMenu);
         }
 

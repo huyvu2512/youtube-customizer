@@ -53,7 +53,7 @@
 
 **YouTube Customizer** is a high-performance Userscript running on Tampermonkey / Violentmonkey, engineered to deliver a clean, distraction-free, and immersive YouTube viewing experience. Designed and developed by Huy Vũ (@huyvu2512), this project serves as an in-depth exploration of advanced DOM manipulation, video player rendering pipeline optimization, and fine-tuned browser event interactions on YouTube.
 
-Release **v3.9.43** switches the project license to GNU GPL-3.0, standardizes the 2×2 README preview gallery, and enforces commit-linked changelog entries in `AGENTS.md`. See [CHANGELOG.md](CHANGELOG.md) for details.
+Release **v3.9.43** introduces privacy-preserving **SponsorBlock**, an optional **CPU Tamer (AnimationFrame)** mode, Trusted Types & localization cleanups, and switches the license to GNU GPL-3.0. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ---
 
@@ -68,7 +68,7 @@ Release **v3.9.43** switches the project license to GNU GPL-3.0, standardizes th
 - **Live playback tools** - Unlock Live DVR seeking and use Auto Live Sync to return toward the live edge.
 - **Live Chat overlay** - Show chat as Danmaku or in a floating Streamer box, automatically filtering Nightbot and common chat bots by default. The overlay is off by default.
 - **Video quality preference** - Choose Auto, Maximum, 1440p, 1080p, or 720p. The available result still depends on each video and YouTube playback support.
-- **Optional optimization controls** - Audio-only mode lowers playback quality to the lowest level; other controls block AV1, disable video chapters, clean up Live Chat DOM, or dismiss the continue-watching prompt. These controls are off by default.
+- **Optional optimization controls** - Audio-only mode lowers playback quality to the lowest level; other controls skip sponsored segments (SponsorBlock), tame YouTube timer load (CPU Tamer), block AV1, disable video chapters, clean up Live Chat DOM, or dismiss the continue-watching prompt. These controls are off by default.
 - **Playback statistics** - The settings panel can show video FPS, buffered seconds, HTTP response latency to YouTube, and estimated download speed.
 - **Keyboard shortcuts** - When enabled, A/D seek and S toggles playback while the pointer is over the player or in fullscreen; holding Numpad 4/6 seeks in 10-second steps, 5 toggles playback, and 8/2 adjust volume.
 - **Elapsed-time display** - Normalizes elapsed-time display on standard videos and leaves live streams alone.

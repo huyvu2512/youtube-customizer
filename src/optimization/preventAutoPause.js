@@ -3,6 +3,7 @@
 // ==========================================================================
 import { currentConfig, onConfigChange } from '../core/config.js';
 import { whenElement } from '../core/utils.js';
+import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 
 let lactInterval = null;
 let dialogObserver = null;
@@ -55,7 +56,7 @@ export function syncPreventAutoPause() {
 
     if (!lactInterval) {
         // 1. Định kỳ 5 phút làm mới _lact (last active time) để YouTube không bao giờ coi người dùng là idle
-        lactInterval = setInterval(() => {
+        lactInterval = nativeSetInterval(() => {
             if (currentConfig.preventAutoPause) {
                 refreshLact();
             } else {
@@ -73,7 +74,7 @@ export function syncPreventAutoPause() {
                 dialogObserver = new MutationObserver(() => {
                     if (!currentConfig.preventAutoPause) return;
                     if (debounceTimer) return;
-                    debounceTimer = setTimeout(() => {
+                    debounceTimer = nativeSetTimeout(() => {
                         debounceTimer = null;
                         checkAndDismissPauseDialog();
                     }, 500);
@@ -94,7 +95,7 @@ export function initPreventAutoPause() {
 
 export function stopPreventAutoPause() {
     if (lactInterval) {
-        clearInterval(lactInterval);
+        nativeClearInterval(lactInterval);
         lactInterval = null;
     }
     if (dialogObserver) {

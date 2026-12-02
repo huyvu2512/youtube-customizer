@@ -8,6 +8,7 @@
 // - Chống kích hoạt sai: Đảm bảo tắt 100% khi người dùng không bật tính năng
 // ==========================================================================
 import { currentConfig } from '../core/config.js';
+import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
 let ambientWrapper = null;
 let ambientSpreadCanvas = null;
@@ -424,7 +425,7 @@ function detachCurrentVideo() {
 
 function scheduleNextTick() {
     if (!isRunning || loopTimeoutId !== null) return;
-    loopTimeoutId = setTimeout(() => {
+    loopTimeoutId = nativeSetTimeout(() => {
         loopTimeoutId = null;
         if (!isRunning || document.hidden || isFullscreenActive() || !isAmbientEnabled()) {
             stopLoop();
@@ -491,7 +492,7 @@ function startLoop() {
 function stopLoop() {
     isRunning = false;
     if (loopTimeoutId !== null) {
-        clearTimeout(loopTimeoutId);
+        nativeClearTimeout(loopTimeoutId);
         loopTimeoutId = null;
     }
     if (animFrameId) {

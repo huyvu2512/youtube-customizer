@@ -1,10 +1,18 @@
 // ==========================================================================
 // ĐIỀU PHỐI TOÀN MÀN HÌNH (FULLSCREEN HANDLER) & KHÓA KHI ĐANG TẢI (BUFFERING LOCK)
 // ==========================================================================
+import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
 export let isWatchLoading = false;
 let unlockTimer = null;
+let readyCheckTimers = [];
 let boundVideo = null;
+
+function clearReadyCheckTimers() {
+    while (readyCheckTimers.length) {
+        nativeClearTimeout(readyCheckTimers.pop());
+    }
+}
 
 function onVideoReady() {
     setWatchLoading(false);
@@ -29,7 +37,7 @@ function bindVideoEvents(video) {
  */
 export function setWatchLoading(loading, duration = 3000) {
     if (unlockTimer) {
-        clearTimeout(unlockTimer);
+        nativeClearTimeout(unlockTimer);
         unlockTimer = null;
     }
 
@@ -44,8 +52,7 @@ export function setWatchLoading(loading, duration = 3000) {
             if (video) {
                 if (video.readyState >= 2 && !player.classList.contains('ytp-loading')) {
                     // Video đã sẵn sàng phát, mở khóa tức thì
-                    isWatchLoading = false;
-                    document.documentElement.classList.remove('ytc-fs-locked');
+                    setWatchLoading(false);
                     return;
                 }
                 bindVideoEvents(video);
@@ -53,11 +60,12 @@ export function setWatchLoading(loading, duration = 3000) {
         }
 
         // Khóa an toàn dự phòng: Tự động giải phóng sau tối đa 3 giây, không bao giờ để kẹt nút
-        unlockTimer = setTimeout(() => {
+        unlockTimer = nativeSetTimeout(() => {
             setWatchLoading(false);
         }, duration || 3000);
     } else {
         isWatchLoading = false;
+        clearReadyCheckTimers();
         document.documentElement.classList.remove('ytc-fs-locked');
         if (boundVideo) {
             ['playing', 'canplay', 'timeupdate', 'loadeddata'].forEach(evt => {
@@ -108,9 +116,13 @@ export function setupFullscreenLock() {
         }
     };
 
+    window.addEventListener('yt-navigate-start', clearReadyCheckTimers);
     window.addEventListener('yt-navigate-finish', () => {
-        setTimeout(checkReady, 200);
-        setTimeout(checkReady, 600);
-        setTimeout(checkReady, 1200);
+        clearReadyCheckTimers();
+        readyCheckTimers.push(
+            nativeSetTimeout(checkReady, 200),
+            nativeSetTimeout(checkReady, 600),
+            nativeSetTimeout(checkReady, 1200)
+        );
     });
 }
