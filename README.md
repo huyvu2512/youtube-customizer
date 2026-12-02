@@ -9,7 +9,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.9.43-red)](https://github.com/huyvu2512/youtube-customizer)
+[![Version](https://img.shields.io/badge/Version-3.9.44-red)](https://github.com/huyvu2512/youtube-customizer)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
@@ -53,7 +53,7 @@
 
 **YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
 
-Phiên bản **v3.9.43** bổ sung **SponsorBlock** riêng tư, tùy chọn **CPU Tamer (AnimationFrame)**, tối ưu Trusted Types / đa ngôn ngữ và chuyển giấy phép sang GNU GPL-3.0. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
+Phiên bản **v3.9.44** bổ sung **SponsorBlock** riêng tư, tùy chọn **CPU Tamer (AnimationFrame)**, tối ưu Trusted Types / đa ngôn ngữ và chuyển giấy phép sang GNU GPL-3.0. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
 
 ---
 
