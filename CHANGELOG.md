@@ -1,3 +1,7 @@
+## v3.9.45 — 03/12/2026 07:12
+
+- **[4f3d266](https://github.com/huyvu2512/youtube-customizer/commit/4f3d266848de0d3035354011ec3d3cf7a613d3cb)** Chuyển **Tắt chia đoạn video** sang tab Trình phát, **SponsorBlock** sang tab Lọc và nâng v3.9.45.
+
 ## v3.9.44 — 02/12/2026 22:58
 
 - **[dd09e02](https://github.com/huyvu2512/youtube-customizer/commit/dd09e0294a04e70d3262054612ede0ae9bc877b0)** Nâng phiên bản lên v3.9.44 và đồng bộ tài liệu cùng cấu hình phát hành.
