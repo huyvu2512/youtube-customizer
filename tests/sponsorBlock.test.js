@@ -99,7 +99,7 @@ test('fetchSponsorSegments queries hash-prefix URL and caches empty 404 results 
     }
 });
 
-test('sponsorBlock defaults off, sits in Optimize tab, and translates across all 20 languages', () => {
+test('sponsorBlock defaults off, sits in Filter tab, and translates across all 20 languages', () => {
     assert.equal(DEFAULT_CONFIG.sponsorBlock, false);
 
     const prevLang = currentConfig.language;
@@ -120,9 +120,13 @@ test('sponsorBlock defaults off, sits in Optimize tab, and translates across all
     const audioSrc = fs.readFileSync(new URL('../src/optimization/audioOnly.js', import.meta.url), 'utf8');
     const panelSrc = fs.readFileSync(new URL('../src/ui/panel.js', import.meta.url), 'utf8');
     const chatObsSrc = fs.readFileSync(new URL('../src/chat/chatObserver.js', import.meta.url), 'utf8');
+    const filterStart = panelSrc.indexOf('id="ytc-pane-filter"');
+    const playerStart = panelSrc.indexOf('id="ytc-pane-player"');
+    const sbPos = panelSrc.indexOf('data-toggle="sponsorBlock"', filterStart);
     assert.equal(audioSrc.includes('.innerHTML'), false);
     assert.equal(panelSrc.includes('langMenu.innerHTML'), false);
     assert.equal(chatObsSrc.includes('danmaku.innerHTML ='), false);
     assert.equal(chatObsSrc.includes('msgs.innerHTML ='), false);
-    assert.ok(panelSrc.includes('data-toggle="sponsorBlock"'));
+    assert.ok(filterStart !== -1 && playerStart > filterStart);
+    assert.ok(sbPos > filterStart && sbPos < playerStart);
 });

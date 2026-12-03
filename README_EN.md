@@ -9,7 +9,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.9.44-red)](https://github.com/huyvu2512/youtube-customizer)
+[![Version](https://img.shields.io/badge/Version-3.9.45-red)](https://github.com/huyvu2512/youtube-customizer)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
@@ -32,17 +32,17 @@
     </td>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview1.png" alt="Filter Tab" width="340" height="384"><br>
-      <sub><b>2. Filter</b> — Hide Shorts, Playables, Members, Community &amp; Mix</sub>
+      <sub><b>2. Filter</b> — Shorts, Playables, Members, Mix &amp; SponsorBlock</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview2.png" alt="Player Tab" width="340" height="384"><br>
-      <sub><b>3. Player</b> — Hide endscreens, watermark, banners &amp; Live DVR</sub>
+      <sub><b>3. Player</b> — Endscreens, watermark, chapters &amp; Live DVR</sub>
     </td>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview3.png" alt="Optimize Tab" width="340" height="384"><br>
-      <sub><b>4. Optimize</b> — Quality, no chapters, keys &amp; AV1</sub>
+      <sub><b>4. Optimize</b> — Quality, CPU Tamer, keys &amp; AV1</sub>
     </td>
   </tr>
 </table>
@@ -53,7 +53,7 @@
 
 **YouTube Customizer** is a high-performance Userscript running on Tampermonkey / Violentmonkey, engineered to deliver a clean, distraction-free, and immersive YouTube viewing experience. Designed and developed by Huy Vũ (@huyvu2512), this project serves as an in-depth exploration of advanced DOM manipulation, video player rendering pipeline optimization, and fine-tuned browser event interactions on YouTube.
 
-Release **v3.9.44** introduces privacy-preserving **SponsorBlock**, an optional **CPU Tamer (AnimationFrame)** mode, Trusted Types & localization cleanups, and switches the license to GNU GPL-3.0. See [CHANGELOG.md](CHANGELOG.md) for details.
+Release **v3.9.45** moves **Disable Video Chapters** into the **Player** tab and **SponsorBlock** into the **Filter** tab for cleaner feature grouping. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ---
 
@@ -63,12 +63,12 @@ Release **v3.9.44** introduces privacy-preserving **SponsorBlock**, an optional 
 - **Five-tab settings panel** - Settings for layout, filters, player, optimization, and project information, with a choice of interface language.
 - **Interface languages** - 20 languages plus automatic selection.
 - **Video grid** - Choose 3, 4, or 5 columns on Home and channel pages.
-- **Content filters** - Optional filters for Shorts, Playables, members-only videos, Community posts, Explore topics, Mixes/playlists, tagged products, and sponsored search results.
-- **Player options** - Hide channel watermarks, end screens, and info cards; dismiss banners or interruption prompts; hide native Live Chat and its emoji/stickers.
+- **Content filters** - Optional filters for Shorts, Playables, members-only videos, Community posts, Explore topics, Mixes/playlists, tagged products, sponsored search results, and SponsorBlock skipping.
+- **Player options** - Hide channel watermarks, end screens, and info cards; dismiss banners or interruption prompts; disable video chapters; hide native Live Chat and its emoji/stickers.
 - **Live playback tools** - Unlock Live DVR seeking and use Auto Live Sync to return toward the live edge.
 - **Live Chat overlay** - Show chat as Danmaku or in a floating Streamer box, automatically filtering Nightbot and common chat bots by default. The overlay is off by default.
 - **Video quality preference** - Choose Auto, Maximum, 1440p, 1080p, or 720p. The available result still depends on each video and YouTube playback support.
-- **Optional optimization controls** - Audio-only mode lowers playback quality to the lowest level; other controls skip sponsored segments (SponsorBlock), tame YouTube timer load (CPU Tamer), block AV1, disable video chapters, clean up Live Chat DOM, or dismiss the continue-watching prompt. These controls are off by default.
+- **Optional optimization controls** - Audio-only mode lowers playback quality to the lowest level; other controls tame YouTube timer load (CPU Tamer), block AV1, clean up Live Chat DOM, or dismiss the continue-watching prompt. These controls are off by default.
 - **Playback statistics** - The settings panel can show video FPS, buffered seconds, HTTP response latency to YouTube, and estimated download speed.
 - **Keyboard shortcuts** - When enabled, A/D seek and S toggles playback while the pointer is over the player or in fullscreen; holding Numpad 4/6 seeks in 10-second steps, 5 toggles playback, and 8/2 adjust volume.
 - **Elapsed-time display** - Normalizes elapsed-time display on standard videos and leaves live streams alone.

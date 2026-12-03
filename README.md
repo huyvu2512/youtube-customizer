@@ -9,7 +9,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.9.44-red)](https://github.com/huyvu2512/youtube-customizer)
+[![Version](https://img.shields.io/badge/Version-3.9.45-red)](https://github.com/huyvu2512/youtube-customizer)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
@@ -32,17 +32,17 @@
     </td>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview1.png" alt="Tab Bộ lọc" width="340" height="384"><br>
-      <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên, cộng đồng &amp; Mix</sub>
+      <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên &amp; SponsorBlock</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview2.png" alt="Tab Trình phát" width="340" height="384"><br>
-      <sub><b>3. Trình phát</b> — Ẩn thẻ kết thúc, watermark, banner &amp; Live DVR</sub>
+      <sub><b>3. Trình phát</b> — Watermark, thẻ kết thúc, chia đoạn &amp; Live</sub>
     </td>
     <td align="center" valign="top" width="50%">
       <img src="assets/preview3.png" alt="Tab Tối ưu" width="340" height="384"><br>
-      <sub><b>4. Tối ưu</b> — Chất lượng, chia đoạn, phím tắt &amp; AV1</sub>
+      <sub><b>4. Tối ưu</b> — Chất lượng, CPU Tamer, phím tắt &amp; AV1</sub>
     </td>
   </tr>
 </table>
@@ -53,7 +53,7 @@
 
 **YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
 
-Phiên bản **v3.9.44** bổ sung **SponsorBlock** riêng tư, tùy chọn **CPU Tamer (AnimationFrame)**, tối ưu Trusted Types / đa ngôn ngữ và chuyển giấy phép sang GNU GPL-3.0. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
+Phiên bản **v3.9.45** sắp xếp lại **Tắt chia đoạn video** vào tab **Trình phát** và **SponsorBlock** vào tab **Lọc** cho đúng nhóm chức năng. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
 
 ---
 
@@ -63,12 +63,12 @@ Phiên bản **v3.9.44** bổ sung **SponsorBlock** riêng tư, tùy chọn **CP
 - **Bảng cài đặt 5 tab** - Quản lý giao diện, bộ lọc, trình phát, tối ưu và thông tin; hỗ trợ chọn giao diện bằng tiếng Việt, tiếng Anh và các ngôn ngữ khác.
 - **Ngôn ngữ giao diện** - Có 20 ngôn ngữ và chế độ tự động.
 - **Tùy chỉnh lưới video** - Chọn 3, 4 hoặc 5 cột cho trang chủ và trang kênh.
-- **Lọc nội dung** - Có thể ẩn Shorts, Playables, video hội viên, bài đăng cộng đồng, chủ đề khám phá, Mix/playlist, sản phẩm gắn thẻ và kết quả tìm kiếm được tài trợ.
-- **Tùy chỉnh trình phát** - Có tùy chọn ẩn watermark, thẻ kết thúc và chú thích; đóng banner hoặc thông báo; ẩn khung chat gốc và biểu tượng trong Live Chat.
+- **Lọc nội dung** - Có thể ẩn Shorts, Playables, video hội viên, bài đăng cộng đồng, chủ đề khám phá, Mix/playlist, sản phẩm gắn thẻ, kết quả tìm kiếm được tài trợ và bỏ qua tài trợ (SponsorBlock).
+- **Tùy chỉnh trình phát** - Có tùy chọn ẩn watermark, thẻ kết thúc và chú thích; đóng banner hoặc thông báo; tắt chia đoạn video; ẩn khung chat gốc và biểu tượng trong Live Chat.
 - **Công cụ phát trực tiếp** - Mở khóa tua Live DVR và đồng bộ về thời gian thực bằng Auto Live Sync.
 - **Live Chat Overlay** - Hiển thị tin nhắn dạng chạy ngang (Danmaku) hoặc trong khung nổi (Streamer), mặc định tự ẩn tin nhắn Nightbot và các chatbot tự động. Mặc định tắt.
 - **Ưu tiên độ phân giải** - Chọn Tự động, Cao nhất, 1440p, 1080p hoặc 720p. Chất lượng cuối cùng còn phụ thuộc video và khả năng phát của YouTube.
-- **Tùy chọn tối ưu** - Chế độ chỉ phát âm thanh hạ chất lượng xuống mức thấp nhất; các tùy chọn khác có thể tự bỏ qua tài trợ (SponsorBlock), giảm tải timer YouTube (CPU Tamer), chặn AV1, tắt chia đoạn video, dọn DOM Live Chat hoặc đóng hộp thoại hỏi tiếp tục xem. Các tùy chọn này mặc định tắt.
+- **Tùy chọn tối ưu** - Chế độ chỉ phát âm thanh hạ chất lượng xuống mức thấp nhất; các tùy chọn khác có thể giảm tải timer YouTube (CPU Tamer), chặn AV1, dọn DOM Live Chat hoặc đóng hộp thoại hỏi tiếp tục xem. Các tùy chọn này mặc định tắt.
 - **Thông số phát video** - Bảng cài đặt có thể hiển thị FPS, thời lượng buffer, độ trễ phản hồi HTTP tới YouTube và tốc độ tải ước tính.
 - **Phím tắt** - Khi bật, A/D tua lùi/tiến và S phát/tạm dừng khi con trỏ ở trên trình phát hoặc đang toàn màn hình; Numpad 4/6 tua 10 giây mỗi nhịp khi giữ phím, 5 phát/tạm dừng, 8/2 chỉnh âm lượng.
 - **Khóa thời gian đã phát** - Chuẩn hóa hiển thị thời gian đã xem trên video thường; không áp dụng cho livestream.

@@ -345,6 +345,17 @@ export function createSettingsPanel() {
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
+
+                <div class="ytc-item" data-toggle="sponsorBlock" data-i18n-title="sponsor_block">
+                    <div class="ytc-item-left">
+                        ${SPONSOR_SKIP_SVG}
+                        <span data-i18n="sponsor_block">Bỏ qua tài trợ (SponsorBlock)</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-sponsorblock">
+                        <input type="checkbox" id="ytc-chk-sponsorblock" name="sponsorBlock" aria-label="Bỏ qua tài trợ (SponsorBlock)" ${currentConfig.sponsorBlock ? 'checked' : ''}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
             </div>
 
             <!-- TAB 3: TRÌNH PHÁT & VIDEO -->
@@ -426,6 +437,17 @@ export function createSettingsPanel() {
                     </label>
                 </div>
 
+                <div class="ytc-item" data-toggle="disableChapters" data-i18n-title="disable_chapters">
+                    <div class="ytc-item-left">
+                        ${CHAPTERS_OFF_SVG}
+                        <span data-i18n="disable_chapters">Tắt chia đoạn video</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-chapters">
+                        <input type="checkbox" id="ytc-chk-chapters" name="disableChapters" aria-label="Tắt chia đoạn video" ${currentConfig.disableChapters ? 'checked' : ''}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
+
                 <div class="ytc-item ytc-item-link" id="ytc-btn-ublock" data-i18n-title="ublock_title">
                     <div class="ytc-item-left">
                         ${SHIELD_CHECK_SVG}
@@ -464,17 +486,6 @@ export function createSettingsPanel() {
                     </div>
                     <label class="ytc-switch" for="ytc-chk-autopause">
                         <input type="checkbox" id="ytc-chk-autopause" name="preventAutoPause" aria-label="Chặn tự dừng video" ${currentConfig.preventAutoPause ? 'checked' : ''}>
-                        <span class="ytc-slider"></span>
-                    </label>
-                </div>
-
-                <div class="ytc-item" data-toggle="disableChapters" data-i18n-title="disable_chapters">
-                    <div class="ytc-item-left">
-                        ${CHAPTERS_OFF_SVG}
-                        <span data-i18n="disable_chapters">Tắt chia đoạn video</span>
-                    </div>
-                    <label class="ytc-switch" for="ytc-chk-chapters">
-                        <input type="checkbox" id="ytc-chk-chapters" name="disableChapters" aria-label="Tắt chia đoạn video" ${currentConfig.disableChapters ? 'checked' : ''}>
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
@@ -519,17 +530,6 @@ export function createSettingsPanel() {
                     </div>
                     <label class="ytc-switch" for="ytc-chk-blockav1">
                         <input type="checkbox" id="ytc-chk-blockav1" name="blockAv1" aria-label="Chặn AV1 / Ép Codec H.264" ${currentConfig.blockAv1 ? 'checked' : ''}>
-                        <span class="ytc-slider"></span>
-                    </label>
-                </div>
-
-                <div class="ytc-item" data-toggle="sponsorBlock" data-i18n-title="sponsor_block">
-                    <div class="ytc-item-left">
-                        ${SPONSOR_SKIP_SVG}
-                        <span data-i18n="sponsor_block">Bỏ qua tài trợ (SponsorBlock)</span>
-                    </div>
-                    <label class="ytc-switch" for="ytc-chk-sponsorblock">
-                        <input type="checkbox" id="ytc-chk-sponsorblock" name="sponsorBlock" aria-label="Bỏ qua tài trợ (SponsorBlock)" ${currentConfig.sponsorBlock ? 'checked' : ''}>
                         <span class="ytc-slider"></span>
                     </label>
                 </div>

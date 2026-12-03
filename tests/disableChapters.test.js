@@ -156,7 +156,7 @@ test('initDisableChaptersHook strips JSON.parse chapter data only when disableCh
     }
 });
 
-test('disableChapters defaults to false, toggles root class, sits under preventAutoPause, and has all 20 translations', () => {
+test('disableChapters defaults to false, toggles root class, sits in Player tab, and has all 20 translations', () => {
     assert.equal(DEFAULT_CONFIG.disableChapters, false);
 
     const prevDoc = globalThis.document;
@@ -198,12 +198,11 @@ test('disableChapters defaults to false, toggles root class, sits under preventA
     }
 
     const panelSrc = fs.readFileSync(new URL('../src/ui/panel.js', import.meta.url), 'utf8');
+    const playerStart = panelSrc.indexOf('id="ytc-pane-player"');
     const optimizeStart = panelSrc.indexOf('id="ytc-pane-optimize"');
-    const autoPausePos = panelSrc.indexOf('data-toggle="preventAutoPause"', optimizeStart);
-    const chaptersPos = panelSrc.indexOf('data-toggle="disableChapters"', optimizeStart);
-    const chatGcPos = panelSrc.indexOf('data-toggle="chatMemoryGc"', optimizeStart);
-    assert.ok(optimizeStart !== -1 && autoPausePos > optimizeStart);
-    assert.ok(chaptersPos > autoPausePos && chaptersPos < chatGcPos);
+    const chaptersPos = panelSrc.indexOf('data-toggle="disableChapters"', playerStart);
+    assert.ok(playerStart !== -1 && optimizeStart > playerStart);
+    assert.ok(chaptersPos > playerStart && chaptersPos < optimizeStart);
 
     const cssSrc = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.ok(cssSrc.includes('.ytp-exp-chapter-hover-effect'));
