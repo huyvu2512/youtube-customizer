@@ -9,7 +9,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.9.47-red)](https://github.com/huyvu2512/youtube-customizer)
+[![Version](https://img.shields.io/badge/Version-3.9.48-red)](https://github.com/huyvu2512/youtube-customizer)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
@@ -53,7 +53,7 @@
 
 **YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
 
-Phiên bản **v3.9.47** khóa Live Chat trên live cũ tắt trò chuyện, xóa giật lag phát lại 2px, nạp sớm độ phân giải tránh trôi giây đầu, tô vạch vàng SponsorBlock trên thanh tua và bỏ toàn bộ thông báo nổi ở đáy màn hình. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
+Phiên bản **v3.9.48** tự động đóng đúng nút Live Chat gốc khi mở live cũ mà vẫn cho phép người dùng tự mở lại khi muốn, đồng thời làm mới hàng đợi Live Chat Ngang/Nổi ngay lập tức mỗi khi tua video Replay sang mốc thời gian mới. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
 
 ---
 

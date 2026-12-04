@@ -22,8 +22,15 @@ import {
 import {
     getReplayChatUiPolicy,
     openNativeChatForReplayOverlay,
+    autoCollapseNativeChatIfOpen,
+    hasAutoCollapsedChatForCurrentVideo,
+    handleReplaySeekStart,
+    handleReplaySeekComplete,
+    requestExistingMessages,
     resetChatCollapseState
 } from '../src/chat/chatObserver.js';
+import { danmakuQueue } from '../src/chat/danmaku.js';
+import { seenMessageIds } from '../src/chat/chatState.js';
 import { createUpdateReturnWatcher } from '../src/ui/notifier.js';
 
 test('liveDvr leaves DVR-enabled under-12h live streams untouched and preserves serverPlaybackStartConfig', () => {
@@ -541,5 +548,202 @@ test('createUpdateReturnWatcher reloads on both blur/focus popup return and visi
         assert.equal(reloadCount2, 1);
     } finally {
         stop2();
+    }
+});
+
+test('autoCollapseNativeChatIfOpen waits for visible close control on Replay and clicks iframe #close-button', () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevHide = currentConfig.hideNativeLiveChat;
+    const prevOverlay = currentConfig.chatOverlay;
+
+    let closeClicks = 0;
+    let iframeCloseBtn = null;
+    const attrs = new Set();
+    const hiddenShowHideBtn = { offsetParent: null, disabled: false, getClientRects: () => [] };
+    const visibleChatIframe = {
+        offsetParent: {},
+        getClientRects: () => [{ width: 340, height: 590 }],
+        getBoundingClientRect: () => ({ height: 590 }),
+        contentDocument: {
+            querySelector: (sel) => (sel.includes('#close-button') ? iframeCloseBtn : null)
+        }
+    };
+    const replayRenderer = {
+        isReplay: true,
+        continuations: [{ reloadContinuationData: { continuation: 'rep1' } }]
+    };
+    const chatFrame = {
+        data: { liveChatRenderer: replayRenderer },
+        hasAttribute: (k) => attrs.has(k),
+        setAttribute: (k) => attrs.add(k),
+        removeAttribute: (k) => attrs.delete(k),
+        collapsed: false,
+        querySelector: (sel) => {
+            if (sel.includes('iframe#chatframe')) return visibleChatIframe;
+            if (sel.includes('#show-hide-button')) return hiddenShowHideBtn;
+            return null;
+        }
+    };
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=FisMc08ycSo', pathname: '/watch', search: '?v=FisMc08ycSo' };
+    globalThis.window = { location: globalThis.location, ytInitialData: null, dispatchEvent() {} };
+    globalThis.document = {
+        fullscreenElement: null,
+        documentElement: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        body: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        querySelector: (sel) => {
+            if (sel === 'ytd-live-chat-frame#chat, #chat.ytd-watch-flexy, #chat-container ytd-live-chat-frame') return chatFrame;
+            return null;
+        },
+        querySelectorAll: (sel) => (sel.includes('iframe#chatframe') ? [visibleChatIframe] : [])
+    };
+
+    try {
+        resetChatCollapseState();
+        currentConfig.hideNativeLiveChat = true;
+        currentConfig.chatOverlay = 'off';
+
+        // Phase 1: #chatframe body is still open and #close-button inside iframe is not hydrated yet ->
+        // does NOT falsely lock hasAutoCollapsedChatForCurrentVideo = true
+        assert.equal(autoCollapseNativeChatIfOpen(), false);
+        assert.equal(hasAutoCollapsedChatForCurrentVideo, false);
+
+        // Phase 2: YouTube re-opens collapsed attr, #close-button inside #chatframe renders visible ->
+        // clicks real #close-button and confirms collapse
+        attrs.delete('collapsed');
+        chatFrame.collapsed = false;
+        iframeCloseBtn = { offsetParent: {}, click: () => { closeClicks++; } };
+        assert.equal(autoCollapseNativeChatIfOpen(), true);
+        assert.equal(closeClicks, 1);
+        assert.equal(hasAutoCollapsedChatForCurrentVideo, true);
+    } finally {
+        resetChatCollapseState();
+        currentConfig.hideNativeLiveChat = prevHide;
+        currentConfig.chatOverlay = prevOverlay;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});
+
+test('handleReplaySeekStart snapshots old nodes, clears stale overlay queue, and refreshes post-seek minute messages', async () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevOverlay = currentConfig.chatOverlay;
+
+    const createChatNode = (id, author, text) => ({
+        nodeType: 1,
+        id,
+        classList: { contains: () => false },
+        getAttribute: () => null,
+        querySelector(sel) {
+            if (sel === '#author-name') return { textContent: author };
+            if (sel === '#message') return { innerHTML: text, textContent: text };
+            return null;
+        },
+        querySelectorAll: () => []
+    });
+
+    const min2Node = createChatNode('m2-1', '@user2', 'minute 2 chat');
+    const min10Node = createChatNode('m10-1', '@user10', 'minute 10 chat');
+    let iframeChatNodes = [min2Node];
+
+    const appendedMsgs = [];
+    const mockMsgBox = {
+        children: [],
+        querySelector: () => null,
+        replaceChildren(...nodes) {
+            appendedMsgs.length = 0;
+            this.children.length = 0;
+            nodes.forEach(n => {
+                appendedMsgs.push(n);
+                this.children.push(n);
+            });
+        },
+        appendChild(el) {
+            appendedMsgs.push(el);
+            this.children.push(el);
+        }
+    };
+    const flexyData = {
+        currentVideoEndpoint: { watchEndpoint: { videoId: 'FisMc08ycSo' } },
+        contents: {
+            twoColumnWatchNextResults: {
+                conversationBar: {
+                    liveChatRenderer: {
+                        isReplay: true,
+                        continuations: [{ reloadContinuationData: { continuation: 'rep1' } }]
+                    }
+                }
+            }
+        }
+    };
+
+    const mockPlayer = {
+        offsetWidth: 960,
+        offsetHeight: 540,
+        getVideoData: () => ({ video_id: 'FisMc08ycSo', isLive: false }),
+        querySelector: (sel) => (sel === 'video' ? { paused: true, currentTime: 600 } : null),
+        appendChild() {}
+    };
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=FisMc08ycSo', pathname: '/watch', search: '?v=FisMc08ycSo' };
+    globalThis.window = { location: globalThis.location, ytInitialData: flexyData, innerWidth: 1280, innerHeight: 800 };
+    globalThis.document = {
+        createElement: (tag) => ({
+            tagName: tag.toUpperCase(),
+            className: '',
+            style: {},
+            textContent: '',
+            innerHTML: '',
+            children: [],
+            querySelector: (s) => (s === '.ytc-box-messages' ? mockMsgBox : null),
+            querySelectorAll: () => [],
+            addEventListener() {},
+            appendChild() {},
+            replaceChildren() {},
+            remove() {}
+        }),
+        getElementById: (id) => (id === 'ytc-streamer-box' ? { style: {}, querySelector: () => mockMsgBox } : null),
+        documentElement: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        body: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        querySelector: (sel) => {
+            if (sel === 'ytd-watch-flexy') return { getAttribute: () => 'FisMc08ycSo', data: flexyData };
+            if (sel.includes('#movie_player')) return mockPlayer;
+            if (sel.includes('.ytc-box-messages')) return mockMsgBox;
+            return null;
+        },
+        querySelectorAll: (sel) => (sel.includes('yt-live-chat-text-message-renderer') ? iframeChatNodes : [])
+    };
+
+    try {
+        resetChatCollapseState();
+        currentConfig.chatOverlay = 'streamer';
+        seenMessageIds.add('m2-1');
+        danmakuQueue.push({ id: 'old', messageHtml: 'stale' });
+
+        // 1. Seek starts at minute 2 -> clears queue & seenMessageIds, snapshots min2Node
+        assert.equal(handleReplaySeekStart(), true);
+        assert.equal(danmakuQueue.length, 0);
+        assert.equal(seenMessageIds.has('m2-1'), false);
+
+        // Before YouTube replaces DOM, minute-2 nodes are ignored
+        assert.equal(requestExistingMessages({ ignoreNodes: new WeakSet([min2Node]), allowPaused: true, skipRetries: true }), false);
+
+        // 2. YouTube repopulates minute 10 node after seek; even while temporarily paused, streamer box refreshes
+        iframeChatNodes = [min10Node];
+        handleReplaySeekComplete();
+        await new Promise(r => setTimeout(r, 420));
+        assert.equal(seenMessageIds.has('m10-1'), true);
+        assert.equal(mockMsgBox.children.length > 0, true);
+    } finally {
+        resetChatCollapseState();
+        currentConfig.chatOverlay = prevOverlay;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
     }
 });

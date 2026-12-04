@@ -167,23 +167,23 @@ export function extractMessageData(node) {
     };
 }
 
-export function displayChatMessage(data, isBacklog = false) {
-    if (!data || !currentConfig.chatOverlay || currentConfig.chatOverlay === 'off') return;
-    if (isLiveChatBotAuthor(data.author, data.authorClass === 'mod')) return;
+export function displayChatMessage(data, isBacklog = false, options = {}) {
+    if (!data || !currentConfig.chatOverlay || currentConfig.chatOverlay === 'off') return false;
+    if (isLiveChatBotAuthor(data.author, data.authorClass === 'mod')) return false;
 
-    // Khi video đang tạm dừng: không nạp tin nhắn mới
+    // Khi video đang tạm dừng: không trôi tin Danmaku; chỉ cho phép nạp khung nổi lúc vừa tua khi allowPaused=true
     const player = document.querySelector('#movie_player:not(#inline-preview-player)');
     const video = player ? player.querySelector('video') : null;
-    if (video && video.paused) return;
+    const showStreamer = currentConfig.chatOverlay === 'streamer';
+    if (video && video.paused && !(options.allowPaused && showStreamer)) return false;
 
     const msgIsBacklog = isBacklog || data.isBacklog || false;
 
-    if (isDuplicateMessage(data.id, data.author, data.messageHtml)) return;
+    if (isDuplicateMessage(data.id, data.author, data.messageHtml)) return false;
 
     ensureChatOverlayContainers();
 
     const showDanmaku = currentConfig.chatOverlay === 'danmaku';
-    const showStreamer = currentConfig.chatOverlay === 'streamer';
 
     // 1. Danmaku chạy ngang (Đưa vào hàng đợi điều phối thông minh)
     const dContainer = danmakuContainer || document.getElementById('ytc-danmaku-container');
@@ -208,10 +208,10 @@ export function displayChatMessage(data, isBacklog = false) {
     // 2. Khung nổi Streamer
     if (showStreamer) {
         const msgContainer = streamerMessages || document.querySelector('#ytc-streamer-box .ytc-box-messages');
-        if (!msgContainer) return;
+        if (!msgContainer) return false;
 
         // Nếu là backlog mà trong khung đã có >= 8 tin thì không nhồi thêm
-        if (msgIsBacklog && msgContainer.children.length >= 8) return;
+        if (msgIsBacklog && msgContainer.children.length >= 8) return false;
 
         // Xóa thông báo loading nếu có
         const loading = msgContainer.querySelector('.ytc-box-loading');
@@ -257,5 +257,7 @@ export function displayChatMessage(data, isBacklog = false) {
                 nativeSetTimeout(() => item.remove(), 600);
             }
         }, 45000);
+        return true;
     }
+    return !!(showDanmaku && dContainer);
 }
