@@ -19,6 +19,7 @@ import {
     snapToLive
 } from '../src/player/autoLive.js';
 import { getReplayChatUiPolicy } from '../src/chat/chatObserver.js';
+import { createUpdateReturnWatcher } from '../src/ui/notifier.js';
 
 test('liveDvr leaves DVR-enabled under-12h live streams untouched and preserves serverPlaybackStartConfig', () => {
     const prevDvr = currentConfig.unlockLiveDvr;
@@ -239,4 +240,77 @@ test('getReplayChatUiPolicy hides native replay UI in background portal without 
     assert.equal(css.includes('html[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #panels-full-bleed-container'), true);
     assert.equal(css.includes('html.ytc-hide-replay-native-chat #panels-full-bleed-container'), true);
     assert.equal(css.includes('html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe'), true);
+});
+
+test('createUpdateReturnWatcher reloads on both blur/focus popup return and visibilitychange tab return', async () => {
+    const createMockTarget = () => {
+        const listeners = new Map();
+        return {
+            addEventListener(type, fn) {
+                if (!listeners.has(type)) listeners.set(type, new Set());
+                listeners.get(type).add(fn);
+            },
+            removeEventListener(type, fn) {
+                listeners.get(type)?.delete(fn);
+            },
+            emit(type) {
+                for (const fn of [...(listeners.get(type) || [])]) fn();
+            }
+        };
+    };
+
+    // Case 1: Tampermonkey popup window causes blur -> focus without visibilityState ever turning hidden
+    const win1 = createMockTarget();
+    const doc1 = {
+        ...createMockTarget(),
+        visibilityState: 'visible',
+        hasFocus: () => true
+    };
+    let reloadCount1 = 0;
+    const stop1 = createUpdateReturnWatcher({
+        win: win1,
+        doc: doc1,
+        onReload: () => { reloadCount1++; },
+        minAwayMs: 25,
+        reloadDelayMs: 20,
+        expireMs: 5000
+    });
+    try {
+        win1.emit('blur');
+        await new Promise(r => setTimeout(r, 40));
+        win1.emit('focus');
+        await new Promise(r => setTimeout(r, 50));
+        assert.equal(reloadCount1, 1);
+    } finally {
+        stop1();
+    }
+
+    // Case 2: Standard tab switch hidden -> visible
+    const win2 = createMockTarget();
+    const doc2 = {
+        ...createMockTarget(),
+        visibilityState: 'visible',
+        hasFocus: () => false
+    };
+    let reloadCount2 = 0;
+    const stop2 = createUpdateReturnWatcher({
+        win: win2,
+        doc: doc2,
+        onReload: () => { reloadCount2++; },
+        minAwayMs: 25,
+        reloadDelayMs: 20,
+        expireMs: 5000
+    });
+    try {
+        doc2.visibilityState = 'hidden';
+        doc2.emit('visibilitychange');
+        await new Promise(r => setTimeout(r, 40));
+        doc2.visibilityState = 'visible';
+        doc2.hasFocus = () => true;
+        doc2.emit('visibilitychange');
+        await new Promise(r => setTimeout(r, 50));
+        assert.equal(reloadCount2, 1);
+    } finally {
+        stop2();
+    }
 });

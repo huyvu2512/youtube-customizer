@@ -4512,6 +4512,7 @@
   __export(notifier_exports, {
     checkAndAutoUpdate: () => checkAndAutoUpdate,
     checkForUpdates: () => checkForUpdates,
+    createUpdateReturnWatcher: () => createUpdateReturnWatcher,
     fetchRemotePackage: () => fetchRemotePackage,
     isNewerVersion: () => isNewerVersion,
     openUpdatePage: () => openUpdatePage,
@@ -4530,29 +4531,106 @@
     }
     return false;
   }
-  function openUpdatePage(url) {
-    const updateTab = window.open(url, "_blank");
-    if (!updateTab) return false;
-    let leftYouTubeTab = false;
+  function createUpdateReturnWatcher({
+    win = typeof window !== "undefined" ? window : null,
+    doc = typeof document !== "undefined" ? document : null,
+    updateTab = null,
+    onReload = () => win?.location?.reload?.(),
+    minAwayMs = 300,
+    reloadDelayMs = 650,
+    expireMs = 5 * 60 * 1e3
+  } = {}) {
+    if (!win || !doc) return () => {
+    };
+    const openedAt = Date.now();
+    let leftYouTube = false;
+    let leftAt = 0;
     let completed = false;
+    let reloadTimer = null;
+    let checkTimer = null;
+    let expireTimer = null;
+    const markLeft = () => {
+      if (leftYouTube || completed) return;
+      leftYouTube = true;
+      leftAt = Date.now();
+    };
     const cleanup = () => {
       if (completed) return;
       completed = true;
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      doc.removeEventListener("visibilitychange", onVisibilityChange);
+      win.removeEventListener("blur", onBlur);
+      win.removeEventListener("focus", onFocus);
+      win.removeEventListener("pageshow", onFocus);
+      nativeClearInterval(checkTimer);
       nativeClearTimeout(expireTimer);
+      nativeClearTimeout(reloadTimer);
+      if (activeUpdateWatcherCleanup === cleanup) {
+        activeUpdateWatcherCleanup = null;
+      }
+    };
+    const triggerReloadIfReturned = () => {
+      if (completed || reloadTimer !== null || !leftYouTube) return;
+      if (Date.now() - leftAt < minAwayMs) return;
+      if (doc.visibilityState === "hidden") return;
+      doc.removeEventListener("visibilitychange", onVisibilityChange);
+      win.removeEventListener("blur", onBlur);
+      win.removeEventListener("focus", onFocus);
+      win.removeEventListener("pageshow", onFocus);
+      nativeClearInterval(checkTimer);
+      nativeClearTimeout(expireTimer);
+      reloadTimer = nativeSetTimeout(() => {
+        completed = true;
+        if (activeUpdateWatcherCleanup === cleanup) {
+          activeUpdateWatcherCleanup = null;
+        }
+        onReload();
+      }, reloadDelayMs);
+    };
+    const onBlur = () => {
+      markLeft();
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        leftYouTubeTab = true;
+      if (doc.visibilityState === "hidden") {
+        markLeft();
         return;
       }
-      if (leftYouTubeTab && document.visibilityState === "visible") {
-        cleanup();
-        nativeSetTimeout(() => location.reload(), 500);
+      if (doc.visibilityState === "visible") {
+        triggerReloadIfReturned();
       }
     };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    const expireTimer = nativeSetTimeout(cleanup, 5 * 60 * 1e3);
+    const onFocus = () => {
+      triggerReloadIfReturned();
+    };
+    doc.addEventListener("visibilitychange", onVisibilityChange);
+    win.addEventListener("blur", onBlur);
+    win.addEventListener("focus", onFocus);
+    win.addEventListener("pageshow", onFocus);
+    checkTimer = nativeSetInterval(() => {
+      if (completed || reloadTimer !== null) return;
+      const hasFocus = typeof doc.hasFocus === "function" ? doc.hasFocus() : true;
+      let isTabClosed = false;
+      try {
+        isTabClosed = !!updateTab?.closed;
+      } catch (e) {
+      }
+      if (doc.visibilityState === "hidden" || !hasFocus || isTabClosed && Date.now() - openedAt >= 200) {
+        markLeft();
+      }
+      if (leftYouTube && doc.visibilityState !== "hidden" && hasFocus && (!updateTab || isTabClosed)) {
+        triggerReloadIfReturned();
+      }
+    }, 350);
+    expireTimer = nativeSetTimeout(cleanup, expireMs);
+    return cleanup;
+  }
+  function openUpdatePage(url) {
+    const updateTab = window.open(url, "_blank");
+    if (!updateTab) return false;
+    if (activeUpdateWatcherCleanup) {
+      activeUpdateWatcherCleanup();
+      activeUpdateWatcherCleanup = null;
+    }
+    activeUpdateWatcherCleanup = createUpdateReturnWatcher({ updateTab });
     return true;
   }
   function showTipCard(btn, { badge, badgeBg, title, desc, btnText, onAction, onClose, tipId = "ytc-onboarding-tip" }) {
@@ -4782,7 +4860,7 @@
       console.warn("[YouTube Customizer] Tự động kiểm tra cập nhật thất bại:", err);
     }
   }
-  var ONBOARDING_KEY, updateCheckInitiated;
+  var ONBOARDING_KEY, updateCheckInitiated, activeUpdateWatcherCleanup;
   var init_notifier = __esm({
     "src/ui/notifier.js"() {
       init_constants();
@@ -4792,6 +4870,7 @@
       init_nativeTimers();
       ONBOARDING_KEY = `ytc_onboarding_v${APP_VERSION.replace(/\./g, "_")}`;
       updateCheckInitiated = false;
+      activeUpdateWatcherCleanup = null;
     }
   });
 

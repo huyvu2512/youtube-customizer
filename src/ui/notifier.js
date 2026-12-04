@@ -5,10 +5,16 @@ import { APP_VERSION } from '../core/constants.js';
 import { currentConfig } from '../core/config.js';
 import { t } from '../core/i18n.js';
 import { safeHTML, setElementHTML } from '../core/utils.js';
-import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
+import {
+    nativeSetTimeout,
+    nativeClearTimeout,
+    nativeSetInterval,
+    nativeClearInterval
+} from '../core/nativeTimers.js';
 
 const ONBOARDING_KEY = `ytc_onboarding_v${APP_VERSION.replace(/\./g, '_')}`;
 let updateCheckInitiated = false;
+let activeUpdateWatcherCleanup = null;
 
 export function isNewerVersion(remote, current) {
     if (!remote || !current) return false;
@@ -23,36 +29,125 @@ export function isNewerVersion(remote, current) {
     return false;
 }
 
+/**
+ * Theo dõi thao tác rời sang Tampermonkey rồi quay lại tab YouTube để tự F5 nạp bản mới.
+ * Bao phủ cả 2 cơ chế: chuyển tab (visibilitychange) và cửa sổ cài đặt/popup rời (blur/focus/updateTab.closed).
+ */
+export function createUpdateReturnWatcher({
+    win = typeof window !== 'undefined' ? window : null,
+    doc = typeof document !== 'undefined' ? document : null,
+    updateTab = null,
+    onReload = () => win?.location?.reload?.(),
+    minAwayMs = 300,
+    reloadDelayMs = 650,
+    expireMs = 5 * 60 * 1000
+} = {}) {
+    if (!win || !doc) return () => {};
+
+    const openedAt = Date.now();
+    let leftYouTube = false;
+    let leftAt = 0;
+    let completed = false;
+    let reloadTimer = null;
+    let checkTimer = null;
+    let expireTimer = null;
+
+    const markLeft = () => {
+        if (leftYouTube || completed) return;
+        leftYouTube = true;
+        leftAt = Date.now();
+    };
+
+    const cleanup = () => {
+        if (completed) return;
+        completed = true;
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
+        win.removeEventListener('blur', onBlur);
+        win.removeEventListener('focus', onFocus);
+        win.removeEventListener('pageshow', onFocus);
+        nativeClearInterval(checkTimer);
+        nativeClearTimeout(expireTimer);
+        nativeClearTimeout(reloadTimer);
+        if (activeUpdateWatcherCleanup === cleanup) {
+            activeUpdateWatcherCleanup = null;
+        }
+    };
+
+    const triggerReloadIfReturned = () => {
+        if (completed || reloadTimer !== null || !leftYouTube) return;
+        if (Date.now() - leftAt < minAwayMs) return;
+        if (doc.visibilityState === 'hidden') return;
+
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
+        win.removeEventListener('blur', onBlur);
+        win.removeEventListener('focus', onFocus);
+        win.removeEventListener('pageshow', onFocus);
+        nativeClearInterval(checkTimer);
+        nativeClearTimeout(expireTimer);
+
+        // Chờ ngắn để Tampermonkey kịp ghi bản userscript mới trước khi reload
+        reloadTimer = nativeSetTimeout(() => {
+            completed = true;
+            if (activeUpdateWatcherCleanup === cleanup) {
+                activeUpdateWatcherCleanup = null;
+            }
+            onReload();
+        }, reloadDelayMs);
+    };
+
+    const onBlur = () => {
+        markLeft();
+    };
+
+    const onVisibilityChange = () => {
+        if (doc.visibilityState === 'hidden') {
+            markLeft();
+            return;
+        }
+        if (doc.visibilityState === 'visible') {
+            triggerReloadIfReturned();
+        }
+    };
+
+    const onFocus = () => {
+        triggerReloadIfReturned();
+    };
+
+    doc.addEventListener('visibilitychange', onVisibilityChange);
+    win.addEventListener('blur', onBlur);
+    win.addEventListener('focus', onFocus);
+    win.addEventListener('pageshow', onFocus);
+
+    checkTimer = nativeSetInterval(() => {
+        if (completed || reloadTimer !== null) return;
+        const hasFocus = typeof doc.hasFocus === 'function' ? doc.hasFocus() : true;
+        let isTabClosed = false;
+        try { isTabClosed = !!updateTab?.closed; } catch (e) {}
+
+        if (doc.visibilityState === 'hidden' || !hasFocus || (isTabClosed && Date.now() - openedAt >= 200)) {
+            markLeft();
+        }
+        if (leftYouTube && doc.visibilityState !== 'hidden' && hasFocus && (!updateTab || isTabClosed)) {
+            triggerReloadIfReturned();
+        }
+    }, 350);
+
+    expireTimer = nativeSetTimeout(cleanup, expireMs);
+    return cleanup;
+}
+
 /** Open the userscript update page only after an explicit user action.
- * Reload YouTube only after this tab was backgrounded and then revisited.
+ * Reload YouTube when the user returns from Tampermonkey.
  */
 export function openUpdatePage(url) {
     const updateTab = window.open(url, '_blank');
     if (!updateTab) return false;
 
-    let leftYouTubeTab = false;
-    let completed = false;
-    const cleanup = () => {
-        if (completed) return;
-        completed = true;
-        document.removeEventListener('visibilitychange', onVisibilityChange);
-        nativeClearTimeout(expireTimer);
-    };
-    const onVisibilityChange = () => {
-        if (document.visibilityState === 'hidden') {
-            leftYouTubeTab = true;
-            return;
-        }
-        if (leftYouTubeTab && document.visibilityState === 'visible') {
-            cleanup();
-            // Give Tampermonkey a moment to finish applying the accepted update.
-            nativeSetTimeout(() => location.reload(), 500);
-        }
-    };
-
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    // A stale update attempt must not make an unrelated tab switch reload YouTube later.
-    const expireTimer = nativeSetTimeout(cleanup, 5 * 60 * 1000);
+    if (activeUpdateWatcherCleanup) {
+        activeUpdateWatcherCleanup();
+        activeUpdateWatcherCleanup = null;
+    }
+    activeUpdateWatcherCleanup = createUpdateReturnWatcher({ updateTab });
     return true;
 }
 
