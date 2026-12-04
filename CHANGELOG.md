@@ -1,5 +1,6 @@
 ## v3.9.46 — 04/12/2026 23:45
 
+- **[548ce69](https://github.com/huyvu2512/youtube-customizer/commit/548ce690723de017134292bfaae2ccde735643f8)** Phát hành v3.9.46 đồng bộ tài liệu và cấu hình Userscript.
 - **[2007d05](https://github.com/huyvu2512/youtube-customizer/commit/2007d05edf450358f26954ccba145f2160c337f2)** Tự động F5 YouTube đáng tin cậy khi cập nhật Tampermonkey quay lại.
 - **[0d7d017](https://github.com/huyvu2512/youtube-customizer/commit/0d7d01748d7806603f860bdb608b5bf097f3d3d1)** Khắc phục nhảy về đầu khi vào Live DVR và Auto Live Sync.
 - **[0d7d017](https://github.com/huyvu2512/youtube-customizer/commit/0d7d01748d7806603f860bdb608b5bf097f3d3d1)** Chạy ngầm Live Chat Replay ổn định và xóa khoảng đen khi phóng to.
