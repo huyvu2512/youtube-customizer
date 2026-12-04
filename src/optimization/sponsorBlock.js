@@ -4,16 +4,15 @@
 // - Không đụng playbackRate người dùng; dùng event timeupdate (0% CPU khi pause/rời Watch)
 // ==========================================================================
 import { currentConfig, onConfigChange } from '../core/config.js';
-import { t } from '../core/i18n.js';
-import { showToast, extractVideoIdFromUrl } from '../core/utils.js';
+import { extractVideoIdFromUrl } from '../core/utils.js';
 
 const SB_API_BASE = 'https://sponsor.ajay.app/api/skipSegments';
-export const DEFAULT_SPONSOR_CATEGORIES = ['sponsor', 'selfpromo', 'interaction', 'intro', 'outro'];
+export const DEFAULT_SPONSOR_CATEGORIES = ['sponsor'];
 const SB_ACTION_TYPES = ['skip', 'mute'];
 const SB_CACHE_TTL_MS = 5 * 60 * 1000;
 const SB_CACHE_MAX_ENTRIES = 20;
 const SB_SKIP_COOLDOWN_MS = 2500;
-const SB_VIDEO_EVENTS = ['timeupdate', 'seeking', 'emptied'];
+const SB_VIDEO_EVENTS = ['timeupdate', 'seeking', 'emptied', 'durationchange', 'loadedmetadata'];
 
 const segmentCache = new Map();
 const recentlySkipped = new Map();
@@ -76,6 +75,30 @@ export function normalizeSponsorSegmentsPayload(payload, targetVideoId) {
             uuid: String(item.UUID || `${item.segment[0]}-${item.segment[1]}`)
         }))
         .sort((a, b) => a.start - b.start);
+}
+
+/** Tính toán vị trí phần trăm trên thanh tua để hiển thị vạch vàng SponsorBlock. */
+export function computeSponsorBarSegments(segments, duration) {
+    if (!Array.isArray(segments) || segments.length === 0 || !Number.isFinite(duration) || duration <= 0) {
+        return [];
+    }
+    const markers = [];
+    for (const seg of segments) {
+        const start = Math.max(0, Math.min(duration, Number(seg.start)));
+        const end = Math.max(start, Math.min(duration, Number(seg.end)));
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+        const leftPct = Math.min(100, (start / duration) * 100);
+        const rawWidthPct = ((end - start) / duration) * 100;
+        const widthPct = Math.min(100 - leftPct, Math.max(0.35, rawWidthPct));
+        markers.push({
+            uuid: seg.uuid,
+            category: seg.category,
+            actionType: seg.actionType,
+            leftPct,
+            widthPct
+        });
+    }
+    return markers;
 }
 
 /**
@@ -230,10 +253,12 @@ function onVideoTimeUpdate() {
     if (action.type === 'skip') {
         const seg = action.segment;
         recentlySkipped.set(seg.uuid, Date.now() + SB_SKIP_COOLDOWN_MS);
+        const safeEnd = Number.isFinite(boundVideo.duration) && boundVideo.duration > 0
+            ? Math.min(seg.end, Math.max(0, boundVideo.duration - 0.1))
+            : seg.end;
         try {
-            boundVideo.currentTime = seg.end;
+            boundVideo.currentTime = safeEnd;
         } catch (e) {}
-        showToast(`${t('sb_skipped')} (${seg.category})`);
     } else if (action.type === 'mute') {
         if (mutedBySegmentUuid === null) {
             savedPreMuteState = !!boundVideo.muted;
@@ -242,10 +267,57 @@ function onVideoTimeUpdate() {
         try {
             boundVideo.muted = true;
         } catch (e) {}
-        showToast(`${t('sb_muted')} (${action.segment.category})`);
     } else if (action.type === 'unmute') {
         restorePreMuteState(boundVideo);
     }
+}
+
+export function clearSponsorTimeline() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.ytc-sb-bar').forEach(el => el.remove());
+}
+
+export function renderSponsorTimeline() {
+    if (typeof document === 'undefined') return;
+    if (!currentConfig.sponsorBlock || !currentSegments.length || isLiveStreamPlayer()) {
+        clearSponsorTimeline();
+        return;
+    }
+
+    const player = document.querySelector('#movie_player:not(#inline-preview-player)') || document.getElementById('movie_player');
+    const progressBar = player?.querySelector?.('.ytp-progress-bar');
+    if (!progressBar) return;
+
+    const videoDur = Number.isFinite(boundVideo?.duration) && boundVideo.duration > 0 ? boundVideo.duration : 0;
+    const playerDur = typeof player.getDuration === 'function' ? Number(player.getDuration()) : 0;
+    const duration = videoDur || (Number.isFinite(playerDur) && playerDur > 0 ? playerDur : 0);
+    const markers = computeSponsorBarSegments(currentSegments, duration);
+    if (!markers.length) {
+        clearSponsorTimeline();
+        return;
+    }
+
+    const sig = `${currentVideoId}:${Math.round(duration * 10)}:${markers.length}`;
+    let bar = progressBar.querySelector('#ytc-sb-bar');
+    if (bar && bar._ytcRenderSig === sig) return;
+
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'ytc-sb-bar';
+        bar.className = 'ytc-sb-bar';
+        bar.setAttribute('aria-hidden', 'true');
+        progressBar.appendChild(bar);
+    }
+
+    const nodes = markers.map(m => {
+        const segEl = document.createElement('div');
+        segEl.className = 'ytc-sb-segment';
+        segEl.style.left = `${m.leftPct.toFixed(4)}%`;
+        segEl.style.width = `${m.widthPct.toFixed(4)}%`;
+        return segEl;
+    });
+    bar.replaceChildren(...nodes);
+    bar._ytcRenderSig = sig;
 }
 
 function onVideoSeeking() {
@@ -266,6 +338,7 @@ function onVideoSeeking() {
 function onVideoEmptied() {
     restorePreMuteState();
     recentlySkipped.clear();
+    clearSponsorTimeline();
 }
 
 function attachVideoListeners(video) {
@@ -276,6 +349,8 @@ function attachVideoListeners(video) {
     boundVideo.addEventListener('timeupdate', onVideoTimeUpdate, { passive: true });
     boundVideo.addEventListener('seeking', onVideoSeeking, { passive: true });
     boundVideo.addEventListener('emptied', onVideoEmptied, { passive: true });
+    boundVideo.addEventListener('durationchange', renderSponsorTimeline, { passive: true });
+    boundVideo.addEventListener('loadedmetadata', renderSponsorTimeline, { passive: true });
 }
 
 function detachVideoListeners() {
@@ -285,6 +360,7 @@ function detachVideoListeners() {
         if (evt === 'timeupdate') boundVideo.removeEventListener(evt, onVideoTimeUpdate);
         else if (evt === 'seeking') boundVideo.removeEventListener(evt, onVideoSeeking);
         else if (evt === 'emptied') boundVideo.removeEventListener(evt, onVideoEmptied);
+        else boundVideo.removeEventListener(evt, renderSponsorTimeline);
     });
     boundVideo = null;
 }
@@ -301,6 +377,7 @@ export function stopSponsorBlock() {
         activeAbortController = null;
     }
     detachVideoListeners();
+    clearSponsorTimeline();
     currentVideoId = '';
     currentSegments = [];
     recentlySkipped.clear();
@@ -321,7 +398,10 @@ export async function syncSponsorBlock() {
     const video = findActiveWatchVideo();
     if (video) attachVideoListeners(video);
 
-    if (vid === currentVideoId && currentSegments.length > 0) return;
+    if (vid === currentVideoId && currentSegments.length > 0) {
+        renderSponsorTimeline();
+        return;
+    }
 
     const prevVid = currentVideoId;
     currentVideoId = vid;
@@ -329,6 +409,7 @@ export async function syncSponsorBlock() {
         currentSegments = [];
         recentlySkipped.clear();
         restorePreMuteState();
+        clearSponsorTimeline();
     }
 
     const myGen = ++fetchGeneration;
@@ -341,6 +422,7 @@ export async function syncSponsorBlock() {
     currentSegments = segments;
     const activeVideo = findActiveWatchVideo();
     if (activeVideo) attachVideoListeners(activeVideo);
+    renderSponsorTimeline();
 }
 
 export function initSponsorBlock() {
@@ -350,6 +432,7 @@ export function initSponsorBlock() {
         document.addEventListener('yt-navigate-start', () => {
             restorePreMuteState();
             recentlySkipped.clear();
+            clearSponsorTimeline();
             currentSegments = [];
             currentVideoId = '';
         });

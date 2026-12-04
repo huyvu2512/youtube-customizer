@@ -1339,40 +1339,38 @@ body.ytc-hide-chat-emojis .ytc-emoji-only-msg {
 }
 
 /* ==========================================================================
-   TOAST NOTIFICATION (HỖ TRỢ THÔNG BÁO NHẸ NHÀNG)
+   SPONSORBLOCK TIMELINE MARKERS (VẠCH VÀNG TRÊN THANH TUA VIDEO)
    ========================================================================== */
-#ytc-toast-notification {
-    position: fixed;
-    bottom: 28px;
-    left: 50%;
-    transform: translateX(-50%) translateY(20px);
-    background: rgba(18, 18, 18, 0.92);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    color: #fff;
-    padding: 10px 18px;
-    border-radius: 20px;
-    font-size: 13px;
-    font-weight: 500;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.15);
-    z-index: 999999;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.25s ease, transform 0.25s ease;
-    font-family: "YouTube Sans", "Roboto", sans-serif;
-    white-space: nowrap;
+#movie_player .ytp-progress-bar .ytc-sb-bar {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    pointer-events: none !important;
+    z-index: 39 !important;
+    transform-origin: center bottom !important;
+    transform: scaleY(0.6) !important;
+    transition: transform 0.1s cubic-bezier(0.4, 0, 1, 1) !important;
+    overflow: hidden !important;
 }
 
-#ytc-toast-notification.ytc-toast-show {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
+#movie_player .ytp-progress-bar-container:hover .ytc-sb-bar,
+#movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytc-sb-bar,
+#movie_player .ytp-drag .ytc-sb-bar {
+    transform: scaleY(1) !important;
 }
 
-html[light] #ytc-toast-notification,
-body[light] #ytc-toast-notification {
-    background: rgba(255, 255, 255, 0.95);
-    color: #0f0f0f;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.1);
+#movie_player .ytc-sb-segment {
+    position: absolute !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+    background: #ffd600 !important;
+    box-shadow: 0 0 4px rgba(255, 214, 0, 0.55) !important;
+    border-radius: 1px !important;
+    pointer-events: none !important;
 }
 
 /* Trạng thái disabled cho các mục không hỗ trợ trong menu */

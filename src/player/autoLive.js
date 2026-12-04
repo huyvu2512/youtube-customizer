@@ -8,6 +8,7 @@ import {
     nativeSetInterval,
     nativeClearInterval
 } from '../core/nativeTimers.js';
+import { hasExplicitVideoTimestamp } from '../core/utils.js';
 import { isLiveDvrPatchedVideo } from './liveDvr.js';
 
 let autoLiveSyncTimer = null;
@@ -27,14 +28,7 @@ const LIVE_SNAP_STABLE_MS = 1200;
 const MAX_CATCH_UP_RATE = 1.18;
 
 export function hasExplicitLiveTimestamp(href = (typeof location !== 'undefined' ? location.href : '')) {
-    if (!href || typeof href !== 'string') return false;
-    try {
-        const u = new URL(href, 'https://www.youtube.com');
-        if (u.searchParams.has('t') || u.searchParams.has('start')) return true;
-        return /(?:^|&)t=\d+/i.test((u.hash || '').replace(/^#/, ''));
-    } catch (e) {
-        return false;
-    }
+    return hasExplicitVideoTimestamp(href);
 }
 
 export function resolveLiveEdgeTime(player, video) {

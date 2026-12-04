@@ -111,6 +111,17 @@ export function isWatchOrLivePath(pathname = (typeof location !== 'undefined' ? 
     return pathname.startsWith('/watch') || pathname.startsWith('/live');
 }
 
+export function hasExplicitVideoTimestamp(href = (typeof location !== 'undefined' ? location.href : '')) {
+    if (!href || typeof href !== 'string') return false;
+    try {
+        const u = new URL(href, 'https://www.youtube.com');
+        if (u.searchParams.has('t') || u.searchParams.has('start') || u.searchParams.has('time_continue')) return true;
+        return /(?:^|&)t=\d+/i.test((u.hash || '').replace(/^#/, ''));
+    } catch (e) {
+        return false;
+    }
+}
+
 export function extractVideoIdFromUrl(href = (typeof location !== 'undefined' ? location.href : '')) {
     if (!href || typeof href !== 'string') return '';
     return (
@@ -365,23 +376,6 @@ export function hasLiveOrChatSupport() {
     return false;
 }
 
-let toastTimer = null;
-/**
- * Hiển thị thông báo Toast nhẹ nhàng ở giữa cạnh dưới màn hình
- */
-export function showToast(message, duration = 3000) {
-    if (!document.body) return;
-    let toast = document.getElementById('ytc-toast-notification');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'ytc-toast-notification';
-        document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    toast.classList.add('ytc-toast-show');
-    nativeClearTimeout(toastTimer);
-    toastTimer = nativeSetTimeout(() => {
-        toast.classList.remove('ytc-toast-show');
-    }, duration);
-}
+/** Giữ export tương thích ngược; không hiển thị thông báo nổi ở giữa cạnh dưới màn hình. */
+export function showToast() {}
 

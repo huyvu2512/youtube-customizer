@@ -2,7 +2,7 @@
 // SETTINGS PANEL UI & MASTHEAD GEAR OBSERVER
 // ==========================================================================
 import { currentConfig, saveConfig, applyConfigToRoot } from '../core/config.js';
-import { safeHTML, setElementHTML, whenElement, rafThrottle, hasLiveOrChatSupport, showToast } from '../core/utils.js';
+import { safeHTML, setElementHTML, whenElement, rafThrottle, hasLiveOrChatSupport } from '../core/utils.js';
 import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 import {
     APP_VERSION,
@@ -712,9 +712,6 @@ export function createSettingsPanel() {
 
                     langMenu.classList.remove('open');
                     langTrigger.setAttribute('aria-expanded', 'false');
-
-                    const langInfo = getLanguageInfo(code);
-                    showToast((t('toast_lang') || 'Đã đổi ngôn ngữ: ') + langInfo.name);
                 });
             });
 
@@ -732,7 +729,6 @@ export function createSettingsPanel() {
                 e.stopPropagation();
                 const mode = modeBtn.getAttribute('data-overlay') || 'off';
                 if (mode !== 'off' && !hasLiveOrChatSupport()) {
-                    showToast(t('chat_live_only'));
                     return;
                 }
                 currentConfig.chatOverlay = mode;
@@ -943,7 +939,6 @@ export function createSettingsPanel() {
                                 updateBtn.classList.add('ytc-btn-has-update');
                                 updateBtn.title = `${t('update_opened_btn')} v${pkg.version}`;
                                 if (updateBtnText) updateBtnText.textContent = `${t('update_opened_btn')} v${pkg.version}`;
-                                showToast(t('update_opened_toast'));
                                 nativeSetTimeout(() => {
                                     updateBtn.classList.remove('ytc-btn-has-update');
                                     updateBtn.title = '';
@@ -952,7 +947,6 @@ export function createSettingsPanel() {
                             } else {
                                 window.open('https://github.com/huyvu2512/youtube-customizer/releases', '_blank');
                                 if (updateBtnText) updateBtnText.textContent = t('btn_check');
-                                showToast(t('update_popup_blocked'));
                             }
                             return;
                         } else {

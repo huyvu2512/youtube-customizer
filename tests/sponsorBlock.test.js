@@ -4,12 +4,17 @@ import fs from 'node:fs';
 import { currentConfig, DEFAULT_CONFIG } from '../src/core/config.js';
 import { t, SUPPORTED_LANGUAGES } from '../src/core/i18n.js';
 import {
+    DEFAULT_SPONSOR_CATEGORIES,
     extractWatchVideoIdFromUrl,
     computeSha256Prefix,
     normalizeSponsorSegmentsPayload,
+    computeSponsorBarSegments,
     evaluateSponsorPlayback,
-    fetchSponsorSegments
+    fetchSponsorSegments,
+    renderSponsorTimeline,
+    stopSponsorBlock
 } from '../src/optimization/sponsorBlock.js';
+import { showToast } from '../src/core/utils.js';
 
 test('extractWatchVideoIdFromUrl parses Watch, Live, and Shorts IDs safely', () => {
     assert.equal(extractWatchVideoIdFromUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s'), 'dQw4w9WgXcQ');
@@ -130,4 +135,46 @@ test('sponsorBlock defaults off, sits in Filter tab, and translates across all 2
     assert.equal(chatObsSrc.includes('msgs.innerHTML ='), false);
     assert.ok(filterStart !== -1 && playerStart > filterStart);
     assert.ok(sbPos > filterStart && sbPos < playerStart);
+});
+
+test('sponsorBlock defaults to sponsor-only category, computes yellow timeline segments, and omits bottom toasts', async () => {
+    assert.deepEqual(DEFAULT_SPONSOR_CATEGORIES, ['sponsor']);
+
+    const bars = computeSponsorBarSegments([
+        { uuid: 'a', category: 'sponsor', actionType: 'skip', start: 0, end: 10 },
+        { uuid: 'b', category: 'sponsor', actionType: 'skip', start: 199.8, end: 205 }
+    ], 200);
+    assert.equal(bars.length, 2);
+    assert.equal(bars[0].leftPct, 0);
+    assert.equal(bars[0].widthPct, 5);
+    assert.ok(bars[1].leftPct > 99);
+    assert.ok(bars[1].leftPct + bars[1].widthPct <= 100);
+
+    const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    assert.equal(css.includes('.ytc-sb-bar'), true);
+    assert.equal(css.includes('#ffd600'), true);
+    assert.equal(css.includes('#ytc-toast-notification'), false);
+
+    const sbSrc = fs.readFileSync(new URL('../src/optimization/sponsorBlock.js', import.meta.url), 'utf8');
+    const panelSrc = fs.readFileSync(new URL('../src/ui/panel.js', import.meta.url), 'utf8');
+    assert.equal(sbSrc.includes('showToast('), false);
+    assert.equal(panelSrc.includes('showToast('), false);
+
+    // showToast remains a silent no-op without creating DOM nodes
+    const prevDoc = globalThis.document;
+    let appended = 0;
+    globalThis.document = {
+        body: { appendChild() { appended++; } },
+        getElementById: () => null,
+        createElement: () => ({ id: '', classList: { add() {}, remove() {} } }),
+        querySelectorAll: () => []
+    };
+    try {
+        showToast('silent test');
+        assert.equal(appended, 0);
+        renderSponsorTimeline();
+        stopSponsorBlock();
+    } finally {
+        globalThis.document = prevDoc;
+    }
 });

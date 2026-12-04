@@ -53,7 +53,7 @@
 
 **YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
 
-Phiên bản **v3.9.47** nhận diện chính xác live cũ đã tắt chat để vô hiệu hóa Live Chat đúng lúc, khắc phục giật lag do dựng khung phát lại 2px và hỗ trợ mở đúng nút phát lại chat trên video công chiếu lẫn phát trực tiếp sắp diễn ra. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
+Phiên bản **v3.9.47** khóa Live Chat trên live cũ tắt trò chuyện, xóa giật lag phát lại 2px, nạp sớm độ phân giải tránh trôi giây đầu, tô vạch vàng SponsorBlock trên thanh tua và bỏ toàn bộ thông báo nổi ở đáy màn hình. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
 
 ---
 

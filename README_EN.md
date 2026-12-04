@@ -53,7 +53,7 @@
 
 **YouTube Customizer** is a high-performance Userscript running on Tampermonkey / Violentmonkey, engineered to deliver a clean, distraction-free, and immersive YouTube viewing experience. Designed and developed by Huy Vũ (@huyvu2512), this project serves as an in-depth exploration of advanced DOM manipulation, video player rendering pipeline optimization, and fine-tuned browser event interactions on YouTube.
 
-Release **v3.9.47** disables Live Chat accurately on archived live VODs with chat turned off, eliminates heavy layout lag caused by 2px hidden replay frames and infinite retry polling, and cleanly handles finished Premieres and upcoming streams. See [CHANGELOG.md](CHANGELOG.md) for details.
+Release **v3.9.47** disables Live Chat on archived live VODs with chat turned off, eliminates 2px replay frame lag, pre-seeds high-resolution startup without 0s playback drift, highlights SponsorBlock segments in yellow on the seekbar, and removes bottom toast popups. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ---
 
