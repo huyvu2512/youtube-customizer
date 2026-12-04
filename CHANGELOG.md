@@ -1,5 +1,8 @@
-## v3.9.45 — 03/12/2026 07:12
+## v3.9.45 — 04/12/2026 23:39
 
+- **[0d7d017](https://github.com/huyvu2512/youtube-customizer/commit/0d7d01748d7806603f860bdb608b5bf097f3d3d1)** Khắc phục nhảy về đầu khi vào Live DVR và Auto Live Sync.
+- **[0d7d017](https://github.com/huyvu2512/youtube-customizer/commit/0d7d01748d7806603f860bdb608b5bf097f3d3d1)** Chạy ngầm Live Chat Replay ổn định và xóa khoảng đen khi phóng to.
+- **[0d7d017](https://github.com/huyvu2512/youtube-customizer/commit/0d7d01748d7806603f860bdb608b5bf097f3d3d1)** Chuẩn hóa timer gốc, hỗ trợ URL `/live/` và hoàn thiện bản dịch UI.
 - **[4f3d266](https://github.com/huyvu2512/youtube-customizer/commit/4f3d266848de0d3035354011ec3d3cf7a613d3cb)** Chuyển **Tắt chia đoạn video** sang tab Trình phát, **SponsorBlock** sang tab Lọc và nâng v3.9.45.
 
 ## v3.9.44 — 02/12/2026 22:58
