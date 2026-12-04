@@ -1227,7 +1227,7 @@ body[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #player-full-bleed
     --ytd-watch-flexy-panel-width: 0px !important;
 }
 
-/* 3. Chế độ chạy ngầm Live Chat Replay (giữ iframe sống 2x2px nhưng thu gọn 100% panel & cột đen) */
+/* 3. Chế độ chạy ngầm Live Chat Replay (giữ iframe sống kích thước chuẩn 360x420px nhưng thu gọn 100% panel & cột đen) */
 html.ytc-hide-replay-native-chat #panels-full-bleed-container,
 body.ytc-hide-replay-native-chat #panels-full-bleed-container,
 html.ytc-hide-replay-native-chat ytd-engagement-panel-section-list-renderer[target-id*="chat" i],
@@ -1267,6 +1267,13 @@ body.ytc-hide-replay-native-chat #chat-container {
     overflow: visible !important;
 }
 
+html.ytc-hide-replay-native-chat #chat-container #teaser-carousel,
+body.ytc-hide-replay-native-chat #chat-container #teaser-carousel,
+html.ytc-hide-replay-native-chat #chat-container #show-hide-button,
+body.ytc-hide-replay-native-chat #chat-container #show-hide-button {
+    display: none !important;
+}
+
 html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat,
 body.ytc-hide-replay-native-chat ytd-live-chat-frame#chat,
 html.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-frame,
@@ -1274,18 +1281,19 @@ body.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-fram
     position: fixed !important;
     bottom: 0 !important;
     right: 0 !important;
-    width: 2px !important;
-    height: 2px !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    max-width: 2px !important;
-    max-height: 2px !important;
+    width: 360px !important;
+    height: 420px !important;
+    min-width: 360px !important;
+    min-height: 420px !important;
+    max-width: 360px !important;
+    max-height: 420px !important;
     margin: 0 !important;
     padding: 0 !important;
     opacity: 0.001 !important;
     visibility: visible !important;
     pointer-events: none !important;
     overflow: hidden !important;
+    contain: strict !important;
     z-index: -9999 !important;
     display: block !important;
 }
@@ -1293,8 +1301,8 @@ body.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-fram
 html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe,
 body.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe {
     display: block !important;
-    width: 2px !important;
-    height: 2px !important;
+    width: 360px !important;
+    height: 420px !important;
 }
 
 

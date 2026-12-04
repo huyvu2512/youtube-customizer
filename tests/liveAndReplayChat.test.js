@@ -5,7 +5,8 @@ import { currentConfig } from '../src/core/config.js';
 import {
     extractVideoIdFromUrl,
     getPageLiveChatRenderer,
-    hasLiveChatReplaySupport
+    hasLiveChatReplaySupport,
+    hasLiveOrChatSupport
 } from '../src/core/utils.js';
 import {
     patchResponse,
@@ -18,7 +19,11 @@ import {
     shouldSnapOnInitialEntry,
     snapToLive
 } from '../src/player/autoLive.js';
-import { getReplayChatUiPolicy } from '../src/chat/chatObserver.js';
+import {
+    getReplayChatUiPolicy,
+    openNativeChatForReplayOverlay,
+    resetChatCollapseState
+} from '../src/chat/chatObserver.js';
 import { createUpdateReturnWatcher } from '../src/ui/notifier.js';
 
 test('liveDvr leaves DVR-enabled under-12h live streams untouched and preserves serverPlaybackStartConfig', () => {
@@ -235,11 +240,235 @@ test('getReplayChatUiPolicy hides native replay UI in background portal without 
         { keepReplayFrameAlive: true, hideReplayNativeUi: false }
     );
 
-    // CSS collapses panels-full-bleed-container width to 0 and expands player-full-bleed-container to 100%
+    // CSS collapses panels-full-bleed-container width to 0, expands player-full-bleed-container to 100%,
+    // and sizes replay portal iframe at desktop dimensions (360x420) instead of 2px to avoid wrap reflow lag.
     const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
     assert.equal(css.includes('html[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #panels-full-bleed-container'), true);
     assert.equal(css.includes('html.ytc-hide-replay-native-chat #panels-full-bleed-container'), true);
     assert.equal(css.includes('html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe'), true);
+    const replayPortalBlock = css.slice(css.indexOf('html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat'));
+    assert.equal(replayPortalBlock.includes('width: 360px !important;'), true);
+    assert.equal(replayPortalBlock.includes('height: 420px !important;'), true);
+    assert.equal(replayPortalBlock.includes('width: 2px !important;'), false);
+});
+
+test('hasLiveOrChatSupport and hasLiveChatReplaySupport distinguish no-chat VODs, replay VODs, premieres, and upcoming streams', () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+
+    const createDom = ({ videoId, pathname = '/watch', search = `?v=${videoId}`, isLive = false, isPostLiveDvr = false, flexyData = null, teaserBtn = null, chatFrameEl = null } = {}) => {
+        globalThis.location = { href: `https://www.youtube.com${pathname}${search}`, pathname, search };
+        globalThis.window = { ytInitialData: flexyData };
+        const player = { getVideoData: () => ({ video_id: videoId, isLive, isPostLiveDvr }) };
+        const flexy = flexyData ? { getAttribute: (k) => (k === 'video-id' ? videoId : null), data: flexyData } : null;
+        globalThis.document = {
+            documentElement: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+            body: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+            querySelector(sel) {
+                if (sel.includes('#movie_player')) return player;
+                if (sel === 'ytd-watch-flexy') return flexy;
+                if (sel.includes('ytd-live-chat-frame')) return chatFrameEl;
+                if (sel.includes('#teaser-carousel')) return teaserBtn;
+                return null;
+            },
+            querySelectorAll() { return []; }
+        };
+    };
+
+    try {
+        // 1. Old live VOD WITHOUT live chat (XX3wIdAyIEc): availabilityMessage + isPostLiveDvr + collapsed empty shell
+        const collapsedEmptyShell = {
+            hasAttribute: (a) => a === 'collapsed',
+            collapsed: true,
+            querySelector: () => ({ disabled: false, getClientRects: () => [] })
+        };
+        createDom({
+            videoId: 'XX3wIdAyIEc',
+            isPostLiveDvr: true,
+            chatFrameEl: collapsedEmptyShell,
+            flexyData: {
+                currentVideoEndpoint: { watchEndpoint: { videoId: 'XX3wIdAyIEc' } },
+                contents: {
+                    twoColumnWatchNextResults: {
+                        conversationBar: {
+                            conversationBarRenderer: {
+                                availabilityMessage: { messageRenderer: { text: { runs: [{ text: 'Disabled' }] } } }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        assert.equal(hasLiveChatReplaySupport(), false);
+        assert.equal(hasLiveOrChatSupport(), false);
+
+        // Even on /live/<id> URL, no-chat archived VOD stays disabled
+        globalThis.location = { href: 'https://www.youtube.com/live/XX3wIdAyIEc', pathname: '/live/XX3wIdAyIEc', search: '' };
+        assert.equal(hasLiveOrChatSupport(), false);
+
+        // 2. Old live VOD WITH Replay Chat (FisMc08ycSo): isReplay: true + reloadContinuationData
+        createDom({
+            videoId: 'FisMc08ycSo',
+            isPostLiveDvr: true,
+            flexyData: {
+                currentVideoEndpoint: { watchEndpoint: { videoId: 'FisMc08ycSo' } },
+                contents: {
+                    twoColumnWatchNextResults: {
+                        conversationBar: {
+                            liveChatRenderer: {
+                                isReplay: true,
+                                initialDisplayState: 'LIVE_CHAT_DISPLAY_STATE_EXPANDED',
+                                continuations: [{ reloadContinuationData: { continuation: 'replay_reload_tok' } }]
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        assert.equal(hasLiveChatReplaySupport(), true);
+        assert.equal(hasLiveOrChatSupport(), true);
+
+        // 3. Finished Premiere WITH collapsed Replay Chat (6-SBO5VRlOw)
+        createDom({
+            videoId: '6-SBO5VRlOw',
+            isPostLiveDvr: false,
+            flexyData: {
+                currentVideoEndpoint: { watchEndpoint: { videoId: '6-SBO5VRlOw' } },
+                contents: {
+                    twoColumnWatchNextResults: {
+                        conversationBar: {
+                            liveChatRenderer: {
+                                isReplay: true,
+                                initialDisplayState: 'LIVE_CHAT_DISPLAY_STATE_COLLAPSED',
+                                continuations: [{ reloadContinuationData: { continuation: 'premiere_tok' } }]
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        assert.equal(hasLiveChatReplaySupport(), true);
+        assert.equal(hasLiveOrChatSupport(), true);
+
+        // 4. Upcoming Stream (FWJVFJXMqPU): liveChatRenderer without isReplay
+        createDom({
+            videoId: 'FWJVFJXMqPU',
+            isLive: true,
+            isPostLiveDvr: false,
+            flexyData: {
+                currentVideoEndpoint: { watchEndpoint: { videoId: 'FWJVFJXMqPU' } },
+                contents: {
+                    twoColumnWatchNextResults: {
+                        conversationBar: {
+                            liveChatRenderer: {
+                                initialDisplayState: 'LIVE_CHAT_DISPLAY_STATE_EXPANDED',
+                                continuations: [{ reloadContinuationData: { continuation: 'upcoming_tok' } }]
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        assert.equal(hasLiveChatReplaySupport(), false);
+        assert.equal(hasLiveOrChatSupport(), true);
+
+        // 5. Regular VOD (no conversationBar, not live)
+        createDom({ videoId: 'regularVod1', isLive: false, isPostLiveDvr: false, flexyData: { currentVideoEndpoint: { watchEndpoint: { videoId: 'regularVod1' } } } });
+        assert.equal(hasLiveChatReplaySupport(), false);
+        assert.equal(hasLiveOrChatSupport(), false);
+    } finally {
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});
+
+test('openNativeChatForReplayOverlay expands premiere teaser button and stops after attempt cap', () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevOverlay = currentConfig.chatOverlay;
+    const prevNow = Date.now;
+
+    let teaserClicks = 0;
+    let fakeNow = 10000;
+    Date.now = () => fakeNow;
+
+    const flexyData = {
+        currentVideoEndpoint: { watchEndpoint: { videoId: '6-SBO5VRlOw' } },
+        contents: {
+            twoColumnWatchNextResults: {
+                conversationBar: {
+                    liveChatRenderer: {
+                        isReplay: true,
+                        continuations: [{ reloadContinuationData: { continuation: 'prem_tok' } }]
+                    }
+                }
+            }
+        }
+    };
+    const teaserBtn = {
+        disabled: false,
+        getClientRects: () => [{ width: 120, height: 36 }],
+        click: () => { teaserClicks++; }
+    };
+    const collapsedFrame = {
+        hasAttribute: (a) => a === 'collapsed',
+        collapsed: true,
+        querySelector: () => null,
+        removeAttribute() {}
+    };
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=6-SBO5VRlOw', pathname: '/watch', search: '?v=6-SBO5VRlOw' };
+    globalThis.window = { location: globalThis.location, ytInitialData: flexyData, dispatchEvent() {} };
+    globalThis.document = {
+        fullscreenElement: null,
+        documentElement: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        body: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        querySelector(sel) {
+            if (sel === 'ytd-watch-flexy') return { getAttribute: () => '6-SBO5VRlOw', data: flexyData };
+            if (sel.includes('#teaser-carousel')) return teaserBtn;
+            if (sel.includes('ytd-live-chat-frame')) return collapsedFrame;
+            if (sel.includes('#movie_player')) return { getVideoData: () => ({ video_id: '6-SBO5VRlOw', isLive: false }) };
+            return null;
+        },
+        querySelectorAll() { return []; }
+    };
+
+    try {
+        resetChatCollapseState();
+        currentConfig.chatOverlay = 'danmaku';
+
+        // Attempt 1 triggers teaser click
+        assert.equal(openNativeChatForReplayOverlay(true), true);
+        assert.equal(teaserClicks, 1);
+
+        // Within cooldown: does not re-click
+        fakeNow += 500;
+        assert.equal(openNativeChatForReplayOverlay(true), true);
+        assert.equal(teaserClicks, 1);
+
+        // Attempts 2 & 3 allowed after cooldown; attempt 4+ blocked by MAX_REPLAY_OPEN_ATTEMPTS
+        fakeNow += 3000;
+        assert.equal(openNativeChatForReplayOverlay(true), true);
+        assert.equal(teaserClicks, 2);
+
+        fakeNow += 3000;
+        assert.equal(openNativeChatForReplayOverlay(true), true);
+        assert.equal(teaserClicks, 3);
+
+        fakeNow += 3000;
+        assert.equal(openNativeChatForReplayOverlay(true), false);
+        assert.equal(teaserClicks, 3);
+    } finally {
+        resetChatCollapseState();
+        currentConfig.chatOverlay = prevOverlay;
+        Date.now = prevNow;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
 });
 
 test('createUpdateReturnWatcher reloads on both blur/focus popup return and visibilitychange tab return', async () => {

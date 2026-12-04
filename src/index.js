@@ -199,6 +199,8 @@ if (window.self !== window.top) {
             currentConfig.chatOverlay = 'off';
             updateChatOverlayVisibility();
             syncPanelState();
+        } else {
+            syncPanelState();
         }
         applyConfigToRoot(false);
         syncDisableChaptersUI();

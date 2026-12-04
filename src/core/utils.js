@@ -180,25 +180,25 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     }, true);
 }
 
-export function getPageLiveChatRenderer(pageData) {
-    const resolveFrom = (data) => {
-        if (!data || typeof data !== 'object') return null;
-        const watchNext = data?.contents?.twoColumnWatchNextResults ||
-            data?.response?.contents?.twoColumnWatchNextResults ||
-            data?.contents?.singleColumnWatchNextResults ||
-            data?.response?.contents?.singleColumnWatchNextResults;
-        const conversationBar = watchNext?.conversationBar;
-        return conversationBar?.liveChatRenderer || conversationBar?.conversationBarRenderer?.liveChatRenderer || null;
-    };
+function resolveConversationBar(data) {
+    if (!data || typeof data !== 'object') return null;
+    const watchNext = data?.contents?.twoColumnWatchNextResults ||
+        data?.response?.contents?.twoColumnWatchNextResults ||
+        data?.contents?.singleColumnWatchNextResults ||
+        data?.response?.contents?.singleColumnWatchNextResults;
+    return watchNext?.conversationBar || data?.conversationBar || null;
+}
 
+function getPageConversationBar(pageData) {
     if (pageData !== undefined) {
-        return resolveFrom(pageData);
+        return resolveConversationBar(pageData);
     }
 
     const currentVid = getCurrentWatchVideoId();
+    const candidates = [];
+
     if (cachedWatchPageData?.data && (!currentVid || !cachedWatchPageData.videoId || cachedWatchPageData.videoId === currentVid)) {
-        const r = resolveFrom(cachedWatchPageData.data);
-        if (r) return r;
+        candidates.push(cachedWatchPageData.data);
     }
 
     if (typeof document !== 'undefined') {
@@ -207,8 +207,7 @@ export function getPageLiveChatRenderer(pageData) {
         if (flexyData) {
             const flexyVid = flexy.getAttribute?.('video-id') || extractPageDataVideoId(flexyData);
             if (!currentVid || !flexyVid || flexyVid === currentVid) {
-                const r = resolveFrom(flexyData);
-                if (r) return r;
+                candidates.push(flexyData);
             }
         }
     }
@@ -216,42 +215,84 @@ export function getPageLiveChatRenderer(pageData) {
     if (typeof window !== 'undefined' && window.ytInitialData) {
         const initVid = extractPageDataVideoId(window.ytInitialData);
         if (!currentVid || !initVid || initVid === currentVid) {
-            return resolveFrom(window.ytInitialData);
+            candidates.push(window.ytInitialData);
         }
     }
 
+    for (const candidate of candidates) {
+        const bar = resolveConversationBar(candidate);
+        if (bar) return bar;
+    }
     return null;
 }
 
+function hasUnavailableChatBar(pageData) {
+    const bar = getPageConversationBar(pageData);
+    if (!bar) return false;
+    if (bar.liveChatRenderer || bar.conversationBarRenderer?.liveChatRenderer) return false;
+    return !!(bar.conversationBarRenderer?.availabilityMessage || bar.availabilityMessage);
+}
+
+export function getPageLiveChatRenderer(pageData) {
+    const bar = getPageConversationBar(pageData);
+    return bar?.liveChatRenderer || bar?.conversationBarRenderer?.liveChatRenderer || null;
+}
+
+const replayDataCache = new WeakMap();
+
 function hasReplayContinuation(data) {
+    if (!data || typeof data !== 'object') return false;
+    if (replayDataCache.has(data)) return replayDataCache.get(data);
+
+    if (data.isReplay === true || data.liveChatReplayContinuationData?.continuation) {
+        replayDataCache.set(data, true);
+        return true;
+    }
+
+    if (Array.isArray(data.continuations)) {
+        for (const item of data.continuations) {
+            if (item?.liveChatReplayContinuationData?.continuation) {
+                replayDataCache.set(data, true);
+                return true;
+            }
+        }
+        if ('isReplay' in data && data.isReplay !== true) {
+            replayDataCache.set(data, false);
+            return false;
+        }
+    }
+
     const pending = Array.isArray(data) ? [...data] : [data];
     const seen = new Set();
+    let found = false;
     while (pending.length) {
         const value = pending.pop();
         if (!value || typeof value !== 'object' || seen.has(value)) continue;
         seen.add(value);
-        if (value.liveChatReplayContinuationData?.continuation) return true;
-        pending.push(...Object.values(value));
+        if (value.isReplay === true || value.liveChatReplayContinuationData?.continuation) {
+            found = true;
+            break;
+        }
+        for (const [k, v] of Object.entries(value)) {
+            if (k === 'emojis' || k === 'actionPanel' || k === 'participantsList' || k === 'popoutMessage') continue;
+            if (v && typeof v === 'object') pending.push(v);
+        }
     }
-    return false;
+    replayDataCache.set(data, found);
+    return found;
 }
 
 export function hasLiveChatReplaySupport(pageData) {
-    if (typeof document !== 'undefined') {
-        const player = document.querySelector('#movie_player:not(#inline-preview-player)');
-        try {
-            const vd = player?.getVideoData?.();
-            if (vd?.isPostLiveDvr === true) return true;
-        } catch (e) {}
-    }
-
-    const chatFrameEl = typeof document !== 'undefined'
+    const chatFrameEl = (typeof document !== 'undefined' && pageData === undefined)
         ? document.querySelector('ytd-live-chat-frame#chat, #chat.ytd-watch-flexy, #chat-container ytd-live-chat-frame')
         : null;
-    const renderer = getPageLiveChatRenderer(pageData) || chatFrameEl?.data?.liveChatRenderer;
-    if (hasReplayContinuation(renderer)) return true;
+    const renderer = getPageLiveChatRenderer(pageData) || chatFrameEl?.data?.liveChatRenderer || null;
+    if (renderer) {
+        return hasReplayContinuation(renderer);
+    }
 
-    if (typeof document === 'undefined') return false;
+    if (hasUnavailableChatBar(pageData)) return false;
+    if (pageData !== undefined || typeof document === 'undefined') return false;
 
     const frames = document.querySelectorAll('iframe[src], iframe#chatframe, ytd-live-chat-frame iframe');
     for (const frame of frames) {
@@ -263,50 +304,65 @@ export function hasLiveChatReplaySupport(pageData) {
 
     if (chatFrameEl?.hasAttribute?.('is-replay')) return true;
 
-    let isLive = false;
-    try { isLive = !!document.querySelector('#movie_player:not(#inline-preview-player)')?.getVideoData?.()?.isLive; } catch (e) {}
-    if (isLive) return false;
-
-    if (chatFrameEl) {
-        const hasShowBtn = !!chatFrameEl.querySelector('#show-hide-button button, #show-hide-button yt-button-shape button, button');
-        if (hasShowBtn) return true;
-    }
-
     return false;
 }
 
 /** True only when YouTube exposes an actual live chat or replay for this video. */
 export function hasLiveOrChatSupport() {
     if (typeof location === 'undefined' || !isWatchOrLivePath(location.pathname)) return false;
-    if (location.pathname.startsWith('/live')) return true;
 
-    const player = document.querySelector('#movie_player:not(#inline-preview-player)');
-    try {
-        const videoData = player?.getVideoData?.();
-        if (videoData && (videoData.isLive || videoData.isPostLiveDvr)) return true;
-        if (typeof player?.isLive === 'function' && player.isLive()) return true;
-    } catch (e) {}
+    if (hasUnavailableChatBar()) return false;
 
     if (getPageLiveChatRenderer() || hasLiveChatReplaySupport()) return true;
+
+    if (typeof document === 'undefined') return false;
+
+    const chatFrameEl = document.querySelector('ytd-live-chat-frame#chat, ytd-live-chat-frame');
+    if (chatFrameEl?.data?.liveChatRenderer) return true;
 
     const frames = document.querySelectorAll(
         'iframe#chatframe, ytd-live-chat-frame iframe, iframe[src*="/live_chat"]'
     );
     for (const frame of frames) {
         try {
+            const doc = frame.contentDocument || frame.contentWindow?.document;
+            if (doc?.querySelector?.('yt-live-chat-unavailable-message-renderer') &&
+                !doc?.querySelector?.('yt-live-chat-item-list-renderer #items')) {
+                return false;
+            }
+        } catch (e) {}
+        try {
             const href = getSafeIframeHref(frame);
-            if (href && new URL(href, location.href).pathname.includes('/live_chat')) return true;
+            if (href && href !== 'about:blank' && new URL(href, location.href).pathname.includes('/live_chat')) {
+                return true;
+            }
         } catch (e) {}
     }
 
-    const chatFrameEl = document.querySelector('ytd-live-chat-frame#chat, ytd-live-chat-frame');
-    if (chatFrameEl?.data?.liveChatRenderer) return true;
-
-    const chatTeaser = document.querySelector('#chat-teaser, ytd-live-chat-frame #teaser, ytd-live-chat-frame #show-hide-button button');
-    if (chatTeaser && (chatTeaser.getClientRects().length || chatFrameEl)) return true;
+    const visibleChatToggle = document.querySelector(
+        '#chat-container #show-hide-button button, ' +
+        '#chat-container #teaser-carousel button:not([disabled]), ' +
+        'ytd-live-chat-frame #show-hide-button button'
+    );
+    if (visibleChatToggle && !visibleChatToggle.disabled && visibleChatToggle.getClientRects?.().length) {
+        return true;
+    }
 
     const chatButton = document.querySelector('.ytp-live-chat-button, .ytp-chat-button');
-    return !!(chatButton && chatButton.getClientRects().length);
+    if (chatButton && chatButton.getClientRects?.().length) return true;
+
+    const player = document.querySelector('#movie_player:not(#inline-preview-player)');
+    try {
+        const videoData = player?.getVideoData?.();
+        if (videoData && videoData.isLive === true && videoData.isPostLiveDvr !== true && !getPageConversationBar()) {
+            return true;
+        }
+        if (!videoData && typeof player?.isLive === 'function' && player.isLive() && !getPageConversationBar()) {
+            return true;
+        }
+    } catch (e) {}
+
+    return false;
 }
 
 let toastTimer = null;
