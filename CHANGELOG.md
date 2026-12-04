@@ -1,5 +1,7 @@
-## v3.9.47 — 05/12/2026 00:14
+## v3.9.47 — 05/12/2026 00:21
 
+- **[52ee1bd](https://github.com/huyvu2512/youtube-customizer/commit/52ee1bd1372bba439f32ce8e73ceb5a738e8edbe)** Nạp sớm độ phân giải đã lưu và giữ mốc `0s` khi khởi động video.
+- **[52ee1bd](https://github.com/huyvu2512/youtube-customizer/commit/52ee1bd1372bba439f32ce8e73ceb5a738e8edbe)** Tô vạch vàng SponsorBlock trên thanh tua, chỉ bỏ qua `sponsor` và tắt thông báo đáy.
 - **[c59e775](https://github.com/huyvu2512/youtube-customizer/commit/c59e775acc5fe0a67a70e45f265118b37bb85c63)** Khóa Live Chat khi live cũ tắt trò chuyện và đồng bộ v3.9.47.
 - **[c59e775](https://github.com/huyvu2512/youtube-customizer/commit/c59e775acc5fe0a67a70e45f265118b37bb85c63)** Sửa giật lag bằng khung ngầm 360×420 và cắt vòng lặp dò chat.
 - **[c59e775](https://github.com/huyvu2512/youtube-customizer/commit/c59e775acc5fe0a67a70e45f265118b37bb85c63)** Hỗ trợ chuẩn phát lại công chiếu và phát trực tiếp sắp diễn ra.
