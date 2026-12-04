@@ -331,10 +331,85 @@
       timer = nativeSetTimeout(() => observer.disconnect(), timeout);
     }
   }
-  function getPageLiveChatRenderer(data = window.ytInitialData) {
-    const watchNext = data?.contents?.twoColumnWatchNextResults || data?.response?.contents?.twoColumnWatchNextResults || data?.contents?.singleColumnWatchNextResults || data?.response?.contents?.singleColumnWatchNextResults;
-    const conversationBar = watchNext?.conversationBar;
-    return conversationBar?.liveChatRenderer || conversationBar?.conversationBarRenderer?.liveChatRenderer || null;
+  function isWatchOrLivePath(pathname = typeof location !== "undefined" ? location.pathname : "") {
+    return pathname.startsWith("/watch") || pathname.startsWith("/live");
+  }
+  function extractVideoIdFromUrl(href = typeof location !== "undefined" ? location.href : "") {
+    if (!href || typeof href !== "string") return "";
+    return href.match(/[?&]v=([^&#]{11})/)?.[1] || href.match(/\/live\/([^?&#/]{11})/)?.[1] || href.match(/\/shorts\/([^?&#/]{11})/)?.[1] || "";
+  }
+  function extractPageDataVideoId(data) {
+    if (!data || typeof data !== "object") return "";
+    return data?.currentVideoEndpoint?.watchEndpoint?.videoId || data?.playerResponse?.videoDetails?.videoId || data?.response?.currentVideoEndpoint?.watchEndpoint?.videoId || "";
+  }
+  function getCurrentWatchVideoId() {
+    if (typeof location !== "undefined") {
+      const fromUrl = extractVideoIdFromUrl(location.href);
+      if (fromUrl) return fromUrl;
+    }
+    if (typeof document !== "undefined") {
+      const player = document.querySelector("#movie_player:not(#inline-preview-player)");
+      try {
+        const id = player?.getVideoData?.()?.video_id;
+        if (id) return id;
+      } catch (e) {
+      }
+      const flexyVid = document.querySelector("ytd-watch-flexy")?.getAttribute?.("video-id");
+      if (flexyVid) return flexyVid;
+    }
+    return "";
+  }
+  function getSafeIframeHref(frame) {
+    if (!frame) return "";
+    try {
+      const attr = frame.getAttribute?.("src");
+      if (attr) return attr;
+    } catch (e) {
+    }
+    try {
+      if (frame.src) return frame.src;
+    } catch (e) {
+    }
+    try {
+      const winHref = frame.contentWindow?.location?.href;
+      if (winHref && winHref !== "about:blank") return winHref;
+    } catch (e) {
+    }
+    return "";
+  }
+  function getPageLiveChatRenderer(pageData) {
+    const resolveFrom = (data) => {
+      if (!data || typeof data !== "object") return null;
+      const watchNext = data?.contents?.twoColumnWatchNextResults || data?.response?.contents?.twoColumnWatchNextResults || data?.contents?.singleColumnWatchNextResults || data?.response?.contents?.singleColumnWatchNextResults;
+      const conversationBar = watchNext?.conversationBar;
+      return conversationBar?.liveChatRenderer || conversationBar?.conversationBarRenderer?.liveChatRenderer || null;
+    };
+    if (pageData !== void 0) {
+      return resolveFrom(pageData);
+    }
+    const currentVid = getCurrentWatchVideoId();
+    if (cachedWatchPageData?.data && (!currentVid || !cachedWatchPageData.videoId || cachedWatchPageData.videoId === currentVid)) {
+      const r = resolveFrom(cachedWatchPageData.data);
+      if (r) return r;
+    }
+    if (typeof document !== "undefined") {
+      const flexy = document.querySelector("ytd-watch-flexy");
+      const flexyData = flexy?.data || flexy?.playerData;
+      if (flexyData) {
+        const flexyVid = flexy.getAttribute?.("video-id") || extractPageDataVideoId(flexyData);
+        if (!currentVid || !flexyVid || flexyVid === currentVid) {
+          const r = resolveFrom(flexyData);
+          if (r) return r;
+        }
+      }
+    }
+    if (typeof window !== "undefined" && window.ytInitialData) {
+      const initVid = extractPageDataVideoId(window.ytInitialData);
+      if (!currentVid || !initVid || initVid === currentVid) {
+        return resolveFrom(window.ytInitialData);
+      }
+    }
+    return null;
   }
   function hasReplayContinuation(data) {
     const pending = Array.isArray(data) ? [...data] : [data];
@@ -348,29 +423,42 @@
     }
     return false;
   }
-  function hasLiveChatReplaySupport(pageData = window.ytInitialData) {
-    const renderer = getPageLiveChatRenderer(pageData) || document.querySelector("ytd-live-chat-frame")?.data?.liveChatRenderer;
-    if (hasReplayContinuation(renderer)) return true;
-    const replayFrameExists = Array.from(document.querySelectorAll("iframe[src], iframe#chatframe, ytd-live-chat-frame iframe")).some((frame2) => {
+  function hasLiveChatReplaySupport(pageData) {
+    if (typeof document !== "undefined") {
+      const player = document.querySelector("#movie_player:not(#inline-preview-player)");
       try {
-        return new URL(frame2.src || frame2.getAttribute("src") || "", location.href).pathname.includes("/live_chat_replay");
+        const vd = player?.getVideoData?.();
+        if (vd?.isPostLiveDvr === true) return true;
       } catch (e) {
-        return false;
       }
-    });
-    if (replayFrameExists) return true;
-    const frame = document.querySelector("ytd-live-chat-frame#chat");
-    const showButton = frame?.querySelector("#show-hide-button button");
-    if (!frame || !showButton) return false;
+    }
+    const chatFrameEl = typeof document !== "undefined" ? document.querySelector("ytd-live-chat-frame#chat, #chat.ytd-watch-flexy, #chat-container ytd-live-chat-frame") : null;
+    const renderer = getPageLiveChatRenderer(pageData) || chatFrameEl?.data?.liveChatRenderer;
+    if (hasReplayContinuation(renderer)) return true;
+    if (typeof document === "undefined") return false;
+    const frames = document.querySelectorAll("iframe[src], iframe#chatframe, ytd-live-chat-frame iframe");
+    for (const frame of frames) {
+      try {
+        const href = getSafeIframeHref(frame);
+        if (href && new URL(href, location.href).pathname.includes("/live_chat_replay")) return true;
+      } catch (e) {
+      }
+    }
+    if (chatFrameEl?.hasAttribute?.("is-replay")) return true;
     let isLive = false;
     try {
       isLive = !!document.querySelector("#movie_player:not(#inline-preview-player)")?.getVideoData?.()?.isLive;
     } catch (e) {
     }
-    return !isLive;
+    if (isLive) return false;
+    if (chatFrameEl) {
+      const hasShowBtn = !!chatFrameEl.querySelector("#show-hide-button button, #show-hide-button yt-button-shape button, button");
+      if (hasShowBtn) return true;
+    }
+    return false;
   }
   function hasLiveOrChatSupport() {
-    if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return false;
+    if (typeof location === "undefined" || !isWatchOrLivePath(location.pathname)) return false;
     if (location.pathname.startsWith("/live")) return true;
     const player = document.querySelector("#movie_player:not(#inline-preview-player)");
     try {
@@ -385,14 +473,15 @@
     );
     for (const frame of frames) {
       try {
-        if (new URL(frame.src || frame.getAttribute("src") || "", location.href).pathname.includes("/live_chat")) return true;
+        const href = getSafeIframeHref(frame);
+        if (href && new URL(href, location.href).pathname.includes("/live_chat")) return true;
       } catch (e) {
       }
     }
-    const chatRenderer = document.querySelector("ytd-live-chat-frame")?.data?.liveChatRenderer;
-    if (chatRenderer) return true;
-    const chatTeaser = document.querySelector("#chat-teaser, ytd-live-chat-frame #teaser");
-    if (chatTeaser && chatTeaser.getClientRects().length) return true;
+    const chatFrameEl = document.querySelector("ytd-live-chat-frame#chat, ytd-live-chat-frame");
+    if (chatFrameEl?.data?.liveChatRenderer) return true;
+    const chatTeaser = document.querySelector("#chat-teaser, ytd-live-chat-frame #teaser, ytd-live-chat-frame #show-hide-button button");
+    if (chatTeaser && (chatTeaser.getClientRects().length || chatFrameEl)) return true;
     const chatButton = document.querySelector(".ytp-live-chat-button, .ytp-chat-button");
     return !!(chatButton && chatButton.getClientRects().length);
   }
@@ -411,7 +500,7 @@
       toast.classList.remove("ytc-toast-show");
     }, duration);
   }
-  var ytcPolicy, toastTimer;
+  var ytcPolicy, cachedWatchPageData, toastTimer;
   var init_utils = __esm({
     "src/core/utils.js"() {
       init_nativeTimers();
@@ -439,6 +528,21 @@
             }
           }
         }
+      }
+      cachedWatchPageData = null;
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("yt-page-data-fetched", (evt) => {
+          const pageData = evt?.detail?.pageData;
+          if (pageData && typeof pageData === "object") {
+            cachedWatchPageData = {
+              videoId: extractPageDataVideoId(pageData) || getCurrentWatchVideoId(),
+              data: pageData
+            };
+          }
+        }, true);
+        document.addEventListener("yt-navigate-start", () => {
+          cachedWatchPageData = null;
+        }, true);
       }
       toastTimer = null;
     }
@@ -1062,7 +1166,11 @@
     if (autonavBtn && autonavBtn.getAttribute("aria-checked") === "false") {
       return;
     }
-    setTimeout(() => {
+    const scheduledGen = mixNavGen;
+    nativeSetTimeout(() => {
+      if (scheduledGen !== mixNavGen || !currentConfig.hideMixes || !window.location.pathname.startsWith("/watch")) {
+        return;
+      }
       const candidateLinks = document.querySelectorAll(
         "#related ytd-compact-video-renderer:not(.ytc-item-mix) a#thumbnail, ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer:not(.ytc-item-mix) a#thumbnail"
       );
@@ -1111,6 +1219,7 @@
     }
   }
   function handleYtNavigateStart(e) {
+    mixNavGen++;
     if (!currentConfig.hideMixes) return;
     if (e && e.detail) {
       if (e.detail.url && e.detail.url.includes("list=RD")) {
@@ -1172,13 +1281,15 @@
       bindVideoEndedEvent();
     });
   }
-  var isMixFilterInitialized, boundVideoEl;
+  var isMixFilterInitialized, boundVideoEl, mixNavGen;
   var init_mixFilter = __esm({
     "src/features/mixFilter.js"() {
       init_config();
       init_utils();
+      init_nativeTimers();
       isMixFilterInitialized = false;
       boundVideoEl = null;
+      mixNavGen = 0;
     }
   });
 
@@ -1209,7 +1320,7 @@
       if (id) return id;
     } catch (e) {
     }
-    return new URL(window.location.href).searchParams.get("v") || "";
+    return extractVideoIdFromUrl(window.location.href) || "";
   }
   function getPreferenceKey(videoId) {
     return `${videoId || "watch"}:${currentConfig.audioOnlyMode ? "audio-only" : currentConfig.preferredQuality || "auto"}`;
@@ -1288,20 +1399,28 @@
       } catch (e) {
       }
     } else {
+      let isActiveLive = false;
       try {
-        player.setPlaybackQualityRange?.(target, target);
+        const vd = player.getVideoData?.();
+        isActiveLive = !!(vd?.isLive && !vd?.isPostLiveDvr);
       } catch (e) {
       }
-      if (typeof player.setPlaybackQuality === "function") {
+      if (!isActiveLive) {
+        try {
+          player.setPlaybackQualityRange?.(target, target);
+        } catch (e) {
+        }
+        lockedQualityVideoId = videoId || getVideoId(player);
+      }
+      if (current !== target && typeof player.setPlaybackQuality === "function") {
         player.setPlaybackQuality(target);
       }
-      lockedQualityVideoId = videoId || getVideoId(player);
     }
     if (target !== "auto" && !currentConfig.audioOnlyMode) syncQualityToLocalStorage(target);
     lastAppliedQualityKey = preferenceKey || getPreferenceKey(videoId);
   }
   function applyPreferredQuality() {
-    if (!window.location.pathname.startsWith("/watch")) return false;
+    if (!isWatchOrLivePath(window.location.pathname)) return false;
     const player = getPlayer();
     if (!player || typeof player.getAvailableQualityLevels !== "function") return false;
     try {
@@ -1328,9 +1447,9 @@
       applyTimeoutId = null;
     }
     const generation = ++applyGeneration;
-    if (!window.location.pathname.startsWith("/watch")) return;
+    if (!isWatchOrLivePath(window.location.pathname)) return;
     const initialPlayer = getPlayer();
-    const expectedVideoId = new URL(window.location.href).searchParams.get("v") || getVideoId(initialPlayer);
+    const expectedVideoId = extractVideoIdFromUrl(window.location.href) || getVideoId(initialPlayer);
     const preferenceKey = getPreferenceKey(expectedVideoId);
     if (!force && lastAppliedQualityKey === preferenceKey) return;
     let attempts = 0;
@@ -1398,13 +1517,14 @@
         scheduleApplyQuality();
       }
     }, true);
-    if (window.location.pathname.startsWith("/watch")) scheduleApplyQuality();
+    if (isWatchOrLivePath(window.location.pathname)) scheduleApplyQuality();
   }
   var applyTimeoutId, applyGeneration, lastAppliedQualityKey, isQualityManagerInitialized, lockedQualityVideoId;
   var init_qualityManager = __esm({
     "src/features/qualityManager.js"() {
       init_config();
       init_nativeTimers();
+      init_utils();
       applyTimeoutId = null;
       applyGeneration = 0;
       lastAppliedQualityKey = null;
@@ -1850,6 +1970,7 @@
     }
   }
   function handleNavigation() {
+    ambientNavGen++;
     if (!isAmbientEnabled()) {
       applyAmbientLightingState();
       return;
@@ -1871,16 +1992,17 @@
     cachedVideoRect = null;
     cachedMediaRect = null;
     rectsDirty = true;
-    setTimeout(() => {
-      if (!isAmbientEnabled()) return;
+    const myGen = ambientNavGen;
+    nativeSetTimeout(() => {
+      if (myGen !== ambientNavGen || !isAmbientEnabled()) return;
       ensureAmbientCanvas();
       updateCachedRects(true);
       const v = findActiveVideo();
       if (v) attachVideo(v);
       startLoop();
     }, 200);
-    setTimeout(() => {
-      if (!isAmbientEnabled()) return;
+    nativeSetTimeout(() => {
+      if (myGen !== ambientNavGen || !isAmbientEnabled()) return;
       updateCachedRects(true);
       const v = findActiveVideo();
       if (v && isRunning) drawFrame2(v);
@@ -2008,7 +2130,7 @@
     window.addEventListener("popstate", handleNavigation);
     applyAmbientLightingState();
   }
-  var ambientWrapper, ambientSpreadCanvas, ambientSpreadCtx, ambientSampleCanvas, ambientSampleCtx, ambientEdgeCanvas, ambientEdgeCtx, ambientFadeGrad, animFrameId, loopTimeoutId, isRunning, currentVideo, hasDrawnFirstFrame, isPausedAndDrawn, lastMastheadScrolled, scrollListenerBound, ambientResizeObserver, observedResizeTarget, rectsDirty, CANVAS_WIDTH2, CANVAS_HEIGHT2, SAMPLE_WIDTH, SAMPLE_HEIGHT, TARGET_INTERVAL, cachedPlayerRect, cachedWrapperRect, cachedVideoRect, cachedMediaRect, cachedObjectFit, cachedObjectPosition, lastVideoDimensions, VIDEO_ACTIVITY_EVENTS, ambientObserver, ambientInitialized;
+  var ambientWrapper, ambientSpreadCanvas, ambientSpreadCtx, ambientSampleCanvas, ambientSampleCtx, ambientEdgeCanvas, ambientEdgeCtx, ambientFadeGrad, animFrameId, loopTimeoutId, isRunning, currentVideo, hasDrawnFirstFrame, isPausedAndDrawn, lastMastheadScrolled, scrollListenerBound, ambientResizeObserver, observedResizeTarget, rectsDirty, ambientNavGen, CANVAS_WIDTH2, CANVAS_HEIGHT2, SAMPLE_WIDTH, SAMPLE_HEIGHT, TARGET_INTERVAL, cachedPlayerRect, cachedWrapperRect, cachedVideoRect, cachedMediaRect, cachedObjectFit, cachedObjectPosition, lastVideoDimensions, VIDEO_ACTIVITY_EVENTS, ambientObserver, ambientInitialized;
   var init_ambientLight = __esm({
     "src/player/ambientLight.js"() {
       init_config();
@@ -2032,6 +2154,7 @@
       ambientResizeObserver = null;
       observedResizeTarget = null;
       rectsDirty = true;
+      ambientNavGen = 0;
       CANVAS_WIDTH2 = 128;
       CANVAS_HEIGHT2 = 160;
       SAMPLE_WIDTH = 40;
@@ -2067,7 +2190,7 @@
     const key = `${author}:${text}`;
     if (seenMessageIds.has(key)) return true;
     seenMessageIds.add(key);
-    setTimeout(() => seenMessageIds.delete(key), 3500);
+    nativeSetTimeout(() => seenMessageIds.delete(key), 3500);
     return false;
   }
   function setNativeChatHiddenState(hidden) {
@@ -2087,6 +2210,8 @@
   }
   function syncPlayerFullscreenSize() {
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
+    if (isSyncingPlayerSize) return;
+    isSyncingPlayerSize = true;
     try {
       const player = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (!player) return;
@@ -2098,7 +2223,15 @@
         video.style.left = "";
         video.style.top = "";
       }
+      if (typeof player.setInternalSize === "function") {
+        try {
+          player.setInternalSize();
+        } catch (e) {
+        }
+      }
     } catch (e) {
+    } finally {
+      isSyncingPlayerSize = false;
     }
   }
   function removeChatOverlayContainers() {
@@ -2172,11 +2305,12 @@
       streamerMessages = sBox.querySelector(".ytc-box-messages");
     }
   }
-  var CHATBOX_POS_KEY, chatOverlayInitialized, danmakuContainer, streamerBox, streamerMessages, seenMessageIds, isNativeChatHiddenByScript;
+  var CHATBOX_POS_KEY, chatOverlayInitialized, danmakuContainer, streamerBox, streamerMessages, seenMessageIds, isNativeChatHiddenByScript, isSyncingPlayerSize;
   var init_chatState = __esm({
     "src/chat/chatState.js"() {
       init_config();
       init_utils();
+      init_nativeTimers();
       CHATBOX_POS_KEY = "ytc_chatbox_pos";
       chatOverlayInitialized = false;
       danmakuContainer = null;
@@ -2184,6 +2318,7 @@
       streamerMessages = null;
       seenMessageIds = /* @__PURE__ */ new Set();
       isNativeChatHiddenByScript = false;
+      isSyncingPlayerSize = false;
     }
   });
 
@@ -2844,11 +2979,11 @@
       while (msgContainer.children.length > 60) {
         msgContainer.firstElementChild.remove();
       }
-      setTimeout(() => {
+      nativeSetTimeout(() => {
         if (item.isConnected) {
           item.style.transition = "opacity 0.6s ease";
           item.style.opacity = "0";
-          setTimeout(() => item.remove(), 600);
+          nativeSetTimeout(() => item.remove(), 600);
         }
       }, 45e3);
     }
@@ -2861,19 +2996,8 @@
       init_chatState();
       init_danmaku();
       init_botFilter();
+      init_nativeTimers();
       UNICODE_EMOJI_REGEX = /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{200D}\u{FE0F}]/gu;
-    }
-  });
-
-  // src/chat/backgroundChatRetry.js
-  function getBackgroundChatRetryAction({ ready, elapsedMs, attempts, retryAfterMs, maxAttempts }) {
-    if (ready) return "keep";
-    if (attempts >= maxAttempts) return "stop";
-    if (elapsedMs < retryAfterMs) return "wait";
-    return "retry";
-  }
-  var init_backgroundChatRetry = __esm({
-    "src/chat/backgroundChatRetry.js"() {
     }
   });
 
@@ -3022,7 +3146,20 @@
           sponsor_block: "Bỏ qua tài trợ (SponsorBlock)",
           sb_skipped: "Đã bỏ qua đoạn tài trợ",
           sb_muted: "Đã tắt tiếng đoạn tài trợ",
-          cpu_tamer: "Giảm tải Timer YouTube (CPU Tamer)"
+          cpu_tamer: "Giảm tải Timer YouTube (CPU Tamer)",
+          chat_connecting: "💬 Đang kết nối Live Chat...",
+          chat_live_only: "⚠️ Live Chat chỉ khả dụng khi xem Live Stream hoặc video có khung trò chuyện!",
+          update_new_badge: "BẢN MỚI",
+          update_available_title: "Đã có bản cập nhật mới",
+          update_available_desc: "Đã sẵn sàng trên GitHub với các tính năng mới và bản sửa lỗi tối ưu.",
+          update_now_btn: "Cập nhật ngay",
+          onboarding_badge_prefix: "PHIÊN BẢN",
+          onboarding_title: "Cài đặt YouTube Customizer ở đây",
+          onboarding_desc: "Nhấp vào biểu tượng bánh răng này để bật/tắt các tính năng tùy biến theo nhu cầu của bạn.",
+          onboarding_done: "Đã hiểu",
+          update_opened_btn: "Đã mở",
+          update_opened_toast: "Đã mở Tampermonkey để cập nhật. YouTube chỉ tải lại khi bạn quay lại tab này.",
+          update_popup_blocked: "Không mở được tab cập nhật. Hãy cho phép cửa sổ bật lên rồi thử lại."
         },
         en: {
           tab_layout: "Interface",
@@ -3097,7 +3234,20 @@
           sponsor_block: "SponsorBlock (Skip Sponsors)",
           sb_skipped: "Skipped sponsor segment",
           sb_muted: "Muted sponsor segment",
-          cpu_tamer: "YouTube CPU Tamer (Throttle Timers)"
+          cpu_tamer: "YouTube CPU Tamer (Throttle Timers)",
+          chat_connecting: "💬 Connecting to Live Chat...",
+          chat_live_only: "⚠️ Live Chat is only available during Live Streams or videos with a chat panel!",
+          update_new_badge: "NEW",
+          update_available_title: "New update available",
+          update_available_desc: "Ready on GitHub with new features and optimizations.",
+          update_now_btn: "Update now",
+          onboarding_badge_prefix: "VERSION",
+          onboarding_title: "YouTube Customizer settings are here",
+          onboarding_desc: "Click this gear icon to customize features to your preference.",
+          onboarding_done: "Got it",
+          update_opened_btn: "Opened",
+          update_opened_toast: "Opened Tampermonkey to update. YouTube will reload when you return to this tab.",
+          update_popup_blocked: "Could not open update tab. Allow popups and try again."
         },
         ja: {
           tab_layout: "画面",
@@ -4345,6 +4495,18 @@
     }
   });
 
+  // src/chat/backgroundChatRetry.js
+  function getBackgroundChatRetryAction({ ready, elapsedMs, attempts, retryAfterMs, maxAttempts }) {
+    if (ready) return "keep";
+    if (attempts >= maxAttempts) return "stop";
+    if (elapsedMs < retryAfterMs) return "wait";
+    return "retry";
+  }
+  var init_backgroundChatRetry = __esm({
+    "src/chat/backgroundChatRetry.js"() {
+    }
+  });
+
   // src/ui/notifier.js
   var notifier_exports = {};
   __export(notifier_exports, {
@@ -4377,7 +4539,7 @@
       if (completed) return;
       completed = true;
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      clearTimeout(expireTimer);
+      nativeClearTimeout(expireTimer);
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
@@ -4386,11 +4548,11 @@
       }
       if (leftYouTubeTab && document.visibilityState === "visible") {
         cleanup();
-        setTimeout(() => location.reload(), 500);
+        nativeSetTimeout(() => location.reload(), 500);
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
-    const expireTimer = setTimeout(cleanup, 5 * 60 * 1e3);
+    const expireTimer = nativeSetTimeout(cleanup, 5 * 60 * 1e3);
     return true;
   }
   function showTipCard(btn, { badge, badgeBg, title, desc, btnText, onAction, onClose, tipId = "ytc-onboarding-tip" }) {
@@ -4400,17 +4562,25 @@
     setElementHTML(tip, `
         <div class="ytc-onboarding-arrow"></div>
         <div class="ytc-onboarding-header">
-            <span class="ytc-onboarding-badge"${badgeBg ? ` style="background:${badgeBg};"` : ""}>${badge}</span>
+            <span class="ytc-onboarding-badge"${badgeBg ? ` style="background:${badgeBg};"` : ""}></span>
             <button class="ytc-onboarding-close" title="${t("btn_close")}">✕</button>
         </div>
         <div class="ytc-onboarding-content">
-            <div class="ytc-onboarding-title">${title}</div>
-            <div class="ytc-onboarding-desc">${desc}</div>
+            <div class="ytc-onboarding-title"></div>
+            <div class="ytc-onboarding-desc"></div>
         </div>
         <div class="ytc-onboarding-footer">
-            <button class="ytc-onboarding-btn">${btnText}</button>
+            <button class="ytc-onboarding-btn"></button>
         </div>
     `);
+    const badgeEl = tip.querySelector(".ytc-onboarding-badge");
+    const titleEl = tip.querySelector(".ytc-onboarding-title");
+    const descEl = tip.querySelector(".ytc-onboarding-desc");
+    const btnEl = tip.querySelector(".ytc-onboarding-btn");
+    if (badgeEl) badgeEl.textContent = badge || "";
+    if (titleEl) titleEl.textContent = title || "";
+    if (descEl) descEl.textContent = desc || "";
+    if (btnEl) btnEl.textContent = btnText || "";
     document.body.appendChild(tip);
     const updateTipPos = () => {
       const targetBtn = document.getElementById("ytc-settings-btn") || btn;
@@ -4422,10 +4592,13 @@
     };
     updateTipPos();
     window.addEventListener("resize", updateTipPos);
-    setTimeout(updateTipPos, 200);
-    setTimeout(updateTipPos, 600);
-    setTimeout(updateTipPos, 1500);
+    const tipTimers = [
+      nativeSetTimeout(updateTipPos, 200),
+      nativeSetTimeout(updateTipPos, 600),
+      nativeSetTimeout(updateTipPos, 1500)
+    ];
     const dismissTip = () => {
+      tipTimers.forEach((id) => nativeClearTimeout(id));
       window.removeEventListener("resize", updateTipPos);
       tip.remove();
     };
@@ -4506,10 +4679,10 @@
       if (oldTip) oldTip.remove();
       const currentBtn = document.getElementById("ytc-settings-btn") || btn;
       showTipCard(currentBtn, {
-        badge: "BẢN MỚI",
-        title: `Đã có bản cập nhật mới v${remoteVer}`,
-        desc: `YouTube Customizer v${remoteVer} đã sẵn sàng trên GitHub với các tính năng mới và bản sửa lỗi tối ưu.`,
-        btnText: "Cập nhật ngay",
+        badge: t("update_new_badge"),
+        title: `${t("update_available_title")} v${remoteVer}`,
+        desc: `YouTube Customizer v${remoteVer} — ${t("update_available_desc")}`,
+        btnText: t("update_now_btn"),
         onAction: () => {
           const updateUrl = `https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js?v=${remoteVer}`;
           if (!openUpdatePage(updateUrl)) {
@@ -4568,7 +4741,7 @@
       return;
     }
     checkForUpdates(btn);
-    setTimeout(() => {
+    nativeSetTimeout(() => {
       if (document.getElementById("ytc-onboarding-tip")) return;
       try {
         if (localStorage.getItem(ONBOARDING_KEY) === "true") return;
@@ -4576,10 +4749,10 @@
         return;
       }
       showTipCard(btn, {
-        badge: `PHIÊN BẢN v${APP_VERSION}`,
-        title: "Cài đặt YouTube Customizer ở đây",
-        desc: "Nhấp vào biểu tượng bánh răng này để bật/tắt các tính năng tùy biến theo nhu cầu của bạn.",
-        btnText: "Đã hiểu",
+        badge: `${t("onboarding_badge_prefix")} v${APP_VERSION}`,
+        title: t("onboarding_title"),
+        desc: t("onboarding_desc"),
+        btnText: t("onboarding_done"),
         onAction: () => {
           try {
             localStorage.setItem(ONBOARDING_KEY, "true");
@@ -4616,6 +4789,7 @@
       init_config();
       init_i18n();
       init_utils();
+      init_nativeTimers();
       ONBOARDING_KEY = `ytc_onboarding_v${APP_VERSION.replace(/\./g, "_")}`;
       updateCheckInitiated = false;
     }
@@ -4879,14 +5053,14 @@
   }
   function syncChatMemoryGcTimer() {
     if (currentConfig.chatMemoryGc && isWatchRoute2()) {
-      if (!gcInterval) gcInterval = setInterval(performChatMemoryGc, 1e4);
+      if (!gcInterval) gcInterval = nativeSetInterval(performChatMemoryGc, 1e4);
       return;
     }
     stopChatMemoryGc();
   }
   function stopChatMemoryGc() {
     if (gcInterval) {
-      clearInterval(gcInterval);
+      nativeClearInterval(gcInterval);
       gcInterval = null;
     }
   }
@@ -4894,6 +5068,7 @@
   var init_chatMemoryGc = __esm({
     "src/optimization/chatMemoryGc.js"() {
       init_config();
+      init_nativeTimers();
       gcInterval = null;
       gcInitialized = false;
       MAX_CHAT_ITEMS = 100;
@@ -5550,7 +5725,7 @@
           e.stopPropagation();
           const mode = modeBtn.getAttribute("data-overlay") || "off";
           if (mode !== "off" && !hasLiveOrChatSupport()) {
-            showToast("⚠️ Live Chat chỉ khả dụng khi xem Live Stream hoặc video có khung trò chuyện!");
+            showToast(t("chat_live_only"));
             return;
           }
           currentConfig.chatOverlay = mode;
@@ -5577,8 +5752,8 @@
           const labelBadge = panel.querySelector(".ytc-quality-badge");
           if (labelBadge) {
             const labels = {
-              auto: "TỰ ĐỘNG",
-              max: "CAO NHẤT",
+              auto: t("quality_auto").toUpperCase(),
+              max: t("quality_max").toUpperCase(),
               "1440p": "2K",
               "1080p": "1080P",
               "720p": "720P"
@@ -5613,20 +5788,18 @@
                 if (m && typeof m.setupAutoCloseObserver === "function") {
                   m.setupAutoCloseObserver();
                 }
-                setTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 100);
-                setTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 300);
-                setTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 700);
+                nativeSetTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 100);
+                nativeSetTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 300);
+                nativeSetTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 700);
               } else {
                 if (m && typeof m.setUserManuallyOpenedChat === "function") {
-                  m.setUserManuallyOpenedChat(true);
+                  m.setUserManuallyOpenedChat(false);
                 }
                 if (m && typeof m.setNativeChatHiddenState === "function") {
                   m.setNativeChatHiddenState(false);
                 }
-                const chatFrame = document.querySelector("ytd-live-chat-frame#chat, #chat.ytd-watch-flexy");
-                if (chatFrame && chatFrame.hasAttribute("collapsed")) {
-                  const showBtn = chatFrame.querySelector("#show-hide-button yt-button-shape button, #show-hide-button button, #show-hide-button");
-                  if (showBtn) showBtn.click();
+                if (m && typeof m.syncNativeChatState === "function") {
+                  m.syncNativeChatState();
                 }
               }
               if (m && typeof m.syncPlayerFullscreenSize === "function") {
@@ -5688,9 +5861,19 @@
           }
           if (key === "unlockLiveDvr") {
             if (location.pathname.startsWith("/watch") || location.pathname.startsWith("/live")) {
-              setTimeout(() => {
-                location.reload();
-              }, 250);
+              const player = document.querySelector("#movie_player:not(#inline-preview-player)");
+              let isLiveStream = location.pathname.startsWith("/live");
+              try {
+                const vd = player?.getVideoData?.();
+                if (vd && vd.isLive === true && !vd.isPostLiveDvr) isLiveStream = true;
+                else if (player?.classList?.contains("ytp-live")) isLiveStream = true;
+              } catch (e) {
+              }
+              if (isLiveStream) {
+                nativeSetTimeout(() => {
+                  location.reload();
+                }, 250);
+              }
             }
           }
           if (key === "autoUpdate" && checkbox.checked) {
@@ -5743,27 +5926,27 @@
                 isChecking = false;
                 if (opened) {
                   updateBtn.classList.add("ytc-btn-has-update");
-                  updateBtn.title = `Đã mở trang cập nhật v${pkg.version} trong tab mới.`;
-                  if (updateBtnText) updateBtnText.textContent = `Đã mở v${pkg.version}`;
-                  showToast(`Đã mở Tampermonkey để cập nhật v${pkg.version}. YouTube chỉ tải lại khi bạn quay lại tab này.`);
-                  setTimeout(() => {
+                  updateBtn.title = `${t("update_opened_btn")} v${pkg.version}`;
+                  if (updateBtnText) updateBtnText.textContent = `${t("update_opened_btn")} v${pkg.version}`;
+                  showToast(t("update_opened_toast"));
+                  nativeSetTimeout(() => {
                     updateBtn.classList.remove("ytc-btn-has-update");
                     updateBtn.title = "";
-                    if (updateBtnText) updateBtnText.textContent = t("btn_check") || "Kiểm tra";
+                    if (updateBtnText) updateBtnText.textContent = t("btn_check");
                   }, 8e3);
                 } else {
                   window.open("https://github.com/huyvu2512/youtube-customizer/releases", "_blank");
-                  if (updateBtnText) updateBtnText.textContent = t("btn_check") || "Kiểm tra";
-                  showToast("Không mở được tab cập nhật. Hãy cho phép cửa sổ bật lên rồi thử lại.");
+                  if (updateBtnText) updateBtnText.textContent = t("btn_check");
+                  showToast(t("update_popup_blocked"));
                 }
                 return;
               } else {
                 updateBtn.classList.remove("ytc-btn-loading");
                 updateBtn.classList.add("ytc-btn-success");
-                if (updateBtnText) updateBtnText.textContent = t("btn_updated") || "Đã cập nhật";
-                setTimeout(() => {
+                if (updateBtnText) updateBtnText.textContent = t("btn_updated");
+                nativeSetTimeout(() => {
                   updateBtn.classList.remove("ytc-btn-success");
-                  if (updateBtnText) updateBtnText.textContent = t("btn_check") || "Kiểm tra";
+                  if (updateBtnText) updateBtnText.textContent = t("btn_check");
                   updateBtn.disabled = false;
                   isChecking = false;
                 }, 2500);
@@ -5775,9 +5958,9 @@
           } catch (err) {
             window.open("https://github.com/huyvu2512/youtube-customizer/releases", "_blank");
           }
-          setTimeout(() => {
+          nativeSetTimeout(() => {
             updateBtn.classList.remove("ytc-btn-loading", "ytc-btn-has-update");
-            if (updateBtnText) updateBtnText.textContent = "Kiểm tra";
+            if (updateBtnText) updateBtnText.textContent = t("btn_check");
             updateBtn.disabled = false;
             isChecking = false;
           }, 3e3);
@@ -5857,36 +6040,50 @@
     ensureSettingsElements();
     const throttledEnsure = rafThrottle(ensureSettingsElements);
     const attach = (masthead2) => {
+      if (!masthead2) return;
       throttledEnsure();
-      new MutationObserver(() => {
+      if (settingsMastheadTarget === masthead2 && settingsMastheadObserver) return;
+      if (settingsMastheadObserver) settingsMastheadObserver.disconnect();
+      settingsMastheadTarget = masthead2;
+      settingsMastheadObserver = new MutationObserver(() => {
         const btn = document.getElementById("ytc-settings-btn");
         if (btn && btn.isConnected) return;
         throttledEnsure();
-      }).observe(masthead2, { childList: true, subtree: true });
+      });
+      settingsMastheadObserver.observe(masthead2, { childList: true, subtree: true });
     };
     const masthead = document.querySelector("ytd-masthead");
     if (masthead) attach(masthead);
     else whenElement("ytd-masthead", attach);
+    if (settingsRetryInterval !== null) {
+      nativeClearInterval(settingsRetryInterval);
+      settingsRetryInterval = null;
+    }
     let retryCount = 0;
-    const retryInterval = setInterval(() => {
+    settingsRetryInterval = nativeSetInterval(() => {
       retryCount++;
       ensureSettingsElements();
       if (retryCount >= 6 && document.getElementById("ytc-settings-btn") || retryCount >= 12) {
-        clearInterval(retryInterval);
+        nativeClearInterval(settingsRetryInterval);
+        settingsRetryInterval = null;
       }
     }, 500);
   }
-  var menuDismissBound;
+  var menuDismissBound, settingsMastheadObserver, settingsMastheadTarget, settingsRetryInterval;
   var init_panel = __esm({
     "src/ui/panel.js"() {
       init_config();
       init_utils();
+      init_nativeTimers();
       init_constants();
       init_i18n();
       init_sync();
       init_notifier();
       init_perfMonitor();
       menuDismissBound = false;
+      settingsMastheadObserver = null;
+      settingsMastheadTarget = null;
+      settingsRetryInterval = null;
     }
   });
 
@@ -5984,27 +6181,112 @@
     } catch (e) {
     }
   }
+  function getReplayChatUiPolicy({
+    overlayActive = false,
+    isReplay = false,
+    isFullscreen: isFullscreen2 = false,
+    hideNativeLiveChat = false,
+    userOpenedInFs = false,
+    userClosedReplayNative = false
+  } = {}) {
+    const keepReplayFrameAlive = !!(overlayActive && isReplay);
+    const hideReplayNativeUi = keepReplayFrameAlive && (!!hideNativeLiveChat || !!userClosedReplayNative || !!isFullscreen2 && !userOpenedInFs);
+    return { keepReplayFrameAlive, hideReplayNativeUi };
+  }
   function isReplayChatOverlayActive() {
     return !!(currentConfig.chatOverlay && currentConfig.chatOverlay !== "off" && hasLiveChatReplaySupport());
+  }
+  function isReplayKeepAliveActive() {
+    if (isReplayChatOverlayActive()) return true;
+    try {
+      if (window.top?.ytcKeepReplayFrameAlive) return true;
+      if (window.top?.document?.documentElement?.hasAttribute?.("data-ytc-replay-bg")) return true;
+    } catch (e) {
+    }
+    return false;
+  }
+  function clearSessionTimeouts() {
+    chatSessionGen++;
+    for (const id of sessionTimeouts) {
+      nativeClearTimeout(id);
+    }
+    sessionTimeouts.clear();
+  }
+  function scheduleSessionTimeout(fn, delay) {
+    const gen = chatSessionGen;
+    const id = nativeSetTimeout(() => {
+      sessionTimeouts.delete(id);
+      if (gen !== chatSessionGen) return;
+      fn();
+    }, delay);
+    sessionTimeouts.add(id);
+    return id;
   }
   function isPlayerFullscreen2() {
     return !!(document.fullscreenElement || document.querySelector("#movie_player.ytp-fullscreen"));
   }
   function syncReplayNativeChatPresentation() {
-    const shouldHideNativeUi = isReplayChatOverlayActive() && isPlayerFullscreen2();
-    document.documentElement?.classList.toggle("ytc-hide-replay-native-chat", shouldHideNativeUi);
-    document.body?.classList.toggle("ytc-hide-replay-native-chat", shouldHideNativeUi);
+    const overlayActive = !!(currentConfig.chatOverlay && currentConfig.chatOverlay !== "off");
+    const isReplay = overlayActive && hasLiveChatReplaySupport();
+    const policy = getReplayChatUiPolicy({
+      overlayActive,
+      isReplay,
+      isFullscreen: isPlayerFullscreen2(),
+      hideNativeLiveChat: !!currentConfig.hideNativeLiveChat,
+      userOpenedInFs: userManuallyOpenedChat,
+      userClosedReplayNative: replayNativeClosedByUser
+    });
+    try {
+      window.ytcKeepReplayFrameAlive = policy.keepReplayFrameAlive;
+    } catch (e) {
+    }
+    const root = document.documentElement;
+    const body = document.body;
+    if (policy.keepReplayFrameAlive) {
+      root?.setAttribute("data-ytc-replay-bg", "true");
+      body?.setAttribute("data-ytc-replay-bg", "true");
+    } else {
+      root?.removeAttribute("data-ytc-replay-bg");
+      body?.removeAttribute("data-ytc-replay-bg");
+    }
+    root?.classList.toggle("ytc-hide-replay-native-chat", policy.hideReplayNativeUi);
+    body?.classList.toggle("ytc-hide-replay-native-chat", policy.hideReplayNativeUi);
+    if (lastReplayHiddenUiState !== policy.hideReplayNativeUi) {
+      lastReplayHiddenUiState = policy.hideReplayNativeUi;
+      syncPlayerFullscreenSize();
+      try {
+        window.dispatchEvent(new Event("resize"));
+      } catch (e) {
+      }
+    }
   }
   function resetChatCollapseState() {
+    clearSessionTimeouts();
     setUserManuallyOpenedChat(false);
     setHasAutoCollapsedChatForCurrentVideo(false);
+    replayNativeOpenRequestedVideoId = null;
+    replayNativeOpenRequestedAt = 0;
+    replayNativeClosedByUser = false;
+    try {
+      window.ytcKeepReplayFrameAlive = false;
+    } catch (e) {
+    }
+    document.documentElement?.removeAttribute("data-ytc-replay-bg");
+    document.body?.removeAttribute("data-ytc-replay-bg");
+    document.documentElement?.classList.remove("ytc-hide-replay-native-chat");
+    document.body?.classList.remove("ytc-hide-replay-native-chat");
+    lastReplayHiddenUiState = null;
     if (chatAutoCloseObserver) {
       chatAutoCloseObserver.disconnect();
       chatAutoCloseObserver = null;
     }
     if (chatAutoCloseTimeout) {
-      clearTimeout(chatAutoCloseTimeout);
+      nativeClearTimeout(chatAutoCloseTimeout);
       chatAutoCloseTimeout = null;
+    }
+    if (autoCloseDebounceTimer) {
+      nativeClearTimeout(autoCloseDebounceTimer);
+      autoCloseDebounceTimer = null;
     }
   }
   function hookInnerTubeDataForChat(data) {
@@ -6107,6 +6389,23 @@
     }
     return null;
   }
+  function getNativeReplayFrameReady() {
+    const frames = document.querySelectorAll("iframe#chatframe:not(#ytc-bg-live-chat), ytd-live-chat-frame iframe:not(#ytc-bg-live-chat)");
+    for (const frame of frames) {
+      try {
+        const src = frame.src || frame.getAttribute("src") || frame.contentWindow?.location?.href || "";
+        const doc = frame.contentDocument || frame.contentWindow?.document;
+        if (doc?.querySelector("yt-live-chat-item-list-renderer #items, #items.yt-live-chat-item-list-renderer")) {
+          return true;
+        }
+        if (src.includes("/live_chat_replay") && doc?.body?.childElementCount > 0) {
+          return true;
+        }
+      } catch (e) {
+      }
+    }
+    return false;
+  }
   function openNativeChatForReplayOverlay() {
     if (!isReplayChatOverlayActive()) return false;
     setNativeChatHiddenState(false);
@@ -6116,52 +6415,64 @@
       chatAutoCloseObserver = null;
     }
     const chatFrame = document.querySelector("ytd-live-chat-frame#chat, #chat.ytd-watch-flexy, #chat-container ytd-live-chat-frame");
-    const nativeReplayFrame = Array.from(document.querySelectorAll('iframe#chatframe, ytd-live-chat-frame iframe, iframe[src*="/live_chat"]')).some((frame) => {
-      try {
-        const src = frame.src || frame.getAttribute("src") || "";
-        const doc = frame.contentDocument || frame.contentWindow?.document;
-        return src.includes("/live_chat_replay") || !!doc?.querySelector("yt-live-chat-item-list-renderer #items, #items.yt-live-chat-item-list-renderer");
-      } catch (e) {
-        return false;
-      }
-    });
-    if (nativeReplayFrame) return true;
+    if (getNativeReplayFrameReady()) {
+      return true;
+    }
     const videoId = getCurrentLiveVideoId();
-    const replayToggle = chatFrame?.querySelector("#show-hide-button button");
-    if (replayToggle && replayNativeOpenRequestedVideoId !== videoId) {
+    const isCollapsed = !!(chatFrame && (chatFrame.hasAttribute("collapsed") || chatFrame.collapsed === true));
+    if (replayNativeOpenRequestedVideoId === videoId && Date.now() - replayNativeOpenRequestedAt < 1500) {
+      return true;
+    }
+    let triggeredOpen = false;
+    const expandTargets = [
+      chatFrame?.querySelector("#show-hide-button yt-button-shape button, #show-hide-button button"),
+      chatFrame?.querySelector('[aria-label*="Hiện" i], [aria-label*="Show" i], [aria-label*="Mở" i], [aria-label*="Open" i], [aria-label*="phát lại" i], [aria-label*="replay" i]'),
+      chatFrame?.querySelector("#teaser button, yt-button-shape button"),
+      document.querySelector("#chat-container #show-hide-button button, #chat-container yt-button-shape button, #teaser button, #chat-teaser button")
+    ].filter(Boolean);
+    if (isCollapsed || !chatFrame?.querySelector("iframe#chatframe")) {
+      for (const btn of expandTargets) {
+        try {
+          btn.click();
+          triggeredOpen = true;
+          break;
+        } catch (e) {
+        }
+      }
+      if (!triggeredOpen && chatFrame) {
+        try {
+          if (typeof chatFrame.expand === "function") chatFrame.expand();
+          chatFrame.collapsed = false;
+          chatFrame.removeAttribute("collapsed");
+          triggeredOpen = true;
+        } catch (e) {
+        }
+      }
+    }
+    if (!triggeredOpen) {
+      const playerChatButton = document.querySelector(".ytp-live-chat-button, .ytp-chat-button");
+      if (playerChatButton && playerChatButton.getClientRects().length) {
+        try {
+          playerChatButton.click();
+          triggeredOpen = true;
+        } catch (e) {
+        }
+      }
+    }
+    if (triggeredOpen) {
       replayNativeOpenRequestedVideoId = videoId;
-      replayToggle.click();
-      [250, 700, 1500].forEach((delay) => setTimeout(() => {
+      replayNativeOpenRequestedAt = Date.now();
+      [250, 700, 1500].forEach((delay) => scheduleSessionTimeout(() => {
         findAndObserveItems();
-        ensureBackgroundLiveChat();
+        requestExistingMessages();
       }, delay));
       return true;
     }
-    const isCollapsed = !!(chatFrame && (chatFrame.hasAttribute("collapsed") || chatFrame.collapsed === true));
-    if (isCollapsed) {
-      const showButton = chatFrame.querySelector(
-        '#show-hide-button yt-button-shape button, #show-hide-button button, #show-hide-button, [aria-label*="Hiện" i], [aria-label*="Show" i], [aria-label*="Mở" i], [aria-label*="Open" i]'
-      );
-      if (showButton) {
-        showButton.click();
-        return true;
-      }
-      if (typeof chatFrame.expand === "function") {
-        chatFrame.expand();
-        return true;
-      }
-    }
-    const playerChatButton = document.querySelector(".ytp-live-chat-button, .ytp-chat-button");
-    if (playerChatButton && playerChatButton.getClientRects().length && replayNativeOpenRequestedVideoId !== videoId) {
-      replayNativeOpenRequestedVideoId = videoId;
-      playerChatButton.click();
-      return true;
-    }
-    return replayNativeOpenRequestedVideoId === videoId || !!chatFrame;
+    return !!chatFrame;
   }
   function autoCollapseNativeChatIfOpen(force = false) {
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return false;
-    if (!currentConfig.hideNativeLiveChat || isReplayChatOverlayActive()) return false;
+    if (!currentConfig.hideNativeLiveChat || isReplayKeepAliveActive()) return false;
     if (!force && (hasAutoCollapsedChatForCurrentVideo || userManuallyOpenedChat)) return false;
     let collapsedSomething = false;
     const chatFrame = document.querySelector("ytd-live-chat-frame#chat, #chat.ytd-watch-flexy, #chat-container ytd-live-chat-frame");
@@ -6237,17 +6548,17 @@
     if (nativeFrame && !nativeFrame._ytcAutoCloseBound) {
       nativeFrame._ytcAutoCloseBound = true;
       nativeFrame.addEventListener("load", () => {
-        if (!hasAutoCollapsedChatForCurrentVideo && !userManuallyOpenedChat && currentConfig.hideNativeLiveChat && !isReplayChatOverlayActive()) {
-          setTimeout(() => autoCollapseNativeChatIfOpen(), 50);
-          setTimeout(() => autoCollapseNativeChatIfOpen(), 200);
-          setTimeout(() => autoCollapseNativeChatIfOpen(), 500);
+        if (!hasAutoCollapsedChatForCurrentVideo && !userManuallyOpenedChat && currentConfig.hideNativeLiveChat && !isReplayKeepAliveActive()) {
+          scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 50);
+          scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 200);
+          scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 500);
         }
       });
     }
     return false;
   }
   function setupAutoCloseObserver() {
-    if (isReplayChatOverlayActive()) {
+    if (isReplayKeepAliveActive()) {
       if (chatAutoCloseObserver) chatAutoCloseObserver.disconnect();
       chatAutoCloseObserver = null;
       return;
@@ -6260,7 +6571,7 @@
       chatAutoCloseObserver = null;
     }
     if (chatAutoCloseTimeout) {
-      clearTimeout(chatAutoCloseTimeout);
+      nativeClearTimeout(chatAutoCloseTimeout);
       chatAutoCloseTimeout = null;
     }
     if (autoCollapseNativeChatIfOpen()) {
@@ -6268,15 +6579,14 @@
     }
     const retryDelays = [150, 500, 1200];
     retryDelays.forEach((delay) => {
-      setTimeout(() => {
-        if (!hasAutoCollapsedChatForCurrentVideo && !userManuallyOpenedChat && currentConfig.hideNativeLiveChat && !isReplayChatOverlayActive()) {
+      scheduleSessionTimeout(() => {
+        if (!hasAutoCollapsedChatForCurrentVideo && !userManuallyOpenedChat && currentConfig.hideNativeLiveChat && !isReplayKeepAliveActive()) {
           autoCollapseNativeChatIfOpen();
         }
       }, delay);
     });
-    let autoCloseDebounceTimer = null;
     chatAutoCloseObserver = new MutationObserver(() => {
-      if (hasAutoCollapsedChatForCurrentVideo || userManuallyOpenedChat || !currentConfig.hideNativeLiveChat || isReplayChatOverlayActive()) {
+      if (hasAutoCollapsedChatForCurrentVideo || userManuallyOpenedChat || !currentConfig.hideNativeLiveChat || isReplayKeepAliveActive()) {
         if (chatAutoCloseObserver) {
           chatAutoCloseObserver.disconnect();
           chatAutoCloseObserver = null;
@@ -6284,7 +6594,7 @@
         return;
       }
       if (autoCloseDebounceTimer) return;
-      autoCloseDebounceTimer = setTimeout(() => {
+      autoCloseDebounceTimer = scheduleSessionTimeout(() => {
         autoCloseDebounceTimer = null;
         if (autoCollapseNativeChatIfOpen()) {
           if (chatAutoCloseObserver) {
@@ -6301,11 +6611,12 @@
       attributes: true,
       attributeFilter: ["visibility", "collapsed", "panels-open", "has-active-panel"]
     });
-    chatAutoCloseTimeout = setTimeout(() => {
+    chatAutoCloseTimeout = nativeSetTimeout(() => {
       if (chatAutoCloseObserver) {
         chatAutoCloseObserver.disconnect();
         chatAutoCloseObserver = null;
       }
+      chatAutoCloseTimeout = null;
     }, 8e3);
   }
   function isNativeChatOpenInFullscreen() {
@@ -6361,8 +6672,12 @@
       if (isCloseBtn) {
         setUserManuallyOpenedChat(false);
         setHasAutoCollapsedChatForCurrentVideo(true);
+        if (isReplayChatOverlayActive()) {
+          replayNativeClosedByUser = true;
+          syncReplayNativeChatPresentation();
+        }
         const isFs2 = !!(document.fullscreenElement || document.querySelector("#movie_player.ytp-fullscreen"));
-        if (isFs2 && currentConfig.chatOverlay && currentConfig.chatOverlay !== "off") {
+        if (isFs2 && currentConfig.chatOverlay && currentConfig.chatOverlay !== "off" && !isReplayChatOverlayActive()) {
           setNativeChatHiddenState(true);
         }
         return;
@@ -6374,6 +6689,7 @@
       if (isExplicitOpenBtn || isPlayerChatToggle) {
         setUserManuallyOpenedChat(true);
         setHasAutoCollapsedChatForCurrentVideo(true);
+        replayNativeClosedByUser = false;
         if (chatAutoCloseObserver) {
           chatAutoCloseObserver.disconnect();
           chatAutoCloseObserver = null;
@@ -6388,16 +6704,17 @@
         } else {
           setNativeChatHiddenState(false);
         }
+        syncReplayNativeChatPresentation();
       }
       const isFs = !!(document.fullscreenElement || document.querySelector("#movie_player.ytp-fullscreen"));
       if (isFs) {
-        setTimeout(syncNativeChatFullscreenState, 120);
+        scheduleSessionTimeout(syncNativeChatFullscreenState, 120);
       }
     }, true);
   }
   function syncNativeChatState() {
     syncReplayNativeChatPresentation();
-    if (currentConfig.hideNativeLiveChat && !isReplayChatOverlayActive()) {
+    if (currentConfig.hideNativeLiveChat && !isReplayKeepAliveActive()) {
       autoCollapseNativeChatIfOpen();
     }
     if ((!currentConfig.chatOverlay || currentConfig.chatOverlay === "off") && !currentConfig.hideNativeLiveChat) {
@@ -6419,6 +6736,7 @@
   }
   function onTheaterModeChanged(isTheater) {
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
+    syncReplayNativeChatPresentation();
     const mode = currentConfig.chatOverlay || "off";
     if (mode === "off") return;
     ensureChatOverlayContainers();
@@ -6429,7 +6747,7 @@
     if (mode === "danmaku") {
       startDanmakuScheduler();
     }
-    setTimeout(() => {
+    scheduleSessionTimeout(() => {
       if ((currentConfig.chatOverlay || "off") === "off") return;
       ensureChatOverlayContainers();
       const p = document.querySelector("#movie_player:not(#inline-preview-player)");
@@ -6437,14 +6755,14 @@
       findAndObserveItems();
       requestExistingMessages();
     }, 150);
-    setTimeout(() => {
+    scheduleSessionTimeout(() => {
       if ((currentConfig.chatOverlay || "off") === "off") return;
       ensureChatOverlayContainers();
       const p = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (p && streamerBox && currentConfig.chatOverlay === "streamer") applyChatBoxPos(streamerBox, p);
       findAndObserveItems();
     }, 600);
-    setTimeout(() => {
+    scheduleSessionTimeout(() => {
       if ((currentConfig.chatOverlay || "off") === "off") return;
       ensureChatOverlayContainers();
       const p = document.querySelector("#movie_player:not(#inline-preview-player)");
@@ -6477,7 +6795,7 @@
           const tag = e.target?.tagName;
           if (tag === "INPUT" || tag === "TEXTAREA" || e.target?.isContentEditable) return;
           if (e.key === "t" || e.key === "T" || e.code === "KeyT") {
-            setTimeout(() => {
+            nativeSetTimeout(() => {
               const activeFlexy = document.querySelector("ytd-watch-flexy");
               if (!activeFlexy) return;
               const cur = activeFlexy.hasAttribute("theater");
@@ -6534,7 +6852,7 @@
             const data = extractMessageData(node);
             if (data) {
               data.isBacklog = true;
-              setTimeout(() => displayChatMessage(data, true), i * 80);
+              scheduleSessionTimeout(() => displayChatMessage(data, true), i * 80);
             }
           });
           return true;
@@ -6544,7 +6862,7 @@
             const data = extractMessageData(node);
             if (data) {
               data.isBacklog = true;
-              setTimeout(() => displayChatMessage(data, true), i * 500);
+              scheduleSessionTimeout(() => displayChatMessage(data, true), i * 500);
             }
           });
           return true;
@@ -6554,8 +6872,8 @@
     }
     const found = doFetch();
     if (!found) {
-      setTimeout(doFetch, 500);
-      setTimeout(doFetch, 1500);
+      scheduleSessionTimeout(doFetch, 500);
+      scheduleSessionTimeout(doFetch, 1500);
     }
     const frames = document.querySelectorAll('iframe#chatframe, ytd-live-chat-frame iframe, iframe[src*="/live_chat"]');
     frames.forEach((frame) => {
@@ -6610,6 +6928,8 @@
     const videoId = getCurrentLiveVideoId();
     if (!videoId) return;
     if (hasLiveChatReplaySupport()) {
+      clearBackgroundChatState();
+      syncReplayNativeChatPresentation();
       openNativeChatForReplayOverlay();
       findAndObserveItems();
       return;
@@ -6656,8 +6976,8 @@
     bgChatIframe.src = targetSrc;
     bgChatIframe.style.cssText = "position:fixed !important;bottom:0 !important;right:0 !important;width:2px !important;height:2px !important;opacity:0.001 !important;pointer-events:none !important;z-index:-9999 !important;border:none !important;";
     bgChatIframe.addEventListener("load", () => {
-      setTimeout(findAndObserveItems, 200);
-      setTimeout(findAndObserveItems, 800);
+      scheduleSessionTimeout(findAndObserveItems, 200);
+      scheduleSessionTimeout(findAndObserveItems, 800);
     });
     bgChatIframeStartedAt = Date.now();
     bgChatIframeAttempts++;
@@ -6676,13 +6996,13 @@
     const mode = currentConfig.chatOverlay || "off";
     if (mode === "off") {
       if (chatKeepAliveTimer !== null) {
-        clearInterval(chatKeepAliveTimer);
+        nativeClearInterval(chatKeepAliveTimer);
         chatKeepAliveTimer = null;
       }
       return;
     }
     if (chatKeepAliveTimer === null) {
-      chatKeepAliveTimer = setInterval(() => {
+      chatKeepAliveTimer = nativeSetInterval(() => {
         if (!currentConfig.chatOverlay || currentConfig.chatOverlay === "off") {
           syncChatKeepAliveInterval();
           return;
@@ -6697,7 +7017,11 @@
   function updateChatOverlayVisibility() {
     const mode = currentConfig.chatOverlay || "off";
     syncChatKeepAliveInterval();
-    if (mode === "off") replayNativeOpenRequestedVideoId = null;
+    if (mode === "off") {
+      replayNativeOpenRequestedVideoId = null;
+      replayNativeOpenRequestedAt = 0;
+      replayNativeClosedByUser = false;
+    }
     syncReplayNativeChatPresentation();
     if (mode !== "streamer") {
       disconnectChatBoxObservers();
@@ -6745,7 +7069,7 @@
           const loading = document.createElement("div");
           loading.className = "ytc-box-item ytc-box-loading";
           loading.style.cssText = "padding:8px;text-align:center;color:#fff;font-size:12px;font-style:italic;";
-          loading.textContent = "💬 Đang kết nối Live Chat...";
+          loading.textContent = t("chat_connecting");
           msgs.appendChild(loading);
         }
       }
@@ -6767,8 +7091,8 @@
       setNativeChatHiddenState(false);
       stopAllLiveChatIfDisabled();
       if (currentConfig.hideNativeLiveChat) {
-        setTimeout(() => autoCollapseNativeChatIfOpen(true), 100);
-        setTimeout(() => autoCollapseNativeChatIfOpen(true), 450);
+        scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(true), 100);
+        scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(true), 450);
         setupAutoCloseObserver();
       }
     }
@@ -6930,14 +7254,14 @@
         if (tryFindItems()) obs.disconnect();
       });
       obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
-      setTimeout(() => obs.disconnect(), 2e4);
-      const pollTimer = setInterval(() => {
+      nativeSetTimeout(() => obs.disconnect(), 2e4);
+      const pollTimer = nativeSetInterval(() => {
         if (tryFindItems()) {
-          clearInterval(pollTimer);
+          nativeClearInterval(pollTimer);
           obs.disconnect();
         }
       }, 500);
-      setTimeout(() => clearInterval(pollTimer), 2e4);
+      nativeSetTimeout(() => nativeClearInterval(pollTimer), 2e4);
     }
     window.addEventListener("message", (e) => {
       if (e.data && e.data.type === "YTC_CONFIG_UPDATED" && e.data.config) {
@@ -6948,6 +7272,7 @@
         if (items) sendExisting(items);
       }
       if (e.data && e.data.type === "YTC_CLOSE_NATIVE_CHAT") {
+        if (isReplayKeepAliveActive()) return;
         const btn = document.querySelector(
           'yt-live-chat-header-renderer #close-button button, yt-live-chat-header-renderer #close-button yt-icon-button, yt-live-chat-header-renderer #close-button yt-button-shape button, yt-live-chat-header-renderer #collapse-button button, yt-live-chat-header-renderer #collapse-button yt-icon-button, #close-button yt-button-renderer button, #close-button yt-icon-button, #close-button button, #collapse-button button, yt-button-shape button[aria-label*="Ẩn" i], yt-button-shape button[aria-label*="Thu gọn" i], yt-button-shape button[aria-label*="Hide" i], yt-button-shape button[aria-label*="Collapse" i], yt-button-shape button[aria-label*="Close" i], yt-button-shape button[aria-label*="Đóng" i], button[aria-label*="Ẩn" i], button[aria-label*="Thu gọn" i], button[aria-label*="Hide" i], button[aria-label*="Collapse" i], button[aria-label*="Close" i], button[aria-label*="Đóng" i]'
         );
@@ -6963,6 +7288,9 @@
     const isBgFrame = window.frameElement && window.frameElement.id === "ytc-bg-live-chat" || location.href.includes("ytc_bg=1");
     if (!isBgFrame && iframeConfig.hideNativeLiveChat) {
       let tryClickIframeClose = function() {
+        if (isReplayKeepAliveActive()) {
+          return true;
+        }
         try {
           if (window.top && (window.top.hasAutoCollapsedChatForCurrentVideo || window.top.userManuallyOpenedChat)) {
             return true;
@@ -6990,7 +7318,7 @@
           }
         });
         iframeObs.observe(document.body || document.documentElement, { childList: true, subtree: true });
-        setTimeout(() => iframeObs.disconnect(), 1e4);
+        nativeSetTimeout(() => iframeObs.disconnect(), 1e4);
       }
     }
     document.addEventListener("click", (e) => {
@@ -7006,7 +7334,7 @@
       }
     }, true);
     if (isBgFrame) {
-      setInterval(() => {
+      nativeSetInterval(() => {
         try {
           if (isUserInteractingWithChatMenu(document)) return;
           const showMoreBtn = document.querySelector("#show-more:not([hidden]) button, #show-more button");
@@ -7080,14 +7408,14 @@
       if (!frame._ytcLoadBound) {
         frame._ytcLoadBound = true;
         frame.addEventListener("load", () => {
-          setTimeout(findAndObserveItems, 200);
-          setTimeout(findAndObserveItems, 800);
-          setTimeout(findAndObserveItems, 1500);
+          scheduleSessionTimeout(findAndObserveItems, 200);
+          scheduleSessionTimeout(findAndObserveItems, 800);
+          scheduleSessionTimeout(findAndObserveItems, 1500);
         });
       }
       try {
         const doc = frame.contentDocument || frame.contentWindow?.document;
-        if (doc && doc.location && doc.location.href !== "about:blank") {
+        if (doc && (doc.location?.href !== "about:blank" || doc.querySelector("yt-live-chat-item-list-renderer #items, #items"))) {
           let docStyle = doc.getElementById("ytc-iframe-emoji-style");
           if (!docStyle) {
             docStyle = doc.createElement("style");
@@ -7113,8 +7441,8 @@
           if (iframeItems.length > 0) {
             if (frame.id === "ytc-bg-live-chat") bgChatIframeReady = true;
             iframeItems.forEach((items) => observeItemsElement(items));
-          } else if (!doc._ytcDocObserverAttached) {
-            doc._ytcDocObserverAttached = true;
+          } else if (!observedChatDocs.has(doc)) {
+            observedChatDocs.add(doc);
             const docObs = new MutationObserver(() => {
               const lateItems = doc.querySelectorAll("yt-live-chat-item-list-renderer #items, #items.yt-live-chat-item-list-renderer, #item-scroller #items, #items");
               if (lateItems.length > 0) {
@@ -7123,7 +7451,7 @@
               }
             });
             docObs.observe(doc.documentElement || doc.body, { childList: true, subtree: true });
-            setTimeout(() => docObs.disconnect(), 2e4);
+            nativeSetTimeout(() => docObs.disconnect(), 2e4);
           }
         }
       } catch (e) {
@@ -7138,22 +7466,22 @@
     observeFullscreenChatPanels();
     document.addEventListener("fullscreenchange", () => {
       const isFs = !!(document.fullscreenElement || document.querySelector("#movie_player.ytp-fullscreen"));
-      syncReplayNativeChatPresentation();
       const isOpen = isNativeChatOpenInFullscreen();
       if (!isFs) {
         setNativeChatHiddenState(false);
-      } else if ((isOpen || userManuallyOpenedChat) && !currentConfig.hideNativeLiveChat) {
-        userManuallyOpenedChat = true;
+      } else if ((isOpen || userManuallyOpenedChat) && !currentConfig.hideNativeLiveChat && !replayNativeClosedByUser) {
+        setUserManuallyOpenedChat(true);
         setNativeChatHiddenState(false);
       } else if ((currentConfig.chatOverlay && currentConfig.chatOverlay !== "off" || currentConfig.hideNativeLiveChat) && !isReplayChatOverlayActive()) {
         setNativeChatHiddenState(true);
       }
+      syncReplayNativeChatPresentation();
       syncPlayerFullscreenSize();
     });
     let windowResizeTimer = null;
     window.addEventListener("resize", () => {
-      clearTimeout(windowResizeTimer);
-      windowResizeTimer = setTimeout(() => {
+      nativeClearTimeout(windowResizeTimer);
+      windowResizeTimer = nativeSetTimeout(() => {
         syncPlayerFullscreenSize();
         syncReplayNativeChatPresentation();
       }, 150);
@@ -7185,6 +7513,10 @@
       if (e.data && e.data.type === "YTC_NATIVE_CHAT_CLOSED_BY_USER") {
         setUserManuallyOpenedChat(false);
         setHasAutoCollapsedChatForCurrentVideo(true);
+        if (isReplayChatOverlayActive()) {
+          replayNativeClosedByUser = true;
+          syncReplayNativeChatPresentation();
+        }
       }
       if (e.data && e.data.type === "YTC_NATIVE_CHAT_CLOSED_SUCCESS") {
         setHasAutoCollapsedChatForCurrentVideo(true);
@@ -7197,12 +7529,12 @@
     if (currentConfig.chatOverlay && currentConfig.chatOverlay !== "off") {
       findAndObserveItems();
     }
-    if (currentConfig.hideNativeLiveChat) {
+    if (currentConfig.hideNativeLiveChat && !isReplayKeepAliveActive()) {
       setupAutoCloseObserver();
       autoCollapseNativeChatIfOpen();
-      setTimeout(autoCollapseNativeChatIfOpen, 300);
-      setTimeout(autoCollapseNativeChatIfOpen, 800);
-      setTimeout(autoCollapseNativeChatIfOpen, 1500);
+      scheduleSessionTimeout(autoCollapseNativeChatIfOpen, 300);
+      scheduleSessionTimeout(autoCollapseNativeChatIfOpen, 800);
+      scheduleSessionTimeout(autoCollapseNativeChatIfOpen, 1500);
     }
     if (currentConfig.chatOverlay && currentConfig.chatOverlay !== "off") {
       setupTheaterModeObserver();
@@ -7226,10 +7558,12 @@
       });
     }
   }
-  var userManuallyOpenedChat, hasAutoCollapsedChatForCurrentVideo, chatAutoCloseObserver, chatAutoCloseTimeout, replayNativeOpenRequestedVideoId, chatToggleListenersBound, ensureNativeLiveChatRunning, theaterObserver, theaterObserverTarget, theaterKeyListenerBound, bgChatIframe, currentBgVideoId, bgChatIframeStartedAt, bgChatIframeAttempts, bgChatIframeReady, BACKGROUND_CHAT_RETRY_MS, MAX_BACKGROUND_CHAT_ATTEMPTS, chatKeepAliveTimer, UNICODE_EMOJI_REGEX2;
+  var userManuallyOpenedChat, hasAutoCollapsedChatForCurrentVideo, chatAutoCloseObserver, chatAutoCloseTimeout, autoCloseDebounceTimer, replayNativeOpenRequestedVideoId, replayNativeOpenRequestedAt, replayNativeClosedByUser, lastReplayHiddenUiState, chatSessionGen, sessionTimeouts, observedChatDocs, chatToggleListenersBound, ensureNativeLiveChatRunning, theaterObserver, theaterObserverTarget, theaterKeyListenerBound, bgChatIframe, currentBgVideoId, bgChatIframeStartedAt, bgChatIframeAttempts, bgChatIframeReady, BACKGROUND_CHAT_RETRY_MS, MAX_BACKGROUND_CHAT_ATTEMPTS, chatKeepAliveTimer, UNICODE_EMOJI_REGEX2;
   var init_chatObserver = __esm({
     "src/chat/chatObserver.js"() {
       init_config();
+      init_i18n();
+      init_nativeTimers();
       init_utils();
       init_chatState();
       init_backgroundChatRetry();
@@ -7240,24 +7574,42 @@
       hasAutoCollapsedChatForCurrentVideo = false;
       chatAutoCloseObserver = null;
       chatAutoCloseTimeout = null;
+      autoCloseDebounceTimer = null;
       replayNativeOpenRequestedVideoId = null;
-      if (typeof window !== "undefined") {
+      replayNativeOpenRequestedAt = 0;
+      replayNativeClosedByUser = false;
+      lastReplayHiddenUiState = null;
+      chatSessionGen = 0;
+      sessionTimeouts = /* @__PURE__ */ new Set();
+      observedChatDocs = /* @__PURE__ */ new WeakSet();
+      if (typeof window !== "undefined" && window.self === window.top && typeof document !== "undefined" && typeof document.addEventListener === "function") {
         document.addEventListener("yt-page-data-fetched", (evt) => {
           hookInnerTubeDataForChat(evt.detail?.pageData);
-          if (currentConfig.hideNativeLiveChat && !userManuallyOpenedChat && !isReplayChatOverlayActive()) {
+          if (currentConfig.hideNativeLiveChat && !userManuallyOpenedChat && !isReplayKeepAliveActive()) {
             autoCollapseNativeChatIfOpen();
-            setTimeout(() => autoCollapseNativeChatIfOpen(), 50);
-            setTimeout(() => autoCollapseNativeChatIfOpen(), 200);
+            scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 50);
+            scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 200);
+          }
+        });
+        document.addEventListener("yt-page-data-updated", () => {
+          if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
+          syncReplayNativeChatPresentation();
+          if (currentConfig.chatOverlay && currentConfig.chatOverlay !== "off") {
+            ensureBackgroundLiveChat();
+          } else if (currentConfig.hideNativeLiveChat && !userManuallyOpenedChat && !isReplayKeepAliveActive()) {
+            autoCollapseNativeChatIfOpen();
           }
         });
         document.addEventListener("yt-navigate-finish", () => {
           replayNativeOpenRequestedVideoId = null;
+          replayNativeOpenRequestedAt = 0;
+          replayNativeClosedByUser = false;
           syncReplayNativeChatPresentation();
-          if (currentConfig.hideNativeLiveChat && !userManuallyOpenedChat && !isReplayChatOverlayActive()) {
+          if (currentConfig.hideNativeLiveChat && !userManuallyOpenedChat && !isReplayKeepAliveActive()) {
             autoCollapseNativeChatIfOpen();
-            setTimeout(() => autoCollapseNativeChatIfOpen(), 100);
-            setTimeout(() => autoCollapseNativeChatIfOpen(), 300);
-            setTimeout(() => autoCollapseNativeChatIfOpen(), 800);
+            scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 100);
+            scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 300);
+            scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(), 800);
           }
         });
         if (window.ytInitialData) {
@@ -7304,6 +7656,7 @@
     findNativeChatCloseButton: () => findNativeChatCloseButton,
     getCurrentLiveVideoId: () => getCurrentLiveVideoId,
     getFallbackAvatar: () => getFallbackAvatar,
+    getReplayChatUiPolicy: () => getReplayChatUiPolicy,
     getSavedChatBoxPos: () => getSavedChatBoxPos,
     hasAutoCollapsedChatForCurrentVideo: () => hasAutoCollapsedChatForCurrentVideo,
     initChatOverlay: () => initChatOverlay,
@@ -7360,2581 +7713,12 @@
   });
 
   // src/styles.css
-  var styles_default = `/* ==========================================================================
-   YOUTUBE CUSTOMIZER - TẬP HỢP TOÀN BỘ ĐỊNH KIỂU CSS
-   ========================================================================== */
-
-/* --------------------------------------------------------------------------
-   1. LƯỚI VIDEO TRANG CHỦ & FEED: ÉP 3/4/5 CỘT CHUẨN XÁC
-   (Chỉ kích hoạt trên trang Feed / Kênh để không ảnh hưởng trang xem video)
-   -------------------------------------------------------------------------- */
-@media (min-width: 900px) {
-    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {
-        --ytd-rich-grid-items-per-row: 3 !important;
-        --ytd-rich-grid-posts-per-row: 3 !important;
-        --ytd-rich-grid-item-max-width: none !important;
-    }
-
-    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {
-        --ytd-rich-grid-items-per-row: 4 !important;
-        --ytd-rich-grid-posts-per-row: 4 !important;
-        --ytd-rich-grid-item-max-width: none !important;
-    }
-
-    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {
-        --ytd-rich-grid-items-per-row: 5 !important;
-        --ytd-rich-grid-posts-per-row: 5 !important;
-        --ytd-rich-grid-item-max-width: none !important;
-    }
-
-    /* Làm phẳng cấu trúc dòng ytd-rich-grid-row và bảo đảm lưới phẳng #contents căn trái chuẩn */
-    html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        justify-content: flex-start !important;
-    }
-
-    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row,
-    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row > #contents {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        justify-content: flex-start !important;
-        width: 100% !important;
-    }
-
-    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {
-        width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;
-        max-width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;
-    }
-
-    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {
-        width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;
-        max-width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;
-    }
-
-    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {
-        width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;
-        max-width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;
-    }
-}
-
-/* --------------------------------------------------------------------------
-   2. KHUNG XEM TRƯỚC INLINE TRÊN FEED (CHỈ ÁP DỤNG TRÊN FEED ĐANG MỞ)
-   -------------------------------------------------------------------------- */
-html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row {
-    overflow: visible !important;
-}
-
-html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row:hover {
-    z-index: 10 !important;
-    position: relative !important;
-    overflow: visible !important;
-}
-
-html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer {
-    overflow: visible !important;
-}
-
-html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer:hover,
-html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[is-hovered],
-html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[has-preview] {
-    z-index: 20 !important;
-    position: relative !important;
-    overflow: visible !important;
-}
-
-/* z-index vừa đủ để preview nổi lên trên thẻ video khi hover, KHÔNG dùng pointer-events: auto toàn cục */
-html.ytc-feed-page #preview,
-html.ytc-feed-page ytd-rich-grid-renderer #preview,
-html.ytc-feed-page ytd-video-preview,
-html.ytc-feed-page #video-preview {
-    z-index: 60 !important;
-    overflow: visible !important;
-}
-html.ytc-feed-page ytd-video-preview #media-container,
-html.ytc-feed-page ytd-video-preview #player-container,
-html.ytc-feed-page ytd-moving-thumbnail-renderer,
-html.ytc-feed-page #inline-preview-player {
-    z-index: 60 !important;
-}
-
-/* --------------------------------------------------------------------------
-   3. BỘ LỌC NỘI DUNG: SHORTS, CHƠI GAME, HỘI VIÊN, KHÁM PHÁ, CỘNG ĐỒNG, CLEAN SEARCH
-   (Dùng class đánh dấu trực tiếp, tránh style invalidation storm trên DOM lớn)
-   -------------------------------------------------------------------------- */
-.ytc-hide-shorts ytd-rich-section-renderer.ytc-shelf-shorts,
-.ytc-hide-shorts ytd-rich-shelf-renderer[is-shorts],
-.ytc-hide-shorts ytd-reel-shelf-renderer,
-.ytc-hide-shorts ytd-guide-entry-renderer.ytc-guide-shorts,
-.ytc-hide-shorts ytd-mini-guide-entry-renderer.ytc-guide-shorts,
-.ytc-hide-shorts ytd-guide-entry-renderer a[title="Shorts"],
-.ytc-hide-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],
-.ytc-hide-shorts #endpoint[title="Shorts"],
-.ytc-hide-shorts ytd-mealbar-promo-renderer,
-.ytc-hide-shorts ytd-upsell-dialog-renderer {
-    display: none !important;
-}
-
-.ytc-hide-playables ytd-rich-section-renderer.ytc-shelf-playables,
-.ytc-hide-playables ytd-rich-item-renderer.ytc-item-playables,
-.ytc-hide-playables ytd-rich-shelf-renderer[is-mini-game-card-shelf],
-.ytc-hide-playables ytd-guide-entry-renderer.ytc-guide-playables,
-.ytc-hide-playables ytd-mini-guide-entry-renderer.ytc-guide-playables,
-.ytc-hide-playables ytd-guide-entry-renderer a[title*="Chơi game"],
-.ytc-hide-playables ytd-guide-entry-renderer a[title*="Playables"],
-.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Chơi game"],
-.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Playables"],
-.ytc-hide-playables #endpoint[title*="Chơi game"],
-.ytc-hide-playables #endpoint[title*="Playables"] {
-    display: none !important;
-}
-
-.ytc-hide-members ytd-rich-section-renderer.ytc-shelf-members,
-.ytc-hide-members ytd-rich-item-renderer.ytc-item-members,
-.ytc-hide-members ytd-video-renderer.ytc-item-members,
-.ytc-hide-members ytd-compact-video-renderer.ytc-item-members,
-.ytc-hide-members yt-lockup-view-model.ytc-item-members {
-    display: none !important;
-}
-
-/* Ẩn Danh sách kết hợp (Mixes / Radio) và Danh sách phát (Playlists) trên Feed, Tìm kiếm, Gợi ý và Watch page */
-.ytc-hide-mixes ytd-playlist-renderer,
-.ytc-hide-mixes ytd-compact-playlist-renderer,
-.ytc-hide-mixes ytd-radio-renderer,
-.ytc-hide-mixes ytd-compact-radio-renderer,
-.ytc-hide-mixes ytd-grid-radio-renderer,
-.ytc-hide-mixes ytd-rich-item-renderer.ytc-item-mix,
-.ytc-hide-mixes ytd-video-renderer.ytc-item-mix,
-.ytc-hide-mixes ytd-compact-video-renderer.ytc-item-mix,
-.ytc-hide-mixes yt-lockup-view-model.ytc-item-mix,
-.ytc-hide-mixes #related ytd-compact-radio-renderer,
-.ytc-hide-mixes #related ytd-compact-playlist-renderer,
-.ytc-hide-mixes #playlist.ytc-item-mix,
-.ytc-hide-mixes ytd-playlist-panel-renderer.ytc-item-mix,
-.ytc-hide-mixes ytd-rich-section-renderer.ytc-shelf-mix,
-.ytc-hide-mixes ytd-shelf-renderer.ytc-shelf-mix,
-.ytc-hide-mixes yt-chip-cloud-chip-renderer.ytc-chip-mix,
-.ytc-hide-mixes .ytc-item-mix {
-    display: none !important;
-}
-
-.ytc-hide-explore ytd-rich-section-renderer.ytc-shelf-explore {
-    display: none !important;
-}
-
-.ytc-clean-search ytd-ad-slot-renderer,
-.ytc-clean-search ytd-rich-item-renderer.ytc-item-ad,
-.ytc-clean-search ytd-rich-section-renderer.ytc-shelf-ad,
-.ytc-clean-search ytd-video-renderer.ytc-item-ad {
-    display: none !important;
-}
-
-.ytc-hide-community ytd-rich-section-renderer.ytc-shelf-community,
-.ytc-hide-community ytd-rich-item-renderer.ytc-item-community,
-.ytc-hide-community ytd-post-renderer,
-.ytc-hide-community ytd-backstage-post-renderer,
-.ytc-hide-community ytd-backstage-post-thread-renderer,
-html.ytc-feed-page ytd-rich-section-renderer.ytc-shelf-empty {
-    display: none !important;
-}
-
-/* --------------------------------------------------------------------------
-   4. TRÌNH PHÁT VIDEO: THẺ KẾT THÚC, BANNER & LOGO PREMIUM
-   -------------------------------------------------------------------------- */
-/* Tự động tắt ánh sáng gốc của YouTube khi BẬT Ánh sáng phòng (Ambilight) để chống trùng lặp */
-html.ytc-ambient-lighting #cinematics,
-html.ytc-ambient-lighting ytd-cinematics-renderer,
-html.ytc-ambient-lighting .ytp-ambient-mode-rendering-container {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
-.ytc-hide-endscreen .ytp-ce-element,
-.ytc-hide-endscreen .ytp-ce-covering-overlay,
-.ytc-hide-endscreen .ytp-ce-element-show,
-.ytc-hide-endscreen .ytp-ce-video,
-.ytc-hide-endscreen .ytp-ce-playlist,
-.ytc-hide-endscreen .ytp-ce-channel,
-.ytc-hide-endscreen .ytp-ce-subscribe,
-.ytc-hide-endscreen .ytp-cards-button,
-.ytc-hide-endscreen .ytp-cards-teaser,
-.ytc-hide-endscreen .ytp-cards-teaser-box,
-.ytc-hide-endscreen .ytp-card {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
-/* Ẩn logo hình mờ kênh ở góc dưới bên phải video */
-.ytc-hide-watermark .annotation-type-custom.iv-branding,
-.ytc-hide-watermark .iv-branding,
-.ytc-hide-watermark .ytp-iv-video-content .iv-branding,
-.ytc-hide-watermark .ytp-branding-logo,
-.ytc-hide-watermark .ytp-featured-channel,
-.ytc-hide-watermark .ytp-branding-element {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    visibility: hidden !important;
-}
-
-/* Ẩn sản phẩm gắn thẻ (YouTube Shopping / Shopee affiliate / Merch shelf) */
-.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-shopping-panel"],
-.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="shopping"],
-.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="product"],
-.ytc-hide-shopping ytd-merch-shelf-renderer,
-.ytc-hide-shopping ytd-products-shelf-renderer,
-.ytc-hide-shopping ytd-product-shelf-renderer,
-.ytc-hide-shopping .ytp-shopping-button,
-.ytc-hide-shopping .ytp-featured-product-banner,
-.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="sản phẩm" i],
-.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="product" i],
-.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="shopping" i] {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
-.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,
-.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,
-.ytc-auto-dismiss ytd-mealbar-promo-renderer,
-.ytc-auto-dismiss yt-mealbar-promo-renderer,
-.ytc-auto-dismiss ytd-upsell-dialog-renderer,
-.ytc-auto-dismiss ytd-single-option-survey-renderer,
-.ytc-auto-dismiss ytd-in-feed-survey-renderer,
-.ytc-auto-dismiss yt-bubble-hint-renderer,
-.ytc-auto-dismiss .ytc-dismissed-toast {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
-:root.ytc-premium-logo #start.ytd-masthead ytd-topbar-logo-renderer,
-:root.ytc-premium-logo ytd-topbar-logo-renderer#logo {
-    margin-left: 0 !important;
-    display: flex !important;
-    align-items: center !important;
-}
-:root.ytc-premium-logo ytd-topbar-logo-renderer #logo {
-    padding: 18px 4px 18px 16px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    box-sizing: content-box !important;
-}
-:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer,
-:root.ytc-premium-logo ytd-yoodle-renderer ytd-logo,
-:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer * {
-    display: none !important;
-}
-:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo:not(.ytd-yoodle-renderer),
-:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo[hidden]:not(.ytd-yoodle-renderer),
-:root.ytc-premium-logo ytd-topbar-logo-renderer > #logo > div > ytd-logo {
-    width: 101px !important;
-    min-width: 101px !important;
-    max-width: 101px !important;
-    height: 20px !important;
-    display: flex !important;
-    align-items: center !important;
-    overflow: visible !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-}
-:root.ytc-premium-logo ytd-logo:not(.ytd-yoodle-renderer) > *:not(.custom-premium-logo) {
-    display: none !important;
-}
-ytd-logo, ytd-topbar-logo-renderer {
-    overflow: visible !important;
-}
-:root:not(.ytc-premium-logo) .custom-premium-logo {
-    display: none !important;
-}
-:root.ytc-premium-logo .custom-premium-logo {
-    display: flex !important;
-    align-items: center !important;
-    width: 101px !important;
-    height: 20px !important;
-    color: var(--yt-spec-wordmark-text, var(--yt-spec-text-primary, #0f0f0f)) !important;
-    pointer-events: none;
-    visibility: visible !important;
-    opacity: 1 !important;
-}
-html:not([dark]).ytc-premium-logo .custom-premium-logo,
-html:not([dark]) .custom-premium-logo,
-:root:not([dark]).ytc-premium-logo .custom-premium-logo {
-    color: var(--yt-spec-wordmark-text, #0f0f0f) !important;
-}
-html[dark].ytc-premium-logo .custom-premium-logo,
-html[dark] .custom-premium-logo,
-:root[dark].ytc-premium-logo .custom-premium-logo {
-    color: var(--yt-spec-wordmark-text, #f1f1f1) !important;
-}
-.custom-premium-logo svg {
-    width: 101px !important;
-    height: 20px !important;
-    fill: currentColor !important;
-}
-.custom-premium-logo svg #youtube-paths_yt19,
-.custom-premium-logo svg #youtube-paths_yt19 path {
-    fill: currentColor !important;
-}
-
-:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code {
-    display: inline-block !important;
-    font-size: 10px !important;
-    font-weight: 400 !important;
-    font-family: "Roboto", "Arial", sans-serif !important;
-    line-height: 10px !important;
-    color: var(--yt-spec-text-secondary, #909090) !important;
-    margin-top: 14px !important;
-    margin-left: 4px !important;
-    margin-right: 0 !important;
-    margin-bottom: 0 !important;
-    align-self: flex-start !important;
-    vertical-align: top !important;
-    position: relative !important;
-    top: 0 !important;
-    left: 0 !important;
-}
-html:not([dark]).ytc-premium-logo ytd-topbar-logo-renderer #country-code,
-html:not([dark]) ytd-topbar-logo-renderer #country-code {
-    color: var(--yt-spec-text-secondary, #606060) !important;
-}
-html[dark].ytc-premium-logo ytd-topbar-logo-renderer #country-code,
-html[dark] ytd-topbar-logo-renderer #country-code {
-    color: var(--yt-spec-text-secondary, #909090) !important;
-}
-:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code:empty {
-    display: none !important;
-}
-
-/* --------------------------------------------------------------------------
-   5. GIAO DIỆN CÀI ĐẶT: NÚT BÁNH RĂNG & MENU 4 TAB
-   -------------------------------------------------------------------------- */
-#ytc-settings-btn {
-    order: -1 !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--yt-spec-text-primary, #f1f1f1);
-    cursor: pointer;
-    margin-right: 8px;
-    flex-shrink: 0;
-    transition: background-color 0.15s, color 0.15s;
-    position: relative;
-}
-#ytc-settings-btn:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-}
-#ytc-settings-btn svg {
-    width: 24px;
-    height: 24px;
-    stroke: currentColor;
-    display: block;
-}
-html:not([dark]) #ytc-settings-btn {
-    color: #0f0f0f !important;
-}
-html:not([dark]) #ytc-settings-btn svg {
-    stroke: #0f0f0f !important;
-    color: #0f0f0f !important;
-}
-html:not([dark]) #ytc-settings-btn:hover {
-    background-color: rgba(0, 0, 0, 0.08);
-}
-html[dark] #ytc-settings-btn {
-    color: #f1f1f1 !important;
-}
-html[dark] #ytc-settings-btn svg {
-    stroke: #f1f1f1 !important;
-    color: #f1f1f1 !important;
-}
-
-#ytc-settings-panel {
-    position: fixed;
-    width: 380px;
-    max-height: calc(100vh - 80px);
-    overflow-y: auto;
-    background: var(--yt-spec-brand-background-primary, #282828);
-    color: var(--yt-spec-text-primary, #f1f1f1);
-    border-radius: 12px;
-    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.4);
-    padding: 12px;
-    z-index: 9999;
-    font-family: "Roboto", "Arial", sans-serif;
-    font-size: 14px;
-    display: none;
-    flex-direction: column;
-    gap: 6px;
-    user-select: none;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-}
-#ytc-settings-panel::-webkit-scrollbar {
-    width: 4px;
-}
-#ytc-settings-panel::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
-    border-radius: 2px;
-}
-#ytc-settings-panel.open {
-    display: flex;
-}
-
-.ytc-header {
-    font-weight: 600;
-    font-size: 15px;
-    padding: 4px 6px 8px 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.ytc-header-badge {
-    display: inline-flex;
-    align-items: center;
-    font-size: 11px;
-    font-weight: 600;
-    color: #ff4e45;
-    background: rgba(255, 78, 69, 0.12);
-    border: 1px solid rgba(255, 78, 69, 0.25);
-    padding: 2px 8px;
-    border-radius: 6px;
-    letter-spacing: 0.5px;
-    user-select: none;
-    flex-shrink: 0;
-}
-html:not([dark]) .ytc-header-badge {
-    color: #cc0000;
-    background: rgba(204, 0, 0, 0.08);
-    border-color: rgba(204, 0, 0, 0.25);
-}
-
-.ytc-tabs {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    background: rgba(255, 255, 255, 0.06);
-    border-radius: 8px;
-    padding: 3px;
-    margin: 4px 0 6px 0;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.ytc-tab-btn {
-    flex: 1 1 0px;
-    width: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    padding: 6px 1px;
-    border: none;
-    background: transparent;
-    color: #aaa;
-    font-size: 11.5px;
-    font-weight: 500;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-    white-space: nowrap;
-    text-align: center;
-    box-sizing: border-box;
-}
-.ytc-tab-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-.ytc-tab-btn.active {
-    background: #f1f1f1;
-    color: #0f0f0f;
-    font-weight: 500;
-}
-.ytc-tab-btn svg {
-    width: 13px;
-    height: 13px;
-    fill: currentColor;
-    flex-shrink: 0;
-}
-.ytc-tab-pane {
-    display: none;
-    flex-direction: column;
-    gap: 4px;
-}
-.ytc-tab-pane.active {
-    display: flex;
-}
-
-.ytc-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 8px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background 0.15s;
-}
-.ytc-item:hover {
-    background: rgba(255, 255, 255, 0.08);
-}
-
-.ytc-item-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-.ytc-item-left svg {
-    width: 20px;
-    height: 20px;
-    fill: currentColor;
-    opacity: 0.9;
-    flex-shrink: 0;
-}
-.ytc-item-left svg[fill="none"] {
-    fill: none;
-}
-
-.ytc-switch {
-    position: relative;
-    display: inline-block;
-    width: 36px;
-    height: 20px;
-}
-.ytc-switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-.ytc-slider {
-    position: absolute;
-    cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: #606060;
-    border-radius: 20px;
-    transition: background-color 0.2s;
-}
-.ytc-slider:before {
-    position: absolute;
-    content: "";
-    height: 14px;
-    width: 14px;
-    left: 3px;
-    bottom: 3px;
-    background-color: white;
-    border-radius: 50%;
-    transition: transform 0.2s;
-}
-.ytc-switch input:checked + .ytc-slider {
-    background-color: #3ea6ff;
-}
-.ytc-switch input:checked + .ytc-slider:before {
-    transform: translateX(16px);
-}
-
-.ytc-link-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: 6px;
-    background: rgba(62, 166, 255, 0.12);
-    color: #3ea6ff;
-    font-size: 11.5px;
-    font-weight: 500;
-    transition: all 0.2s ease;
-    border: 1px solid rgba(62, 166, 255, 0.25);
-    user-select: none;
-    flex-shrink: 0;
-}
-.ytc-link-badge svg {
-    flex-shrink: 0;
-}
-.ytc-item:hover .ytc-link-badge {
-    background: #3ea6ff;
-    color: #0f0f0f;
-    border-color: #3ea6ff;
-}
-
-.ytc-cols-group {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: rgba(255, 255, 255, 0.06);
-    padding: 3px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.ytc-col-btn {
-    border: none;
-    background: transparent;
-    color: #aaa;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 5px 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    min-width: 28px;
-    text-align: center;
-    box-sizing: border-box;
-}
-.ytc-col-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-.ytc-col-btn.active {
-    background: #f1f1f1 !important;
-    color: #0f0f0f !important;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-.ytc-shortcut-hint {
-    font-size: 12px;
-    color: var(--yt-spec-text-secondary, #aaa);
-    background: rgba(255, 255, 255, 0.04);
-    padding: 8px 10px;
-    border-radius: 6px;
-    line-height: 1.6;
-    margin-top: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-}
-.ytc-shortcut-hint kbd {
-    background: rgba(255, 255, 255, 0.15);
-    color: var(--yt-spec-text-primary, #fff);
-    padding: 2px 5px;
-    border-radius: 3px;
-    font-family: monospace;
-    font-size: 11px;
-    font-weight: bold;
-}
-
-html:not([dark]) #ytc-settings-panel {
-    background: #ffffff;
-    color: #0f0f0f;
-    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.15);
-    border: 1px solid rgba(0, 0, 0, 0.1);
-}
-html:not([dark]) .ytc-header {
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) .ytc-tabs {
-    background: rgba(0, 0, 0, 0.05);
-    border: 1px solid rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) .ytc-tab-btn {
-    color: #606060;
-}
-html:not([dark]) .ytc-tab-btn:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: #0f0f0f;
-}
-html:not([dark]) .ytc-tab-btn.active {
-    background: #0f0f0f;
-    color: #ffffff;
-    font-weight: 500;
-}
-html:not([dark]) .ytc-shortcut-hint {
-    background: rgba(0, 0, 0, 0.04);
-    color: #606060;
-    border-color: rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) .ytc-shortcut-hint kbd {
-    background: rgba(0, 0, 0, 0.1);
-    color: #0f0f0f;
-}
-
-.ytc-divider {
-    height: 1px;
-    background: rgba(255, 255, 255, 0.1);
-    margin: 4px 0;
-}
-
-.ytc-mode-group {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: rgba(255, 255, 255, 0.06);
-    padding: 3px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.ytc-mode-btn {
-    border: none;
-    background: transparent;
-    color: #aaa;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 5px 9px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    white-space: nowrap;
-    text-align: center;
-    box-sizing: border-box;
-}
-.ytc-mode-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-.ytc-mode-btn.active {
-    background: #f1f1f1 !important;
-    color: #0f0f0f !important;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-/* Định kiểu tường minh cho chế độ Tối (Dark mode) */
-html[dark] .ytc-cols-group,
-html[dark] .ytc-mode-group {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-html[dark] .ytc-col-btn,
-html[dark] .ytc-mode-btn {
-    color: #aaa;
-    background: transparent;
-}
-html[dark] .ytc-col-btn:hover,
-html[dark] .ytc-mode-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-html[dark] .ytc-col-btn.active,
-html[dark] .ytc-mode-btn.active {
-    background: #f1f1f1 !important;
-    color: #0f0f0f !important;
-    font-weight: 600;
-}
-
-/* Định kiểu đồng bộ chuẩn xác cho chế độ Sáng (Light mode) */
-html:not([dark]) .ytc-cols-group {
-    background: rgba(0, 0, 0, 0.05);
-    border: 1px solid rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) .ytc-col-btn {
-    color: #606060;
-    background: transparent;
-}
-html:not([dark]) .ytc-col-btn:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: #0f0f0f;
-}
-html:not([dark]) .ytc-col-btn.active {
-    background: #0f0f0f !important;
-    color: #ffffff !important;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-}
-
-html:not([dark]) .ytc-mode-group {
-    background: rgba(0, 0, 0, 0.05);
-    border: 1px solid rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) .ytc-mode-btn {
-    color: #606060;
-    background: transparent;
-}
-html:not([dark]) .ytc-mode-btn:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: #0f0f0f;
-}
-html:not([dark]) .ytc-mode-btn.active {
-    background: #0f0f0f !important;
-    color: #ffffff !important;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-}
-
-/* Kiểu dáng mục phân giải video (2 tầng & segmented control) */
-.ytc-item-vertical {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 8px !important;
-}
-.ytc-item-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-}
-.ytc-quality-badge {
-    display: inline-flex;
-    align-items: center;
-    font-size: 11px;
-    font-weight: 600;
-    color: #3ea6ff;
-    background: rgba(62, 166, 255, 0.12);
-    border: 1px solid rgba(62, 166, 255, 0.25);
-    padding: 2px 8px;
-    border-radius: 6px;
-    letter-spacing: 0.5px;
-    user-select: none;
-    flex-shrink: 0;
-}
-html:not([dark]) .ytc-quality-badge {
-    color: #065fd4;
-    background: rgba(6, 95, 212, 0.08);
-    border-color: rgba(6, 95, 212, 0.25);
-}
-.ytc-quality-group {
-    display: flex;
-    width: 100%;
-    gap: 3px;
-    box-sizing: border-box;
-}
-.ytc-quality-btn {
-    border: none;
-    background: transparent;
-    color: #aaa;
-    font-size: 11px;
-    font-weight: 500;
-    padding: 5px 2px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    white-space: nowrap;
-    text-align: center;
-    box-sizing: border-box;
-    flex: 1;
-    min-width: 0;
-}
-.ytc-quality-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-.ytc-quality-btn.active {
-    background: #f1f1f1 !important;
-    color: #0f0f0f !important;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-html[dark] .ytc-quality-btn {
-    color: #aaa;
-    background: transparent;
-}
-html[dark] .ytc-quality-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-}
-html[dark] .ytc-quality-btn.active {
-    background: #f1f1f1 !important;
-    color: #0f0f0f !important;
-    font-weight: 600;
-}
-
-html:not([dark]) .ytc-quality-btn {
-    color: #606060;
-    background: transparent;
-}
-html:not([dark]) .ytc-quality-btn:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: #0f0f0f;
-}
-html:not([dark]) .ytc-quality-btn.active {
-    background: #0f0f0f !important;
-    color: #ffffff !important;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-}
-
-/* Trạng thái vô hiệu hóa của Live Chat row khi video không hỗ trợ chat */
-#ytc-row-chatoverlay.ytc-disabled {
-    opacity: 0.35 !important;
-    pointer-events: none !important;
-    cursor: not-allowed !important;
-}
-/* --------------------------------------------------------------------------
-   FLOATING DROPDOWN MENU (NGÔN NGỮ GIAO DIỆN NỔI TỰ DO NGOÀI KHUNG)
-   -------------------------------------------------------------------------- */
-.ytc-item-lang {
-    position: relative;
-}
-
-.ytc-dropdown {
-    position: relative;
-    user-select: none;
-}
-
-.ytc-dropdown-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 8px;
-    color: var(--yt-spec-text-primary, #f1f1f1);
-    font-size: 12px;
-    font-weight: 500;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    max-width: 175px;
-    outline: none;
-    user-select: none;
-}
-.ytc-dropdown-trigger:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.25);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-}
-.ytc-dropdown-trigger[aria-expanded="true"] {
-    border-color: #3ea6ff;
-    box-shadow: 0 0 0 2px rgba(62, 166, 255, 0.25);
-}
-#ytc-lang-current-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 120px;
-}
-.ytc-dropdown-arrow {
-    font-size: 9px;
-    opacity: 0.7;
-    transition: transform 0.2s ease;
-    user-select: none;
-}
-.ytc-dropdown-trigger[aria-expanded="true"] .ytc-dropdown-arrow {
-    transform: rotate(180deg);
-}
-
-/* Floating Menu gắn trực tiếp vào body/documentElement, không bị overflow-y cắt */
-#ytc-lang-menu {
-    position: fixed;
-    display: none;
-    flex-direction: column;
-    min-width: 140px;
-    max-width: 200px;
-    max-height: 240px;
-    overflow-y: auto;
-    background: rgba(36, 36, 36, 0.98);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 10px;
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7);
-    padding: 6px;
-    gap: 2px;
-    z-index: 10000000;
-    user-select: none;
-}
-#ytc-lang-menu.open {
-    display: flex;
-    animation: ytc-lang-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes ytc-lang-pop {
-    0% {
-        opacity: 0;
-        transform: translateY(-4px) scale(0.97);
-    }
-    100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
-
-#ytc-lang-menu::-webkit-scrollbar {
-    width: 4px;
-}
-#ytc-lang-menu::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.22);
-    border-radius: 2px;
-}
-
-#ytc-lang-menu .ytc-dropdown-item {
-    display: flex;
-    align-items: center;
-    padding: 7px 10px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--yt-spec-text-primary, #f1f1f1);
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-    white-space: nowrap;
-}
-#ytc-lang-menu .ytc-dropdown-item:hover {
-    background: rgba(255, 255, 255, 0.08);
-}
-#ytc-lang-menu .ytc-dropdown-item.active {
-    background: rgba(62, 166, 255, 0.16);
-    color: #3ea6ff;
-    font-weight: 600;
-}
-
-/* Light theme */
-html:not([dark]) .ytc-dropdown-trigger {
-    background: #ffffff;
-    border-color: rgba(0, 0, 0, 0.15);
-    color: #0f0f0f;
-}
-html:not([dark]) .ytc-dropdown-trigger:hover {
-    background: #f8f8f8;
-    border-color: rgba(0, 0, 0, 0.25);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) #ytc-lang-menu {
-    background: rgba(255, 255, 255, 0.98);
-    border-color: rgba(0, 0, 0, 0.14);
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);
-}
-html:not([dark]) #ytc-lang-menu::-webkit-scrollbar-thumb {
-    background: rgba(0, 0, 0, 0.2);
-}
-html:not([dark]) #ytc-lang-menu .ytc-dropdown-item {
-    color: #0f0f0f;
-}
-html:not([dark]) #ytc-lang-menu .ytc-dropdown-item:hover {
-    background: rgba(0, 0, 0, 0.05);
-}
-html:not([dark]) #ytc-lang-menu .ytc-dropdown-item.active {
-    background: rgba(6, 95, 212, 0.08);
-    color: #065fd4;
-}
-
-
-#ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {
-    background: rgba(255, 255, 255, 0.12) !important;
-    color: rgba(255, 255, 255, 0.45) !important;
-    box-shadow: none !important;
-}
-html:not([dark]) #ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {
-    background: rgba(0, 0, 0, 0.08) !important;
-    color: rgba(0, 0, 0, 0.38) !important;
-    box-shadow: none !important;
-}
-
-html:not([dark]) .ytc-item:hover {
-    background: rgba(0, 0, 0, 0.05);
-}
-html:not([dark]) .ytc-divider {
-    background: rgba(0, 0, 0, 0.08);
-}
-html:not([dark]) .ytc-slider {
-    background-color: #b0b0b0;
-}
-html:not([dark]) .ytc-slider:before {
-    background-color: #ffffff;
-}
-html:not([dark]) .ytc-switch input:checked + .ytc-slider {
-    background-color: #065fd4;
-}
-
-/* --------------------------------------------------------------------------
-   CHAT OVERLAY TRÊN VIDEO (DANMAKU & STREAMER BOX)
-   -------------------------------------------------------------------------- */
-#ytc-danmaku-container {
-    position: absolute;
-    inset: 0;
-    width: 100% !important;
-    height: 100% !important;
-    pointer-events: none;
-    overflow: hidden;
-    z-index: 35 !important;
-    container-type: inline-size;
-    transition: opacity 0.3s ease;
-    display: none;
-}
-
-.ytc-danmaku-item {
-    position: absolute;
-    left: 100%;
-    white-space: nowrap;
-    font-family: "YouTube Noto", Roboto, Arial, sans-serif !important;
-    font-weight: 700;
-    font-size: 18px;
-    line-height: 1.3;
-    color: #ffffff;
-    text-shadow:
-        1px 1px 2px #000,
-        -1px -1px 2px #000,
-        1px -1px 2px #000,
-        -1px 1px 2px #000,
-        0 0 4px #000;
-    will-change: transform;
-    animation: ytc-danmaku-slide 8.5s linear forwards;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    pointer-events: none;
-}
-
-@keyframes ytc-danmaku-slide {
-    from {
-        transform: translateX(0);
-    }
-    to {
-        transform: translateX(calc(-100% - 100cqi));
-    }
-}
-
-@supports not (container-type: inline-size) {
-    @keyframes ytc-danmaku-slide {
-        from {
-            transform: translateX(0);
-        }
-        to {
-            transform: translateX(calc(-100% - 100vw));
-        }
-    }
-}
-
-.ytc-chat-author {
-    color: #9ab4c7;
-    font-weight: 600;
-    flex-shrink: 0;
-}
-.ytc-chat-author.mod,
-.ytc-chat-text.mod {
-    color: #3ea6ff !important;
-}
-.ytc-chat-author.member,
-.ytc-chat-text.member {
-    color: #2ba640 !important;
-}
-.ytc-chat-author.owner,
-.ytc-chat-text.owner {
-    color: #ffd600 !important;
-}
-
-.ytc-chat-text {
-    color: #ffffff !important;
-    font-weight: 500;
-}
-
-.ytc-danmaku-item img,
-.ytc-danmaku-item .ytc-chat-text img,
-.ytc-danmaku-item img.emoji,
-.ytc-danmaku-item img.yt-emoji,
-.ytc-danmaku-item .emoji {
-    max-height: 22px !important;
-    max-width: 28px !important;
-    width: auto !important;
-    height: auto !important;
-    vertical-align: -3px !important;
-    margin: 0 2px !important;
-    display: inline-block !important;
-    object-fit: contain !important;
-}
-
-/* ĐIỀU KHIỂN HIỂN THỊ THEO TRẠNG THÁI CONFIG */
-html[data-ytc-chat="danmaku"] #ytc-danmaku-container,
-body[data-ytc-chat="danmaku"] #ytc-danmaku-container {
-    display: block !important;
-}
-
-html[data-ytc-chat="streamer"] #ytc-streamer-box,
-body[data-ytc-chat="streamer"] #ytc-streamer-box {
-    display: flex !important;
-}
-
-html[data-ytc-chat="off"] #ytc-danmaku-container,
-body[data-ytc-chat="off"] #ytc-danmaku-container,
-html[data-ytc-chat="streamer"] #ytc-danmaku-container,
-body[data-ytc-chat="streamer"] #ytc-danmaku-container {
-    display: none !important;
-}
-
-html[data-ytc-chat="off"] #ytc-streamer-box,
-body[data-ytc-chat="off"] #ytc-streamer-box,
-html[data-ytc-chat="danmaku"] #ytc-streamer-box,
-body[data-ytc-chat="danmaku"] #ytc-streamer-box {
-    display: none !important;
-}
-
-/* ==========================================================================
-   QUẢN LÝ KHUNG LIVE CHAT GỐC KHI BẬT OVERLAY
-   - Nếu Chat gốc BẬT: Giữ nguyên cho người dùng chat và hiển thị tự nhiên.
-   - Nếu Chat gốc TẮT (mặc định tắt hoặc người dùng ẩn):
-     + Chưa phóng to: Ẩn gọn off-screen để script lấy data ngầm.
-     + Phóng to Fullscreen: Ẩn triệt để panel bên phải & PHÓNG TO KHUNG VIDEO 100% FULL MÀN HÌNH.
-   ========================================================================== */
-
-/* 1. Giao diện thường (chưa phóng to):
-   Để YouTube xử lý thu gọn tự nhiên (hiện thẻ teaser "Mở bảng điều khiển" gọn gàng),
-   TUYỆT ĐỐI KHÔNG đẩy frame chat gốc ra -9999px để người dùng có thể nhấp mở/đóng bình thường. */
-ytd-live-chat-frame[collapsed] #chatframe {
-    display: none !important;
-}
-
-/* Keep replay messages flowing into the overlay, but hide YouTube's native
-   chat panel while the player is fullscreen/zoomed. Opacity preserves its
-   iframe and layout lifecycle instead of unloading the replay client. */
-html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat,
-body.ytc-hide-replay-native-chat ytd-live-chat-frame#chat,
-html.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-frame,
-body.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-frame,
-html.ytc-hide-replay-native-chat ytd-engagement-panel-section-list-renderer[target-id*="chat" i],
-body.ytc-hide-replay-native-chat ytd-engagement-panel-section-list-renderer[target-id*="chat" i] {
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-
-
-
-/* Đảm bảo nút Live Chat trên thanh điều khiển YouTube player luôn bấm được */
-.ytp-live-chat-button,
-.ytp-chat-button,
-#chat-container [aria-label*="chat" i],
-ytd-live-chat-frame [aria-label*="chat" i] {
-    pointer-events: auto !important;
-    cursor: pointer !important;
-}
-
-
-/* ==========================================================================
-   TÍNH NĂNG ẨN BIỂU TƯỢNG CẢM XÚC TRONG LIVE CHAT (hideChatEmojis)
-   - Ẩn hoàn toàn thẻ ảnh emoji/sticker trong khung chat gốc
-   - Ẩn hoàn toàn các bình luận chỉ chứa icon/emoji không có chữ
-   ========================================================================== */
-html.ytc-hide-chat-emojis img.emoji,
-body.ytc-hide-chat-emojis img.emoji,
-html.ytc-hide-chat-emojis img.yt-emoji,
-body.ytc-hide-chat-emojis img.yt-emoji,
-html.ytc-hide-chat-emojis .emoji,
-body.ytc-hide-chat-emojis .emoji,
-html.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer,
-body.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer {
-    display: none !important;
-}
-
-html.ytc-hide-chat-emojis .ytc-emoji-only-msg,
-body.ytc-hide-chat-emojis .ytc-emoji-only-msg {
-    display: none !important;
-}
-
-/* ==========================================================================
-   TOAST NOTIFICATION (HỖ TRỢ THÔNG BÁO NHẸ NHÀNG)
-   ========================================================================== */
-#ytc-toast-notification {
-    position: fixed;
-    bottom: 28px;
-    left: 50%;
-    transform: translateX(-50%) translateY(20px);
-    background: rgba(18, 18, 18, 0.92);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    color: #fff;
-    padding: 10px 18px;
-    border-radius: 20px;
-    font-size: 13px;
-    font-weight: 500;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.15);
-    z-index: 999999;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.25s ease, transform 0.25s ease;
-    font-family: "YouTube Sans", "Roboto", sans-serif;
-    white-space: nowrap;
-}
-
-#ytc-toast-notification.ytc-toast-show {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-}
-
-html[light] #ytc-toast-notification,
-body[light] #ytc-toast-notification {
-    background: rgba(255, 255, 255, 0.95);
-    color: #0f0f0f;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.1);
-}
-
-/* Trạng thái disabled cho các mục không hỗ trợ trong menu */
-.ytc-item.ytc-disabled {
-    opacity: 0.55;
-}
-
-.ytc-item.ytc-disabled .ytc-mode-btn:not([data-overlay="off"]) {
-    cursor: not-allowed !important;
-    opacity: 0.45;
-    pointer-events: auto !important;
-}
-
-
-
-/* KHUNG LIVE CHAT BOX (NỀN TRONG SUỐT HUD OVERLAY CHO STREAMER) */
-#ytc-streamer-box {
-    position: absolute;
-    width: 320px;
-    min-height: 120px;
-    max-height: 80%;
-    background: transparent !important;
-    backdrop-filter: none !important;
-    border: none !important;
-    box-shadow: none !important;
-    border-radius: 6px;
-    z-index: 38 !important;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    pointer-events: auto;
-    box-sizing: border-box;
-    transition: background-color 0.2s ease, box-shadow 0.2s ease, border 0.2s ease;
-    user-select: none;
-}
-
-#ytc-streamer-box.ytc-dragging {
-    transition: none !important;
-    will-change: left, top;
-    user-select: none !important;
-}
-
-#ytc-streamer-box:hover,
-#ytc-streamer-box.ytc-box-initial,
-#ytc-streamer-box.ytc-dragging {
-    background: rgba(0, 0, 0, 0.45) !important;
-    backdrop-filter: blur(4px) !important;
-    border: 1px dashed rgba(255, 255, 255, 0.35) !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;
-}
-
-.ytc-box-header {
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 2px 6px;
-    background: rgba(0, 0, 0, 0.75);
-    color: #eee;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: move;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease;
-    flex-shrink: 0;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-}
-
-.ytc-box-title {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    font-weight: 600;
-    color: #fff;
-    user-select: none;
-    letter-spacing: 0.2px;
-}
-
-.ytc-box-title svg {
-    flex-shrink: 0;
-    opacity: 0.9;
-}
-
-.ytc-box-close {
-    background: transparent !important;
-    border: none !important;
-    color: rgba(255, 255, 255, 0.7) !important;
-    cursor: pointer !important;
-    width: 20px !important;
-    height: 20px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    border-radius: 4px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    transition: background 0.15s ease, color 0.15s ease !important;
-    outline: none !important;
-    box-shadow: none !important;
-}
-
-.ytc-box-close:hover {
-    background: rgba(255, 255, 255, 0.2) !important;
-    color: #fff !important;
-}
-
-.ytc-box-close svg {
-    display: block;
-}
-
-#ytc-streamer-box:hover .ytc-box-header,
-#ytc-streamer-box.ytc-box-initial .ytc-box-header,
-#ytc-streamer-box.ytc-dragging .ytc-box-header {
-    opacity: 1 !important;
-    pointer-events: auto !important;
-}
-
-#ytc-streamer-box:hover .ytc-box-resize,
-#ytc-streamer-box.ytc-box-initial .ytc-box-resize,
-#ytc-streamer-box.ytc-dragging .ytc-box-resize {
-    opacity: 1 !important;
-    pointer-events: auto !important;
-}
-
-.ytc-box-messages {
-    flex: 1;
-    overflow-y: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 3px;
-    padding: 2px 4px;
-    pointer-events: none;
-}
-
-.ytc-box-item {
-    display: flex;
-    align-items: flex-start;
-    flex-shrink: 0 !important;
-    flex-grow: 0 !important;
-    width: 100%;
-    box-sizing: border-box;
-    height: auto !important;
-    min-height: min-content !important;
-    gap: 3px;
-    font-size: 10px;
-    line-height: 1.35;
-    color: #fff;
-    text-shadow:
-        1px 1px 2px #000,
-        -1px -1px 2px #000,
-        1px -1px 2px #000,
-        -1px 1px 2px #000,
-        0 0 3px #000;
-    animation: ytc-fade-in 0.12s ease-out;
-    word-break: break-word;
-    overflow-wrap: break-word;
-}
-
-.ytc-box-avatar {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    margin-top: 2px;
-}
-
-.ytc-box-content {
-    flex: 1;
-    min-width: 0;
-    word-break: break-word;
-    overflow-wrap: break-word;
-    line-height: 1.35;
-}
-
-#ytc-streamer-box .ytc-chat-author {
-    color: #b5b5b5 !important;
-    font-weight: 700 !important;
-    flex-shrink: 0;
-}
-#ytc-streamer-box .ytc-chat-author.mod {
-    color: #3ea6ff !important;
-    font-weight: 700 !important;
-}
-#ytc-streamer-box .ytc-chat-author.member {
-    color: #2ba640 !important;
-    font-weight: 700 !important;
-}
-#ytc-streamer-box .ytc-chat-author.owner {
-    color: #ffd600 !important;
-    font-weight: 700 !important;
-}
-
-#ytc-streamer-box .ytc-chat-text {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-
-/* THU NHỎ ICON EMOJI VÀ BADGE BẰNG CỠ CHỮ CHỈ ÁP DỤNG CHO KHUNG NỔI STREAMER */
-#ytc-streamer-box .ytc-box-content img,
-#ytc-streamer-box .ytc-box-item img,
-#ytc-streamer-box img.emoji,
-#ytc-streamer-box img.yt-emoji,
-#ytc-streamer-box .emoji {
-    max-height: 10px !important;
-    width: auto !important;
-    max-width: 12px !important;
-    height: auto !important;
-    vertical-align: -1px !important;
-    display: inline-block !important;
-    object-fit: contain !important;
-    margin: 0 1px !important;
-}
-
-.ytc-box-badge {
-    display: inline-flex;
-    align-items: center;
-    vertical-align: -1px;
-    margin: 0 2px;
-}
-.ytc-box-badge.ytc-badge-mod,
-.ytc-box-badge.ytc-badge-owner {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    vertical-align: -1px !important;
-    margin: 0 1px !important;
-}
-.ytc-box-badge svg.ytc-mod-icon,
-.ytc-badge-mod,
-.ytc-mod-icon {
-    display: inline-block !important;
-    width: 10px !important;
-    height: 10px !important;
-    fill: #3ea6ff !important;
-    vertical-align: -1px !important;
-}
-.ytc-box-badge svg.ytc-owner-icon,
-.ytc-badge-owner,
-.ytc-owner-icon {
-    display: inline-block !important;
-    width: 10px !important;
-    height: 10px !important;
-    fill: #ffd600 !important;
-    vertical-align: -1px !important;
-}
-.ytc-box-badge img {
-    width: 10px !important;
-    height: 10px !important;
-    max-width: 10px !important;
-    max-height: 10px !important;
-    display: inline-block !important;
-    vertical-align: -1px !important;
-    object-fit: contain !important;
-}
-
-.ytc-box-resize {
-    position: absolute;
-    right: 2px;
-    bottom: 2px;
-    width: 10px;
-    height: 10px;
-    cursor: nwse-resize;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease;
-    border-right: 2px solid rgba(255, 255, 255, 0.6);
-    border-bottom: 2px solid rgba(255, 255, 255, 0.6);
-}
-
-#ytc-streamer-box:hover .ytc-box-resize,
-#ytc-streamer-box.ytc-box-initial .ytc-box-resize {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-/* HIỆU ỨNG XUẤT HIỆN MƯỢT MÀ, KHÔNG DÙNG TRANSLATE-Y GÂY GIẬT LAG KHUNG HÌNH */
-@keyframes ytc-fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-/* TỰ ĐỘNG CÂN ĐỐI TỶ LỆ KÍCH THƯỚC CHỮ KHI PHÓNG TO TOÀN MÀN HÌNH (FULLSCREEN / ZOOM) */
-.ytp-fullscreen .ytc-danmaku-item {
-    font-size: 25px !important;
-}
-.ytp-fullscreen .ytc-danmaku-item img,
-.ytp-fullscreen .ytc-danmaku-item .ytc-chat-text img,
-.ytp-fullscreen .ytc-danmaku-item img.emoji,
-.ytp-fullscreen .ytc-danmaku-item img.yt-emoji,
-.ytp-fullscreen .ytc-danmaku-item .emoji {
-    max-height: 28px !important;
-    max-width: 36px !important;
-    vertical-align: -4px !important;
-}
-
-/* ==========================================================================
-   ONBOARDING TOOLTIP KHI CÀI ĐẶT LẦN ĐẦU (FIRST-TIME USER EXPERIENCE)
-   ========================================================================== */
-#ytc-onboarding-tip {
-    position: fixed;
-    z-index: 100000;
-    width: 280px;
-    background: #18181b;
-    border: 1px solid rgba(255, 0, 51, 0.6);
-    border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
-    color: #fff;
-    padding: 12px 14px;
-    font-family: Roboto, Arial, sans-serif;
-    user-select: none;
-    box-sizing: border-box;
-    animation: ytc-fade-in 0.12s ease-out;
-}
-
-.ytc-onboarding-arrow {
-    position: absolute;
-    top: -6px;
-    right: 18px;
-    width: 10px;
-    height: 10px;
-    background: #18181b;
-    border-left: 1px solid rgba(255, 0, 51, 0.6);
-    border-top: 1px solid rgba(255, 0, 51, 0.6);
-    transform: rotate(45deg);
-}
-
-.ytc-onboarding-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-}
-
-.ytc-onboarding-badge {
-    font-size: 10px;
-    font-weight: 700;
-    background: #ff0033;
-    color: #fff;
-    padding: 2px 6px;
-    border-radius: 4px;
-    letter-spacing: 0.5px;
-}
-
-.ytc-onboarding-close {
-    background: transparent;
-    border: none;
-    color: #aaa;
-    font-size: 13px;
-    cursor: pointer;
-    padding: 2px 4px;
-    line-height: 1;
-    border-radius: 4px;
-    transition: color 0.1s;
-}
-.ytc-onboarding-close:hover {
-    color: #fff;
-}
-
-.ytc-onboarding-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: #fff;
-    line-height: 1.35;
-    margin-bottom: 4px;
-}
-
-.ytc-onboarding-desc {
-    font-size: 11.5px;
-    color: #ccc;
-    line-height: 1.4;
-    margin-bottom: 10px;
-}
-
-.ytc-onboarding-footer {
-    display: flex;
-    justify-content: flex-end;
-}
-
-.ytc-onboarding-btn {
-    background: #ff0033;
-    color: #fff;
-    border: none;
-    padding: 5px 14px;
-    font-size: 11.5px;
-    font-weight: 600;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background-color 0.15s;
-}
-.ytc-onboarding-btn:hover {
-    background: #cc0029;
-}
-
-/* --------------------------------------------------------------------------
-   CHẾ ĐỘ CHỈ PHÁT ÂM THANH (RADIO / AUDIO ONLY)
-   -------------------------------------------------------------------------- */
-html.ytc-audio-only #movie_player video,
-body.ytc-audio-only #movie_player video {
-    opacity: 0 !important;
-    pointer-events: auto !important;
-}
-
-#ytc-audio-only-badge {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    pointer-events: none;
-    user-select: none;
-    z-index: 30;
-    font-family: "YouTube Sans", Roboto, sans-serif;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
-    width: 90%;
-    max-width: 650px;
-}
-
-.ytc-audio-badge-title {
-    color: #ffffff;
-    font-size: clamp(22px, 2.5vw, 30px);
-    font-weight: 600;
-    letter-spacing: 0.4px;
-    line-height: 1.35;
-}
-
-.ytc-audio-badge-sub {
-    color: rgba(255, 255, 255, 0.65);
-    font-size: clamp(15px, 1.4vw, 19px);
-    font-weight: 400;
-    margin-top: 10px;
-    line-height: 1.4;
-}
-
-/* --------------------------------------------------------------------------
-   TẮT CHIA ĐOẠN VIDEO (DISABLE CHAPTERS & SEAMLESS PROGRESS BAR / HEATMAP)
-   -------------------------------------------------------------------------- */
-html.ytc-disable-chapters #movie_player .ytp-chapter-container,
-body.ytc-disable-chapters #movie_player .ytp-chapter-container,
-html.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,
-body.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,
-html.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,
-body.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,
-html.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy,
-body.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy {
-    display: none !important;
-}
-
-html.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"],
-body.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] {
-    margin-right: 0 !important;
-    padding-right: 4px !important;
-    box-sizing: content-box !important;
-}
-html.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list,
-body.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list {
-    margin-right: -4px !important;
-}
-
-html.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"],
-body.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] {
-    margin-right: 0 !important;
-    padding-right: 3px !important;
-    box-sizing: content-box !important;
-}
-html.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list,
-body.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list {
-    margin-right: -3px !important;
-}
-
-html.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"],
-body.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] {
-    margin-right: 0 !important;
-    padding-right: 2px !important;
-    box-sizing: content-box !important;
-}
-html.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list,
-body.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list {
-    margin-right: -2px !important;
-}
-
-/* Chặn nổi bật từng đoạn chapter / từng đoạn sóng heatmap khi di chuột */
-html.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,
-body.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,
-html.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,
-body.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,
-html.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,
-body.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,
-html.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,
-body.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect {
-    transform: none !important;
-    bottom: 0 !important;
-}
-
-html.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,
-body.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,
-html.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,
-body.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,
-html.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list,
-body.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list {
-    transform: scaleY(1) !important;
-}
-
-html.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,
-body.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,
-html.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover,
-body.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover {
-    bottom: 0 !important;
-}
-
-html.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg,
-body.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg {
-    outline: none !important;
-}
-
-html.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap),
-body.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap) {
-    display: none !important;
-}
-
-/* --------------------------------------------------------------------------
-   TAB 5: THÔNG TIN, NHÀ PHÁT TRIỂN & ỦNG HỘ
-   -------------------------------------------------------------------------- */
-.ytc-item-text-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    text-align: left;
-    min-width: 0;
-}
-.ytc-item-main-text {
-    font-size: 13.5px;
-    font-weight: 500;
-    color: inherit;
-    line-height: 1.2;
-}
-.ytc-item-sub-text {
-    font-size: 11px;
-    color: #888;
-    line-height: 1.2;
-}
-html:not([dark]) .ytc-item-sub-text {
-    color: #606060;
-}
-
-.ytc-info-card {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    padding: 8px 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 4px;
-}
-html:not([dark]) .ytc-info-card {
-    background: rgba(0, 0, 0, 0.02);
-    border-color: rgba(0, 0, 0, 0.08);
-}
-.ytc-info-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-}
-.ytc-info-title {
-    font-weight: 600;
-    font-size: 13.5px;
-    white-space: nowrap;
-}
-.ytc-info-version {
-    display: inline-flex;
-    align-items: center;
-    font-size: 11px;
-    font-weight: 600;
-    color: #ff4e45;
-    background: rgba(255, 78, 69, 0.12);
-    border: 1px solid rgba(255, 78, 69, 0.25);
-    padding: 2px 8px;
-    border-radius: 6px;
-    letter-spacing: 0.5px;
-    user-select: none;
-    white-space: nowrap;
-}
-html:not([dark]) .ytc-info-version {
-    color: #cc0000;
-    background: rgba(204, 0, 0, 0.08);
-    border-color: rgba(204, 0, 0, 0.25);
-}
-.ytc-update-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 5px 10px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #eee;
-    border-radius: 6px;
-    font-size: 11.5px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-.ytc-update-btn:hover {
-    background: rgba(255, 255, 255, 0.15);
-    color: #fff;
-    border-color: rgba(255, 255, 255, 0.2);
-}
-.ytc-update-btn svg {
-    width: 13px;
-    height: 13px;
-    fill: currentColor;
-    flex-shrink: 0;
-}
-.ytc-update-btn.ytc-btn-loading {
-    opacity: 0.8;
-    cursor: wait;
-}
-.ytc-update-btn.ytc-btn-success {
-    background: rgba(46, 204, 113, 0.15) !important;
-    color: #2ecc71 !important;
-    border-color: rgba(46, 204, 113, 0.35) !important;
-}
-html:not([dark]) .ytc-update-btn.ytc-btn-success {
-    background: rgba(39, 174, 96, 0.1) !important;
-    color: #27ae60 !important;
-    border-color: rgba(39, 174, 96, 0.3) !important;
-}
-.ytc-update-btn.ytc-btn-has-update {
-    background: rgba(62, 166, 255, 0.12) !important;
-    color: #3ea6ff !important;
-    border: 1px solid rgba(62, 166, 255, 0.25) !important;
-    cursor: pointer !important;
-}
-.ytc-update-btn.ytc-btn-has-update:hover {
-    background: #3ea6ff !important;
-    color: #0f0f0f !important;
-    border-color: #3ea6ff !important;
-}
-html:not([dark]) .ytc-update-btn.ytc-btn-has-update {
-    background: rgba(6, 95, 212, 0.08) !important;
-    color: #065fd4 !important;
-    border-color: rgba(6, 95, 212, 0.25) !important;
-}
-html:not([dark]) .ytc-update-btn.ytc-btn-has-update:hover {
-    background: #065fd4 !important;
-    color: #ffffff !important;
-    border-color: #065fd4 !important;
-}
-html:not([dark]) .ytc-update-btn {
-    background: rgba(0, 0, 0, 0.05);
-    border-color: rgba(0, 0, 0, 0.1);
-    color: #0f0f0f;
-}
-html:not([dark]) .ytc-update-btn:hover {
-    background: rgba(0, 0, 0, 0.1);
-}
-
-/* ==========================================================================
-   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) TỰ ĐỘNG TỐI ƯU
-   ========================================================================== */
-/* ==========================================================================
-   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) FULL-SCREEN CINEMA
-   - 4-Border Edge Bleeding: Khung màu ăn khớp 100% mép viền video tiếp giáp
-   - Vertical Glow Columns: Dải màu dọc lan sâu xuống giữa trang (chuẩn Ảnh 4)
-   - Zero Horizontal Scrollbar: Triệt tiêu hoàn toàn thanh cuộn ngang
-   - Masthead Translucent: Trong suốt xuyên thấu ở đỉnh trang, đen lại khi cuộn
-   - OLED Depth Shadow & Glass UI: Giao diện kính mờ sang trọng, video nổi bật
-   ========================================================================== */
-
-/* Chỉ chống tràn ngang khi bật Ambilight để không ép layout root toàn cục */
-html.ytc-ambient-lighting,
-html.ytc-ambient-lighting body {
-    overflow-x: clip !important;
-}
-
-html.ytc-ambient-lighting ytd-app,
-html.ytc-ambient-lighting #page-manager,
-html.ytc-ambient-lighting ytd-watch-flexy {
-    overflow-x: clip !important;
-    max-width: 100% !important;
-}
-
-/* Khi tính năng TẮT (không có class ytc-ambient-lighting): Triệt tiêu 100% hiển thị Ambilight */
-html:not(.ytc-ambient-lighting) #ytc-ambient-wrapper,
-body:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {
-    display: none !important;
-    opacity: 0 !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-}
-
-#ytc-ambient-wrapper {
-    position: absolute !important;
-    top: -56px !important;
-    left: 0 !important;
-    right: 0 !important;
-    width: 100% !important;
-    height: 1150px !important;
-    pointer-events: none !important;
-    z-index: 0 !important;
-    overflow: hidden !important;
-    contain: paint !important;
-    opacity: 0;
-    transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-html.ytc-ambient-lighting #ytc-ambient-wrapper.ytc-ambient-active {
-    opacity: 1;
-}
-
-/* Lớp Canvas Ambilight: Canvas đã làm mờ trước ở độ phân giải nhỏ để GPU chỉ scale nhẹ */
-#ytc-ambient-spread-canvas {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    pointer-events: none !important;
-    opacity: 0.92;
-}
-
-/* Chỉ ẩn Ambilight mặc định của YouTube khi BẬT Ánh sáng phòng của script để tránh xung đột */
-html.ytc-ambient-lighting #cinematic-container,
-html.ytc-ambient-lighting ytd-watch-flexy #cinematic-container {
-    display: none !important;
-}
-
-/* Giữ nguyên hình dạng gốc của #movie_player để trình duyệt ưu tiên Hardware Video Overlay khi phóng to */
-html[fullscreen] #movie_player,
-.ytp-fullscreen #movie_player {
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    border: none !important;
-    outline: none !important;
-}
-
-/* Phủ dải đen khi toàn màn hình bằng bản nền mờ siêu nhẹ; video chính giữ nguyên tỷ lệ & hardware overlay */
-#movie_player.ytc-letterbox-backdrop-active {
-    background: #000 !important;
-}
-#movie_player.ytc-letterbox-backdrop-active > .ytc-letterbox-backdrop {
-    position: absolute !important;
-    inset: -4% !important;
-    z-index: 0 !important;
-    width: 108% !important;
-    height: 108% !important;
-    object-fit: fill !important;
-    opacity: 0.42 !important;
-    pointer-events: none !important;
-}
-#movie_player.ytc-letterbox-backdrop-active > .html5-video-container {
-    z-index: 1 !important;
-}
-
-/* Làm trong suốt các khung chứa video, cột nội dung & bình luận để ánh sáng xuyên thấu sâu xuống trang */
-html.ytc-ambient-lighting ytd-watch-flexy,
-html.ytc-ambient-lighting ytd-watch-flexy #columns,
-html.ytc-ambient-lighting ytd-watch-flexy #primary,
-html.ytc-ambient-lighting ytd-watch-flexy #primary-inner,
-html.ytc-ambient-lighting ytd-watch-flexy #secondary,
-html.ytc-ambient-lighting ytd-watch-flexy #secondary-inner,
-html.ytc-ambient-lighting ytd-watch-flexy #panels,
-html.ytc-ambient-lighting ytd-watch-flexy #playlist,
-html.ytc-ambient-lighting ytd-watch-flexy #player,
-html.ytc-ambient-lighting ytd-watch-flexy #player-container,
-html.ytc-ambient-lighting ytd-watch-flexy #player-container-outer,
-html.ytc-ambient-lighting ytd-watch-flexy #player-container-inner,
-html.ytc-ambient-lighting #full-bleed-container,
-html.ytc-ambient-lighting #player-full-bleed-container,
-html.ytc-ambient-lighting #player-theater-container,
-html.ytc-ambient-lighting #below,
-html.ytc-ambient-lighting ytd-comments,
-html.ytc-ambient-lighting #comments,
-html.ytc-ambient-lighting ytd-item-section-renderer#sections {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    outline: none !important;
-}
-
-/* Đảm bảo cột nội dung và khung video nổi trên tầng ambient light */
-html.ytc-ambient-lighting ytd-watch-flexy #columns,
-html.ytc-ambient-lighting ytd-watch-flexy #full-bleed-container,
-html.ytc-ambient-lighting ytd-watch-flexy #player-theater-container {
-    z-index: 1 !important;
-}
-
-/* Playlist / Danh sách kết hợp: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */
-html.ytc-ambient-lighting ytd-playlist-panel-renderer {
-    --yt-spec-base-background: transparent !important;
-    --yt-spec-raised-background: transparent !important;
-    --yt-spec-menu-background: transparent !important;
-    --yt-spec-additive-background: transparent !important;
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-}
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #container,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #container.ytd-playlist-panel-renderer,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #header,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer .header.ytd-playlist-panel-renderer,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #header.ytd-playlist-panel-renderer,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #items,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer .playlist-items,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #items.ytd-playlist-panel-renderer,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer iron-list,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #items-container,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #contents,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer #playlist-actions,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #content,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer a#wc-endpoint,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #container,
-html.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer .yt-lockup-view-model-wiz {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    border-bottom: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* Dải Filter Chips: Nền trong suốt */
-html.ytc-ambient-lighting yt-related-chip-cloud-renderer,
-html.ytc-ambient-lighting yt-chip-cloud-renderer,
-html.ytc-ambient-lighting #chip-bar,
-html.ytc-ambient-lighting iron-selector#chips,
-html.ytc-ambient-lighting #chips.yt-chip-cloud-renderer,
-html.ytc-ambient-lighting #chips.iron-selector {
-    background: transparent !important;
-    background-color: transparent !important;
-}
-
-/* Description box: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */
-html.ytc-ambient-lighting ytd-watch-metadata #description,
-html.ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata,
-html.ytc-ambient-lighting #description-inner,
-html.ytc-ambient-lighting ytd-expandable-metadata-renderer,
-html.ytc-ambient-lighting #description-and-actions,
-html.ytc-ambient-lighting ytd-text-inline-expander {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* ==========================================================================
-   1. QUY TẮC RIÊNG CHO GIAO DIỆN TỐI (DARK THEME)
-   ========================================================================== */
-
-/* Khi ở đỉnh trang: Masthead trong suốt cho ánh sáng xuyên qua */
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    border-bottom: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* Khung tìm kiếm Dark theme ở đỉnh trang */
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    border-color: rgba(255, 255, 255, 0.15) !important;
-}
-
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {
-    background: transparent !important;
-    background-color: transparent !important;
-    border-color: rgba(255, 255, 255, 0.15) !important;
-    box-shadow: none !important;
-}
-
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {
-    background: transparent !important;
-    color: #fff !important;
-}
-
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,
-html[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {
-    background: transparent !important;
-    border: 1px solid rgba(255, 255, 255, 0.15) !important;
-}
-
-/* KHI CUỘN XUỐNG Ở DARK THEME: Masthead quay về màu ĐEN #0f0f0f */
-html[dark].ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,
-html[dark].ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {
-    background: #0f0f0f !important;
-    background-color: #0f0f0f !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
-    transition: background-color 0.25s ease, border-color 0.25s ease;
-}
-
-/* Các thành phần phụ trong Dark theme */
-html[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,
-html[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,
-html[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {
-    background: rgba(255, 255, 255, 0.08) !important;
-    border-radius: 8px !important;
-}
-
-html[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],
-html[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,
-html[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {
-    background: rgba(255, 255, 255, 0.12) !important;
-    border-radius: 8px !important;
-}
-
-html[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {
-    background: rgba(255, 255, 255, 0.06) !important;
-    border-radius: 8px !important;
-    border: none !important;
-}
-
-html[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {
-    background: rgba(255, 255, 255, 0.14) !important;
-}
-
-html[dark].ytc-ambient-lighting ytd-watch-metadata #description:hover,
-html[dark].ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {
-    background: rgba(255, 255, 255, 0.04) !important;
-    border-radius: 12px !important;
-}
-
-html[dark].ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,
-html[dark].ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,
-html[dark].ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {
-    background: rgba(255, 255, 255, 0.06) !important;
-    border: none !important;
-}
-
-html[dark].ytc-ambient-ready ytd-watch-metadata #title h1,
-html[dark].ytc-ambient-lighting ytd-watch-metadata #title h1 {
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
-}
-
-/* ==========================================================================
-   2. QUY TẮC RIÊNG CHO GIAO DIỆN SÁNG (LIGHT THEME)
-   ========================================================================== */
-
-/* Độ mờ Ambilight trên nền trắng (bão hòa màu xử lý trực tiếp trên canvas nhỏ, 0 CSS filter toàn màn hình) */
-html:not([dark]) #ytc-ambient-spread-canvas {
-    opacity: 0.85;
-}
-
-/* Khi ở đỉnh trang: Masthead trong suốt */
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    border-bottom: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* Khung tìm kiếm Light theme ở đỉnh trang: 100% trong suốt xuyên thấu */
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border-color: rgba(0, 0, 0, 0.15) !important;
-}
-
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {
-    background: transparent !important;
-    background-color: transparent !important;
-    border-color: rgba(0, 0, 0, 0.15) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    color: #0f0f0f !important;
-}
-
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,
-html:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {
-    background: transparent !important;
-    background-color: transparent !important;
-    border: 1px solid rgba(0, 0, 0, 0.15) !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-
-/* KHI CUỘN XUỐNG Ở LIGHT THEME: Masthead TRỞ VỀ MÀU TRẮNG #ffffff (CHUẨN XÁC) */
-html:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,
-html:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {
-    background: #ffffff !important;
-    background-color: #ffffff !important;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.1) !important;
-    transition: background-color 0.25s ease, border-color 0.25s ease;
-}
-
-/* Các thành phần phụ trong Light theme: Màu tối dịu nhẹ trên nền sáng */
-html:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,
-html:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,
-html:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {
-    background: rgba(0, 0, 0, 0.05) !important;
-    border-radius: 8px !important;
-}
-
-html:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],
-html:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,
-html:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {
-    background: rgba(0, 0, 0, 0.08) !important;
-    border-radius: 8px !important;
-}
-
-html:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {
-    background: rgba(0, 0, 0, 0.05) !important;
-    color: #0f0f0f !important;
-    border-radius: 8px !important;
-    border: none !important;
-}
-
-html:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {
-    background: rgba(0, 0, 0, 0.1) !important;
-}
-
-html:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description:hover,
-html:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {
-    background: rgba(0, 0, 0, 0.03) !important;
-    border-radius: 12px !important;
-}
-
-html:not([dark]).ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,
-html:not([dark]).ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,
-html:not([dark]).ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {
-    background: rgba(0, 0, 0, 0.05) !important;
-    border: none !important;
-}
-
-html:not([dark]).ytc-ambient-ready ytd-watch-metadata #title h1,
-html:not([dark]).ytc-ambient-lighting ytd-watch-metadata #title h1 {
-    text-shadow: none !important;
-}
-
-/* Tự động ẩn khi fullscreen hoàn toàn để tiết kiệm 100% GPU */
-html[fullscreen] #ytc-ambient-wrapper,
-ytd-watch-flexy[fullscreen] #ytc-ambient-wrapper,
-.ytp-fullscreen #ytc-ambient-wrapper {
-    display: none !important;
-}
-
-/* Ẩn khi không bật tính năng */
-html:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {
-    display: none !important;
-}
-
-/* ==========================================================================
-   KHÓA NÚT TOÀN MÀN HÌNH KHI ĐANG NẠP LUỒNG PHÁT (BUFFERING FULLSCREEN LOCK)
-   ========================================================================== */
-html.ytc-fs-locked .ytp-fullscreen-button,
-body.ytc-fs-locked .ytp-fullscreen-button {
-    pointer-events: none !important;
-    opacity: 0.35 !important;
-    cursor: not-allowed !important;
-    transition: opacity 0.2s ease;
-}
-
-/* ==========================================================================
-   TRIỆT TIÊU THÔNG BÁO GIÁN ĐOẠN ANTI-ADBLOCK (YOUTUBE SNACKBAR & TOAST & BUBBLE)
-   ========================================================================== */
-yt-bubble-hint-renderer,
-ytd-bubble-hint-renderer,
-.paper-toast-open.yt-notification-action-renderer,
-.toast-button.style-scope.yt-notification-action-renderer,
-.ytp-suggested-action-badge[data-tooltip-target-id*="interrupt" i],
-.ytp-suggested-action-badge-expanded,
-.ytc-dismissed-interruption {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    visibility: hidden !important;
-}
-
-/* Khi bật tính năng tự động đóng banner tiếp thị & khảo sát (autoDismissPromos) */
-html.ytc-auto-dismiss snackbar-container,
-html.ytc-auto-dismiss snackbar-view-model,
-html.ytc-auto-dismiss .ytSnackbarContainerHost,
-html.ytc-auto-dismiss .ytSnackbarContainerSnackbarContainer,
-html.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,
-html.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,
-html.ytc-auto-dismiss ytd-mealbar-promo-renderer,
-html.ytc-auto-dismiss yt-mealbar-promo-renderer,
-html.ytc-auto-dismiss ytd-upsell-dialog-renderer {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    visibility: hidden !important;
-}
-
-/* ==========================================================================
-   KHUNG THÔNG SỐ TRANG & HIỆU NĂNG HỆ THỐNG (WEB PERFORMANCE MONITOR)
-   ========================================================================== */
-.ytc-perf-card {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 10px;
-    padding: 8px;
-    margin-top: 10px;
-    user-select: none;
-    box-sizing: border-box;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
-html:not([dark]) .ytc-perf-card {
-    background: rgba(0, 0, 0, 0.03);
-    border-color: rgba(0, 0, 0, 0.09);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-}
-
-.ytc-perf-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px 8px;
-}
-
-.ytc-perf-item {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    background: rgba(255, 255, 255, 0.03);
-    padding: 6px 8px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    box-sizing: border-box;
-    min-width: 0;
-}
-html:not([dark]) .ytc-perf-item {
-    background: rgba(0, 0, 0, 0.02);
-    border-color: rgba(0, 0, 0, 0.05);
-}
-
-.ytc-perf-label {
-    font-size: 10px;
-    color: var(--yt-spec-text-secondary, #aaa);
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-html:not([dark]) .ytc-perf-label {
-    color: #606060;
-}
-
-.ytc-perf-value {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--yt-spec-text-primary, #fff);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-html:not([dark]) .ytc-perf-value {
-    color: #0f0f0f;
-}
-
-.ytc-stat-accent {
-    color: #3ea6ff !important;
-}
-html:not([dark]) .ytc-stat-accent {
-    color: #065fd4 !important;
-}
-
-.ytc-stat-green {
-    color: #2ba640 !important;
-}
-
-.ytc-stat-yellow {
-    color: #f1c40f !important;
-}
-html:not([dark]) .ytc-stat-yellow {
-    color: #b78103 !important;
-}
-
-.ytc-stat-red {
-    color: #ff4e45 !important;
-}
-html:not([dark]) .ytc-stat-red {
-    color: #cc0000 !important;
-}
-
-/* ==========================================================================
-   CPU TAMER ANIMATION TICK DRIVER (CHỈ CHÈN KHI BẬT)
-   ========================================================================== */
-@keyframes ytcAfTick {
-    0% { order: 0; }
-    100% { order: 1; }
-}
-#ytc-af-tick[id] {
-    visibility: collapse !important;
-    position: fixed !important;
-    display: block !important;
-    top: -100px !important;
-    left: -100px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    outline: 0 !important;
-    border: 0 !important;
-    z-index: -1 !important;
-    width: 0 !important;
-    height: 0 !important;
-    contain: strict !important;
-    pointer-events: none !important;
-    animation: 1ms steps(2, jump-none) 0ms infinite alternate forwards running ytcAfTick !important;
-}
-
-`;
+  var styles_default = '/* ==========================================================================\n   YOUTUBE CUSTOMIZER - TẬP HỢP TOÀN BỘ ĐỊNH KIỂU CSS\n   ========================================================================== */\n\n/* --------------------------------------------------------------------------\n   1. LƯỚI VIDEO TRANG CHỦ & FEED: ÉP 3/4/5 CỘT CHUẨN XÁC\n   (Chỉ kích hoạt trên trang Feed / Kênh để không ảnh hưởng trang xem video)\n   -------------------------------------------------------------------------- */\n@media (min-width: 900px) {\n    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 3 !important;\n        --ytd-rich-grid-posts-per-row: 3 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 4 !important;\n        --ytd-rich-grid-posts-per-row: 4 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 5 !important;\n        --ytd-rich-grid-posts-per-row: 5 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    /* Làm phẳng cấu trúc dòng ytd-rich-grid-row và bảo đảm lưới phẳng #contents căn trái chuẩn */\n    html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents {\n        display: flex !important;\n        flex-wrap: wrap !important;\n        justify-content: flex-start !important;\n    }\n\n    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row,\n    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row > #contents {\n        display: flex !important;\n        flex-wrap: wrap !important;\n        justify-content: flex-start !important;\n        width: 100% !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n}\n\n/* --------------------------------------------------------------------------\n   2. KHUNG XEM TRƯỚC INLINE TRÊN FEED (CHỈ ÁP DỤNG TRÊN FEED ĐANG MỞ)\n   -------------------------------------------------------------------------- */\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row {\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row:hover {\n    z-index: 10 !important;\n    position: relative !important;\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer {\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer:hover,\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[is-hovered],\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[has-preview] {\n    z-index: 20 !important;\n    position: relative !important;\n    overflow: visible !important;\n}\n\n/* z-index vừa đủ để preview nổi lên trên thẻ video khi hover, KHÔNG dùng pointer-events: auto toàn cục */\nhtml.ytc-feed-page #preview,\nhtml.ytc-feed-page ytd-rich-grid-renderer #preview,\nhtml.ytc-feed-page ytd-video-preview,\nhtml.ytc-feed-page #video-preview {\n    z-index: 60 !important;\n    overflow: visible !important;\n}\nhtml.ytc-feed-page ytd-video-preview #media-container,\nhtml.ytc-feed-page ytd-video-preview #player-container,\nhtml.ytc-feed-page ytd-moving-thumbnail-renderer,\nhtml.ytc-feed-page #inline-preview-player {\n    z-index: 60 !important;\n}\n\n/* --------------------------------------------------------------------------\n   3. BỘ LỌC NỘI DUNG: SHORTS, CHƠI GAME, HỘI VIÊN, KHÁM PHÁ, CỘNG ĐỒNG, CLEAN SEARCH\n   (Dùng class đánh dấu trực tiếp, tránh style invalidation storm trên DOM lớn)\n   -------------------------------------------------------------------------- */\n.ytc-hide-shorts ytd-rich-section-renderer.ytc-shelf-shorts,\n.ytc-hide-shorts ytd-rich-shelf-renderer[is-shorts],\n.ytc-hide-shorts ytd-reel-shelf-renderer,\n.ytc-hide-shorts ytd-guide-entry-renderer.ytc-guide-shorts,\n.ytc-hide-shorts ytd-mini-guide-entry-renderer.ytc-guide-shorts,\n.ytc-hide-shorts ytd-guide-entry-renderer a[title="Shorts"],\n.ytc-hide-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],\n.ytc-hide-shorts #endpoint[title="Shorts"],\n.ytc-hide-shorts ytd-mealbar-promo-renderer,\n.ytc-hide-shorts ytd-upsell-dialog-renderer {\n    display: none !important;\n}\n\n.ytc-hide-playables ytd-rich-section-renderer.ytc-shelf-playables,\n.ytc-hide-playables ytd-rich-item-renderer.ytc-item-playables,\n.ytc-hide-playables ytd-rich-shelf-renderer[is-mini-game-card-shelf],\n.ytc-hide-playables ytd-guide-entry-renderer.ytc-guide-playables,\n.ytc-hide-playables ytd-mini-guide-entry-renderer.ytc-guide-playables,\n.ytc-hide-playables ytd-guide-entry-renderer a[title*="Chơi game"],\n.ytc-hide-playables ytd-guide-entry-renderer a[title*="Playables"],\n.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Chơi game"],\n.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Playables"],\n.ytc-hide-playables #endpoint[title*="Chơi game"],\n.ytc-hide-playables #endpoint[title*="Playables"] {\n    display: none !important;\n}\n\n.ytc-hide-members ytd-rich-section-renderer.ytc-shelf-members,\n.ytc-hide-members ytd-rich-item-renderer.ytc-item-members,\n.ytc-hide-members ytd-video-renderer.ytc-item-members,\n.ytc-hide-members ytd-compact-video-renderer.ytc-item-members,\n.ytc-hide-members yt-lockup-view-model.ytc-item-members {\n    display: none !important;\n}\n\n/* Ẩn Danh sách kết hợp (Mixes / Radio) và Danh sách phát (Playlists) trên Feed, Tìm kiếm, Gợi ý và Watch page */\n.ytc-hide-mixes ytd-playlist-renderer,\n.ytc-hide-mixes ytd-compact-playlist-renderer,\n.ytc-hide-mixes ytd-radio-renderer,\n.ytc-hide-mixes ytd-compact-radio-renderer,\n.ytc-hide-mixes ytd-grid-radio-renderer,\n.ytc-hide-mixes ytd-rich-item-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-video-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-compact-video-renderer.ytc-item-mix,\n.ytc-hide-mixes yt-lockup-view-model.ytc-item-mix,\n.ytc-hide-mixes #related ytd-compact-radio-renderer,\n.ytc-hide-mixes #related ytd-compact-playlist-renderer,\n.ytc-hide-mixes #playlist.ytc-item-mix,\n.ytc-hide-mixes ytd-playlist-panel-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-rich-section-renderer.ytc-shelf-mix,\n.ytc-hide-mixes ytd-shelf-renderer.ytc-shelf-mix,\n.ytc-hide-mixes yt-chip-cloud-chip-renderer.ytc-chip-mix,\n.ytc-hide-mixes .ytc-item-mix {\n    display: none !important;\n}\n\n.ytc-hide-explore ytd-rich-section-renderer.ytc-shelf-explore {\n    display: none !important;\n}\n\n.ytc-clean-search ytd-ad-slot-renderer,\n.ytc-clean-search ytd-rich-item-renderer.ytc-item-ad,\n.ytc-clean-search ytd-rich-section-renderer.ytc-shelf-ad,\n.ytc-clean-search ytd-video-renderer.ytc-item-ad {\n    display: none !important;\n}\n\n.ytc-hide-community ytd-rich-section-renderer.ytc-shelf-community,\n.ytc-hide-community ytd-rich-item-renderer.ytc-item-community,\n.ytc-hide-community ytd-post-renderer,\n.ytc-hide-community ytd-backstage-post-renderer,\n.ytc-hide-community ytd-backstage-post-thread-renderer,\nhtml.ytc-feed-page ytd-rich-section-renderer.ytc-shelf-empty {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   4. TRÌNH PHÁT VIDEO: THẺ KẾT THÚC, BANNER & LOGO PREMIUM\n   -------------------------------------------------------------------------- */\n/* Tự động tắt ánh sáng gốc của YouTube khi BẬT Ánh sáng phòng (Ambilight) để chống trùng lặp */\nhtml.ytc-ambient-lighting #cinematics,\nhtml.ytc-ambient-lighting ytd-cinematics-renderer,\nhtml.ytc-ambient-lighting .ytp-ambient-mode-rendering-container {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n.ytc-hide-endscreen .ytp-ce-element,\n.ytc-hide-endscreen .ytp-ce-covering-overlay,\n.ytc-hide-endscreen .ytp-ce-element-show,\n.ytc-hide-endscreen .ytp-ce-video,\n.ytc-hide-endscreen .ytp-ce-playlist,\n.ytc-hide-endscreen .ytp-ce-channel,\n.ytc-hide-endscreen .ytp-ce-subscribe,\n.ytc-hide-endscreen .ytp-cards-button,\n.ytc-hide-endscreen .ytp-cards-teaser,\n.ytc-hide-endscreen .ytp-cards-teaser-box,\n.ytc-hide-endscreen .ytp-card {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n/* Ẩn logo hình mờ kênh ở góc dưới bên phải video */\n.ytc-hide-watermark .annotation-type-custom.iv-branding,\n.ytc-hide-watermark .iv-branding,\n.ytc-hide-watermark .ytp-iv-video-content .iv-branding,\n.ytc-hide-watermark .ytp-branding-logo,\n.ytc-hide-watermark .ytp-featured-channel,\n.ytc-hide-watermark .ytp-branding-element {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* Ẩn sản phẩm gắn thẻ (YouTube Shopping / Shopee affiliate / Merch shelf) */\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-shopping-panel"],\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="shopping"],\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="product"],\n.ytc-hide-shopping ytd-merch-shelf-renderer,\n.ytc-hide-shopping ytd-products-shelf-renderer,\n.ytc-hide-shopping ytd-product-shelf-renderer,\n.ytc-hide-shopping .ytp-shopping-button,\n.ytc-hide-shopping .ytp-featured-product-banner,\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="sản phẩm" i],\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="product" i],\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="shopping" i] {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,\n.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,\n.ytc-auto-dismiss ytd-mealbar-promo-renderer,\n.ytc-auto-dismiss yt-mealbar-promo-renderer,\n.ytc-auto-dismiss ytd-upsell-dialog-renderer,\n.ytc-auto-dismiss ytd-single-option-survey-renderer,\n.ytc-auto-dismiss ytd-in-feed-survey-renderer,\n.ytc-auto-dismiss yt-bubble-hint-renderer,\n.ytc-auto-dismiss .ytc-dismissed-toast {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n:root.ytc-premium-logo #start.ytd-masthead ytd-topbar-logo-renderer,\n:root.ytc-premium-logo ytd-topbar-logo-renderer#logo {\n    margin-left: 0 !important;\n    display: flex !important;\n    align-items: center !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo {\n    padding: 18px 4px 18px 16px !important;\n    display: inline-flex !important;\n    align-items: center !important;\n    box-sizing: content-box !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer,\n:root.ytc-premium-logo ytd-yoodle-renderer ytd-logo,\n:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer * {\n    display: none !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo:not(.ytd-yoodle-renderer),\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo[hidden]:not(.ytd-yoodle-renderer),\n:root.ytc-premium-logo ytd-topbar-logo-renderer > #logo > div > ytd-logo {\n    width: 101px !important;\n    min-width: 101px !important;\n    max-width: 101px !important;\n    height: 20px !important;\n    display: flex !important;\n    align-items: center !important;\n    overflow: visible !important;\n    visibility: visible !important;\n    opacity: 1 !important;\n}\n:root.ytc-premium-logo ytd-logo:not(.ytd-yoodle-renderer) > *:not(.custom-premium-logo) {\n    display: none !important;\n}\nytd-logo, ytd-topbar-logo-renderer {\n    overflow: visible !important;\n}\n:root:not(.ytc-premium-logo) .custom-premium-logo {\n    display: none !important;\n}\n:root.ytc-premium-logo .custom-premium-logo {\n    display: flex !important;\n    align-items: center !important;\n    width: 101px !important;\n    height: 20px !important;\n    color: var(--yt-spec-wordmark-text, var(--yt-spec-text-primary, #0f0f0f)) !important;\n    pointer-events: none;\n    visibility: visible !important;\n    opacity: 1 !important;\n}\nhtml:not([dark]).ytc-premium-logo .custom-premium-logo,\nhtml:not([dark]) .custom-premium-logo,\n:root:not([dark]).ytc-premium-logo .custom-premium-logo {\n    color: var(--yt-spec-wordmark-text, #0f0f0f) !important;\n}\nhtml[dark].ytc-premium-logo .custom-premium-logo,\nhtml[dark] .custom-premium-logo,\n:root[dark].ytc-premium-logo .custom-premium-logo {\n    color: var(--yt-spec-wordmark-text, #f1f1f1) !important;\n}\n.custom-premium-logo svg {\n    width: 101px !important;\n    height: 20px !important;\n    fill: currentColor !important;\n}\n.custom-premium-logo svg #youtube-paths_yt19,\n.custom-premium-logo svg #youtube-paths_yt19 path {\n    fill: currentColor !important;\n}\n\n:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code {\n    display: inline-block !important;\n    font-size: 10px !important;\n    font-weight: 400 !important;\n    font-family: "Roboto", "Arial", sans-serif !important;\n    line-height: 10px !important;\n    color: var(--yt-spec-text-secondary, #909090) !important;\n    margin-top: 14px !important;\n    margin-left: 4px !important;\n    margin-right: 0 !important;\n    margin-bottom: 0 !important;\n    align-self: flex-start !important;\n    vertical-align: top !important;\n    position: relative !important;\n    top: 0 !important;\n    left: 0 !important;\n}\nhtml:not([dark]).ytc-premium-logo ytd-topbar-logo-renderer #country-code,\nhtml:not([dark]) ytd-topbar-logo-renderer #country-code {\n    color: var(--yt-spec-text-secondary, #606060) !important;\n}\nhtml[dark].ytc-premium-logo ytd-topbar-logo-renderer #country-code,\nhtml[dark] ytd-topbar-logo-renderer #country-code {\n    color: var(--yt-spec-text-secondary, #909090) !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code:empty {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   5. GIAO DIỆN CÀI ĐẶT: NÚT BÁNH RĂNG & MENU 4 TAB\n   -------------------------------------------------------------------------- */\n#ytc-settings-btn {\n    order: -1 !important;\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    width: 40px;\n    height: 40px;\n    border-radius: 50%;\n    border: none;\n    background: transparent;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    cursor: pointer;\n    margin-right: 8px;\n    flex-shrink: 0;\n    transition: background-color 0.15s, color 0.15s;\n    position: relative;\n}\n#ytc-settings-btn:hover {\n    background-color: rgba(255, 255, 255, 0.1);\n}\n#ytc-settings-btn svg {\n    width: 24px;\n    height: 24px;\n    stroke: currentColor;\n    display: block;\n}\nhtml:not([dark]) #ytc-settings-btn {\n    color: #0f0f0f !important;\n}\nhtml:not([dark]) #ytc-settings-btn svg {\n    stroke: #0f0f0f !important;\n    color: #0f0f0f !important;\n}\nhtml:not([dark]) #ytc-settings-btn:hover {\n    background-color: rgba(0, 0, 0, 0.08);\n}\nhtml[dark] #ytc-settings-btn {\n    color: #f1f1f1 !important;\n}\nhtml[dark] #ytc-settings-btn svg {\n    stroke: #f1f1f1 !important;\n    color: #f1f1f1 !important;\n}\n\n#ytc-settings-panel {\n    position: fixed;\n    width: 380px;\n    max-height: calc(100vh - 80px);\n    overflow-y: auto;\n    background: var(--yt-spec-brand-background-primary, #282828);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    border-radius: 12px;\n    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.4);\n    padding: 12px;\n    z-index: 9999;\n    font-family: "Roboto", "Arial", sans-serif;\n    font-size: 14px;\n    display: none;\n    flex-direction: column;\n    gap: 6px;\n    user-select: none;\n    border: 1px solid rgba(255, 255, 255, 0.1);\n}\n#ytc-settings-panel::-webkit-scrollbar {\n    width: 4px;\n}\n#ytc-settings-panel::-webkit-scrollbar-thumb {\n    background: rgba(255, 255, 255, 0.2);\n    border-radius: 2px;\n}\n#ytc-settings-panel.open {\n    display: flex;\n}\n\n.ytc-header {\n    font-weight: 600;\n    font-size: 15px;\n    padding: 4px 6px 8px 6px;\n    border-bottom: 1px solid rgba(255, 255, 255, 0.1);\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n}\n.ytc-header-badge {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #ff4e45;\n    background: rgba(255, 78, 69, 0.12);\n    border: 1px solid rgba(255, 78, 69, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    flex-shrink: 0;\n}\nhtml:not([dark]) .ytc-header-badge {\n    color: #cc0000;\n    background: rgba(204, 0, 0, 0.08);\n    border-color: rgba(204, 0, 0, 0.25);\n}\n\n.ytc-tabs {\n    display: flex;\n    align-items: center;\n    gap: 3px;\n    background: rgba(255, 255, 255, 0.06);\n    border-radius: 8px;\n    padding: 3px;\n    margin: 4px 0 6px 0;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-tab-btn {\n    flex: 1 1 0px;\n    width: 0;\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: 3px;\n    padding: 6px 1px;\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 11.5px;\n    font-weight: 500;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: background 0.15s ease, color 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-tab-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-tab-btn.active {\n    background: #f1f1f1;\n    color: #0f0f0f;\n    font-weight: 500;\n}\n.ytc-tab-btn svg {\n    width: 13px;\n    height: 13px;\n    fill: currentColor;\n    flex-shrink: 0;\n}\n.ytc-tab-pane {\n    display: none;\n    flex-direction: column;\n    gap: 4px;\n}\n.ytc-tab-pane.active {\n    display: flex;\n}\n\n.ytc-item {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    padding: 8px 8px;\n    border-radius: 8px;\n    cursor: pointer;\n    transition: background 0.15s;\n}\n.ytc-item:hover {\n    background: rgba(255, 255, 255, 0.08);\n}\n\n.ytc-item-left {\n    display: flex;\n    align-items: center;\n    gap: 12px;\n}\n.ytc-item-left svg {\n    width: 20px;\n    height: 20px;\n    fill: currentColor;\n    opacity: 0.9;\n    flex-shrink: 0;\n}\n.ytc-item-left svg[fill="none"] {\n    fill: none;\n}\n\n.ytc-switch {\n    position: relative;\n    display: inline-block;\n    width: 36px;\n    height: 20px;\n}\n.ytc-switch input {\n    opacity: 0;\n    width: 0;\n    height: 0;\n}\n.ytc-slider {\n    position: absolute;\n    cursor: pointer;\n    top: 0;\n    left: 0;\n    right: 0;\n    bottom: 0;\n    background-color: #606060;\n    border-radius: 20px;\n    transition: background-color 0.2s;\n}\n.ytc-slider:before {\n    position: absolute;\n    content: "";\n    height: 14px;\n    width: 14px;\n    left: 3px;\n    bottom: 3px;\n    background-color: white;\n    border-radius: 50%;\n    transition: transform 0.2s;\n}\n.ytc-switch input:checked + .ytc-slider {\n    background-color: #3ea6ff;\n}\n.ytc-switch input:checked + .ytc-slider:before {\n    transform: translateX(16px);\n}\n\n.ytc-link-badge {\n    display: inline-flex;\n    align-items: center;\n    gap: 4px;\n    padding: 3px 8px;\n    border-radius: 6px;\n    background: rgba(62, 166, 255, 0.12);\n    color: #3ea6ff;\n    font-size: 11.5px;\n    font-weight: 500;\n    transition: all 0.2s ease;\n    border: 1px solid rgba(62, 166, 255, 0.25);\n    user-select: none;\n    flex-shrink: 0;\n}\n.ytc-link-badge svg {\n    flex-shrink: 0;\n}\n.ytc-item:hover .ytc-link-badge {\n    background: #3ea6ff;\n    color: #0f0f0f;\n    border-color: #3ea6ff;\n}\n\n.ytc-cols-group {\n    display: flex;\n    align-items: center;\n    gap: 4px;\n    background: rgba(255, 255, 255, 0.06);\n    padding: 3px;\n    border-radius: 8px;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-col-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 12px;\n    font-weight: 500;\n    padding: 5px 10px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    min-width: 28px;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-col-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-col-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\n.ytc-shortcut-hint {\n    font-size: 12px;\n    color: var(--yt-spec-text-secondary, #aaa);\n    background: rgba(255, 255, 255, 0.04);\n    padding: 8px 10px;\n    border-radius: 6px;\n    line-height: 1.6;\n    margin-top: 4px;\n    border: 1px solid rgba(255, 255, 255, 0.06);\n}\n.ytc-shortcut-hint kbd {\n    background: rgba(255, 255, 255, 0.15);\n    color: var(--yt-spec-text-primary, #fff);\n    padding: 2px 5px;\n    border-radius: 3px;\n    font-family: monospace;\n    font-size: 11px;\n    font-weight: bold;\n}\n\nhtml:not([dark]) #ytc-settings-panel {\n    background: #ffffff;\n    color: #0f0f0f;\n    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.15);\n    border: 1px solid rgba(0, 0, 0, 0.1);\n}\nhtml:not([dark]) .ytc-header {\n    border-bottom: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-tabs {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-tab-btn {\n    color: #606060;\n}\nhtml:not([dark]) .ytc-tab-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-tab-btn.active {\n    background: #0f0f0f;\n    color: #ffffff;\n    font-weight: 500;\n}\nhtml:not([dark]) .ytc-shortcut-hint {\n    background: rgba(0, 0, 0, 0.04);\n    color: #606060;\n    border-color: rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-shortcut-hint kbd {\n    background: rgba(0, 0, 0, 0.1);\n    color: #0f0f0f;\n}\n\n.ytc-divider {\n    height: 1px;\n    background: rgba(255, 255, 255, 0.1);\n    margin: 4px 0;\n}\n\n.ytc-mode-group {\n    display: flex;\n    align-items: center;\n    gap: 4px;\n    background: rgba(255, 255, 255, 0.06);\n    padding: 3px;\n    border-radius: 8px;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-mode-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 12px;\n    font-weight: 500;\n    padding: 5px 9px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-mode-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-mode-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\n/* Định kiểu tường minh cho chế độ Tối (Dark mode) */\nhtml[dark] .ytc-cols-group,\nhtml[dark] .ytc-mode-group {\n    background: rgba(255, 255, 255, 0.06);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\nhtml[dark] .ytc-col-btn,\nhtml[dark] .ytc-mode-btn {\n    color: #aaa;\n    background: transparent;\n}\nhtml[dark] .ytc-col-btn:hover,\nhtml[dark] .ytc-mode-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\nhtml[dark] .ytc-col-btn.active,\nhtml[dark] .ytc-mode-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n}\n\n/* Định kiểu đồng bộ chuẩn xác cho chế độ Sáng (Light mode) */\nhtml:not([dark]) .ytc-cols-group {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-col-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-col-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-col-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\nhtml:not([dark]) .ytc-mode-group {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-mode-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-mode-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-mode-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\n/* Kiểu dáng mục phân giải video (2 tầng & segmented control) */\n.ytc-item-vertical {\n    flex-direction: column !important;\n    align-items: stretch !important;\n    gap: 8px !important;\n}\n.ytc-item-header {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    width: 100%;\n}\n.ytc-quality-badge {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #3ea6ff;\n    background: rgba(62, 166, 255, 0.12);\n    border: 1px solid rgba(62, 166, 255, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    flex-shrink: 0;\n}\nhtml:not([dark]) .ytc-quality-badge {\n    color: #065fd4;\n    background: rgba(6, 95, 212, 0.08);\n    border-color: rgba(6, 95, 212, 0.25);\n}\n.ytc-quality-group {\n    display: flex;\n    width: 100%;\n    gap: 3px;\n    box-sizing: border-box;\n}\n.ytc-quality-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 11px;\n    font-weight: 500;\n    padding: 5px 2px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n    flex: 1;\n    min-width: 0;\n}\n.ytc-quality-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-quality-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\nhtml[dark] .ytc-quality-btn {\n    color: #aaa;\n    background: transparent;\n}\nhtml[dark] .ytc-quality-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\nhtml[dark] .ytc-quality-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n}\n\nhtml:not([dark]) .ytc-quality-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-quality-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-quality-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\n/* Trạng thái vô hiệu hóa của Live Chat row khi video không hỗ trợ chat */\n#ytc-row-chatoverlay.ytc-disabled {\n    opacity: 0.35 !important;\n    pointer-events: none !important;\n    cursor: not-allowed !important;\n}\n/* --------------------------------------------------------------------------\n   FLOATING DROPDOWN MENU (NGÔN NGỮ GIAO DIỆN NỔI TỰ DO NGOÀI KHUNG)\n   -------------------------------------------------------------------------- */\n.ytc-item-lang {\n    position: relative;\n}\n\n.ytc-dropdown {\n    position: relative;\n    user-select: none;\n}\n\n.ytc-dropdown-trigger {\n    display: inline-flex;\n    align-items: center;\n    gap: 6px;\n    padding: 5px 10px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    border-radius: 8px;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 12px;\n    font-weight: 500;\n    font-family: inherit;\n    cursor: pointer;\n    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n    max-width: 175px;\n    outline: none;\n    user-select: none;\n}\n.ytc-dropdown-trigger:hover {\n    background: rgba(255, 255, 255, 0.12);\n    border-color: rgba(255, 255, 255, 0.25);\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);\n}\n.ytc-dropdown-trigger[aria-expanded="true"] {\n    border-color: #3ea6ff;\n    box-shadow: 0 0 0 2px rgba(62, 166, 255, 0.25);\n}\n#ytc-lang-current-label {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n    max-width: 120px;\n}\n.ytc-dropdown-arrow {\n    font-size: 9px;\n    opacity: 0.7;\n    transition: transform 0.2s ease;\n    user-select: none;\n}\n.ytc-dropdown-trigger[aria-expanded="true"] .ytc-dropdown-arrow {\n    transform: rotate(180deg);\n}\n\n/* Floating Menu gắn trực tiếp vào body/documentElement, không bị overflow-y cắt */\n#ytc-lang-menu {\n    position: fixed;\n    display: none;\n    flex-direction: column;\n    min-width: 140px;\n    max-width: 200px;\n    max-height: 240px;\n    overflow-y: auto;\n    background: rgba(36, 36, 36, 0.98);\n    backdrop-filter: blur(20px);\n    -webkit-backdrop-filter: blur(20px);\n    border: 1px solid rgba(255, 255, 255, 0.16);\n    border-radius: 10px;\n    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7);\n    padding: 6px;\n    gap: 2px;\n    z-index: 10000000;\n    user-select: none;\n}\n#ytc-lang-menu.open {\n    display: flex;\n    animation: ytc-lang-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);\n}\n@keyframes ytc-lang-pop {\n    0% {\n        opacity: 0;\n        transform: translateY(-4px) scale(0.97);\n    }\n    100% {\n        opacity: 1;\n        transform: translateY(0) scale(1);\n    }\n}\n\n#ytc-lang-menu::-webkit-scrollbar {\n    width: 4px;\n}\n#ytc-lang-menu::-webkit-scrollbar-thumb {\n    background: rgba(255, 255, 255, 0.22);\n    border-radius: 2px;\n}\n\n#ytc-lang-menu .ytc-dropdown-item {\n    display: flex;\n    align-items: center;\n    padding: 7px 10px;\n    border-radius: 6px;\n    font-size: 12px;\n    font-weight: 500;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    cursor: pointer;\n    transition: background 0.15s ease, color 0.15s ease;\n    white-space: nowrap;\n}\n#ytc-lang-menu .ytc-dropdown-item:hover {\n    background: rgba(255, 255, 255, 0.08);\n}\n#ytc-lang-menu .ytc-dropdown-item.active {\n    background: rgba(62, 166, 255, 0.16);\n    color: #3ea6ff;\n    font-weight: 600;\n}\n\n/* Light theme */\nhtml:not([dark]) .ytc-dropdown-trigger {\n    background: #ffffff;\n    border-color: rgba(0, 0, 0, 0.15);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-dropdown-trigger:hover {\n    background: #f8f8f8;\n    border-color: rgba(0, 0, 0, 0.25);\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) #ytc-lang-menu {\n    background: rgba(255, 255, 255, 0.98);\n    border-color: rgba(0, 0, 0, 0.14);\n    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);\n}\nhtml:not([dark]) #ytc-lang-menu::-webkit-scrollbar-thumb {\n    background: rgba(0, 0, 0, 0.2);\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item {\n    color: #0f0f0f;\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item:hover {\n    background: rgba(0, 0, 0, 0.05);\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item.active {\n    background: rgba(6, 95, 212, 0.08);\n    color: #065fd4;\n}\n\n\n#ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {\n    background: rgba(255, 255, 255, 0.12) !important;\n    color: rgba(255, 255, 255, 0.45) !important;\n    box-shadow: none !important;\n}\nhtml:not([dark]) #ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {\n    background: rgba(0, 0, 0, 0.08) !important;\n    color: rgba(0, 0, 0, 0.38) !important;\n    box-shadow: none !important;\n}\n\nhtml:not([dark]) .ytc-item:hover {\n    background: rgba(0, 0, 0, 0.05);\n}\nhtml:not([dark]) .ytc-divider {\n    background: rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-slider {\n    background-color: #b0b0b0;\n}\nhtml:not([dark]) .ytc-slider:before {\n    background-color: #ffffff;\n}\nhtml:not([dark]) .ytc-switch input:checked + .ytc-slider {\n    background-color: #065fd4;\n}\n\n/* --------------------------------------------------------------------------\n   CHAT OVERLAY TRÊN VIDEO (DANMAKU & STREAMER BOX)\n   -------------------------------------------------------------------------- */\n#ytc-danmaku-container {\n    position: absolute;\n    inset: 0;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none;\n    overflow: hidden;\n    z-index: 35 !important;\n    container-type: inline-size;\n    transition: opacity 0.3s ease;\n    display: none;\n}\n\n.ytc-danmaku-item {\n    position: absolute;\n    left: 100%;\n    white-space: nowrap;\n    font-family: "YouTube Noto", Roboto, Arial, sans-serif !important;\n    font-weight: 700;\n    font-size: 18px;\n    line-height: 1.3;\n    color: #ffffff;\n    text-shadow:\n        1px 1px 2px #000,\n        -1px -1px 2px #000,\n        1px -1px 2px #000,\n        -1px 1px 2px #000,\n        0 0 4px #000;\n    will-change: transform;\n    animation: ytc-danmaku-slide 8.5s linear forwards;\n    display: flex;\n    align-items: center;\n    gap: 6px;\n    pointer-events: none;\n}\n\n@keyframes ytc-danmaku-slide {\n    from {\n        transform: translateX(0);\n    }\n    to {\n        transform: translateX(calc(-100% - 100cqi));\n    }\n}\n\n@supports not (container-type: inline-size) {\n    @keyframes ytc-danmaku-slide {\n        from {\n            transform: translateX(0);\n        }\n        to {\n            transform: translateX(calc(-100% - 100vw));\n        }\n    }\n}\n\n.ytc-chat-author {\n    color: #9ab4c7;\n    font-weight: 600;\n    flex-shrink: 0;\n}\n.ytc-chat-author.mod,\n.ytc-chat-text.mod {\n    color: #3ea6ff !important;\n}\n.ytc-chat-author.member,\n.ytc-chat-text.member {\n    color: #2ba640 !important;\n}\n.ytc-chat-author.owner,\n.ytc-chat-text.owner {\n    color: #ffd600 !important;\n}\n\n.ytc-chat-text {\n    color: #ffffff !important;\n    font-weight: 500;\n}\n\n.ytc-danmaku-item img,\n.ytc-danmaku-item .ytc-chat-text img,\n.ytc-danmaku-item img.emoji,\n.ytc-danmaku-item img.yt-emoji,\n.ytc-danmaku-item .emoji {\n    max-height: 22px !important;\n    max-width: 28px !important;\n    width: auto !important;\n    height: auto !important;\n    vertical-align: -3px !important;\n    margin: 0 2px !important;\n    display: inline-block !important;\n    object-fit: contain !important;\n}\n\n/* ĐIỀU KHIỂN HIỂN THỊ THEO TRẠNG THÁI CONFIG */\nhtml[data-ytc-chat="danmaku"] #ytc-danmaku-container,\nbody[data-ytc-chat="danmaku"] #ytc-danmaku-container {\n    display: block !important;\n}\n\nhtml[data-ytc-chat="streamer"] #ytc-streamer-box,\nbody[data-ytc-chat="streamer"] #ytc-streamer-box {\n    display: flex !important;\n}\n\nhtml[data-ytc-chat="off"] #ytc-danmaku-container,\nbody[data-ytc-chat="off"] #ytc-danmaku-container,\nhtml[data-ytc-chat="streamer"] #ytc-danmaku-container,\nbody[data-ytc-chat="streamer"] #ytc-danmaku-container {\n    display: none !important;\n}\n\nhtml[data-ytc-chat="off"] #ytc-streamer-box,\nbody[data-ytc-chat="off"] #ytc-streamer-box,\nhtml[data-ytc-chat="danmaku"] #ytc-streamer-box,\nbody[data-ytc-chat="danmaku"] #ytc-streamer-box {\n    display: none !important;\n}\n\n/* ==========================================================================\n   QUẢN LÝ KHUNG LIVE CHAT GỐC KHI BẬT OVERLAY\n   - Nếu Chat gốc BẬT: Giữ nguyên cho người dùng chat và hiển thị tự nhiên.\n   - Nếu Chat gốc TẮT (mặc định tắt hoặc người dùng ẩn):\n     + Chưa phóng to: Ẩn gọn off-screen để script lấy data ngầm.\n     + Phóng to Fullscreen: Ẩn triệt để panel bên phải & PHÓNG TO KHUNG VIDEO 100% FULL MÀN HÌNH.\n   ========================================================================== */\n\n/* 1. Giao diện thường (chưa phóng to):\n   Để YouTube xử lý thu gọn tự nhiên (hiện thẻ teaser "Mở bảng điều khiển" gọn gàng),\n   TUYỆT ĐỐI KHÔNG đẩy frame chat gốc ra -9999px để người dùng có thể nhấp mở/đóng bình thường. */\nytd-live-chat-frame[collapsed] #chatframe {\n    display: none !important;\n}\n\n/* 2. Ẩn hoàn toàn cột chat/panel trong Fullscreen (tránh hở khoảng đen 402px bên phải) */\nhtml[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #panels-full-bleed-container,\nbody[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #panels-full-bleed-container,\nhtml[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #chat-container,\nbody[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #chat-container,\nhtml[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] ytd-live-chat-frame#chat,\nbody[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] ytd-live-chat-frame#chat,\nhtml[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] ytd-engagement-panel-section-list-renderer[target-id*="chat" i],\nbody[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] ytd-engagement-panel-section-list-renderer[target-id*="chat" i] {\n    display: none !important;\n    width: 0 !important;\n    min-width: 0 !important;\n    flex: 0 0 0 !important;\n}\n\nhtml[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #full-bleed-container,\nbody[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #full-bleed-container,\nhtml[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #player-full-bleed-container,\nbody[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #player-full-bleed-container {\n    width: 100% !important;\n    max-width: 100% !important;\n    --ytd-watch-flexy-panel-width: 0px !important;\n}\n\n/* 3. Chế độ chạy ngầm Live Chat Replay (giữ iframe sống 2x2px nhưng thu gọn 100% panel & cột đen) */\nhtml.ytc-hide-replay-native-chat #panels-full-bleed-container,\nbody.ytc-hide-replay-native-chat #panels-full-bleed-container,\nhtml.ytc-hide-replay-native-chat ytd-engagement-panel-section-list-renderer[target-id*="chat" i],\nbody.ytc-hide-replay-native-chat ytd-engagement-panel-section-list-renderer[target-id*="chat" i] {\n    width: 0 !important;\n    min-width: 0 !important;\n    max-width: 0 !important;\n    flex: 0 0 0 !important;\n    padding: 0 !important;\n    margin: 0 !important;\n    border: none !important;\n    visibility: hidden !important;\n    pointer-events: none !important;\n    overflow: visible !important;\n}\n\nhtml.ytc-hide-replay-native-chat ytd-watch-flexy[fullscreen] #full-bleed-container,\nbody.ytc-hide-replay-native-chat ytd-watch-flexy[fullscreen] #full-bleed-container,\nhtml.ytc-hide-replay-native-chat ytd-watch-flexy[fullscreen] #player-full-bleed-container,\nbody.ytc-hide-replay-native-chat ytd-watch-flexy[fullscreen] #player-full-bleed-container,\nhtml.ytc-hide-replay-native-chat ytd-watch-flexy[theater] #player-full-bleed-container,\nbody.ytc-hide-replay-native-chat ytd-watch-flexy[theater] #player-full-bleed-container {\n    width: 100% !important;\n    max-width: 100% !important;\n    --ytd-watch-flexy-panel-width: 0px !important;\n}\n\nhtml.ytc-hide-replay-native-chat #chat-container,\nbody.ytc-hide-replay-native-chat #chat-container {\n    width: 0 !important;\n    height: 0 !important;\n    min-width: 0 !important;\n    min-height: 0 !important;\n    margin: 0 !important;\n    padding: 0 !important;\n    border: none !important;\n    overflow: visible !important;\n}\n\nhtml.ytc-hide-replay-native-chat ytd-live-chat-frame#chat,\nbody.ytc-hide-replay-native-chat ytd-live-chat-frame#chat,\nhtml.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-frame,\nbody.ytc-hide-replay-native-chat #panels-full-bleed-container ytd-live-chat-frame {\n    position: fixed !important;\n    bottom: 0 !important;\n    right: 0 !important;\n    width: 2px !important;\n    height: 2px !important;\n    min-width: 0 !important;\n    min-height: 0 !important;\n    max-width: 2px !important;\n    max-height: 2px !important;\n    margin: 0 !important;\n    padding: 0 !important;\n    opacity: 0.001 !important;\n    visibility: visible !important;\n    pointer-events: none !important;\n    overflow: hidden !important;\n    z-index: -9999 !important;\n    display: block !important;\n}\n\nhtml.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe,\nbody.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe {\n    display: block !important;\n    width: 2px !important;\n    height: 2px !important;\n}\n\n\n\n/* Đảm bảo nút Live Chat trên thanh điều khiển YouTube player luôn bấm được */\n.ytp-live-chat-button,\n.ytp-chat-button,\n#chat-container [aria-label*="chat" i],\nytd-live-chat-frame [aria-label*="chat" i] {\n    pointer-events: auto !important;\n    cursor: pointer !important;\n}\n\n\n/* ==========================================================================\n   TÍNH NĂNG ẨN BIỂU TƯỢNG CẢM XÚC TRONG LIVE CHAT (hideChatEmojis)\n   - Ẩn hoàn toàn thẻ ảnh emoji/sticker trong khung chat gốc\n   - Ẩn hoàn toàn các bình luận chỉ chứa icon/emoji không có chữ\n   ========================================================================== */\nhtml.ytc-hide-chat-emojis img.emoji,\nbody.ytc-hide-chat-emojis img.emoji,\nhtml.ytc-hide-chat-emojis img.yt-emoji,\nbody.ytc-hide-chat-emojis img.yt-emoji,\nhtml.ytc-hide-chat-emojis .emoji,\nbody.ytc-hide-chat-emojis .emoji,\nhtml.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer,\nbody.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer {\n    display: none !important;\n}\n\nhtml.ytc-hide-chat-emojis .ytc-emoji-only-msg,\nbody.ytc-hide-chat-emojis .ytc-emoji-only-msg {\n    display: none !important;\n}\n\n/* ==========================================================================\n   TOAST NOTIFICATION (HỖ TRỢ THÔNG BÁO NHẸ NHÀNG)\n   ========================================================================== */\n#ytc-toast-notification {\n    position: fixed;\n    bottom: 28px;\n    left: 50%;\n    transform: translateX(-50%) translateY(20px);\n    background: rgba(18, 18, 18, 0.92);\n    backdrop-filter: blur(12px);\n    -webkit-backdrop-filter: blur(12px);\n    color: #fff;\n    padding: 10px 18px;\n    border-radius: 20px;\n    font-size: 13px;\n    font-weight: 500;\n    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.15);\n    z-index: 999999;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.25s ease, transform 0.25s ease;\n    font-family: "YouTube Sans", "Roboto", sans-serif;\n    white-space: nowrap;\n}\n\n#ytc-toast-notification.ytc-toast-show {\n    opacity: 1;\n    transform: translateX(-50%) translateY(0);\n}\n\nhtml[light] #ytc-toast-notification,\nbody[light] #ytc-toast-notification {\n    background: rgba(255, 255, 255, 0.95);\n    color: #0f0f0f;\n    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.1);\n}\n\n/* Trạng thái disabled cho các mục không hỗ trợ trong menu */\n.ytc-item.ytc-disabled {\n    opacity: 0.55;\n}\n\n.ytc-item.ytc-disabled .ytc-mode-btn:not([data-overlay="off"]) {\n    cursor: not-allowed !important;\n    opacity: 0.45;\n    pointer-events: auto !important;\n}\n\n\n\n/* KHUNG LIVE CHAT BOX (NỀN TRONG SUỐT HUD OVERLAY CHO STREAMER) */\n#ytc-streamer-box {\n    position: absolute;\n    width: 320px;\n    min-height: 120px;\n    max-height: 80%;\n    background: transparent !important;\n    backdrop-filter: none !important;\n    border: none !important;\n    box-shadow: none !important;\n    border-radius: 6px;\n    z-index: 38 !important;\n    overflow: hidden;\n    display: flex;\n    flex-direction: column;\n    pointer-events: auto;\n    box-sizing: border-box;\n    transition: background-color 0.2s ease, box-shadow 0.2s ease, border 0.2s ease;\n    user-select: none;\n}\n\n#ytc-streamer-box.ytc-dragging {\n    transition: none !important;\n    will-change: left, top;\n    user-select: none !important;\n}\n\n#ytc-streamer-box:hover,\n#ytc-streamer-box.ytc-box-initial,\n#ytc-streamer-box.ytc-dragging {\n    background: rgba(0, 0, 0, 0.45) !important;\n    backdrop-filter: blur(4px) !important;\n    border: 1px dashed rgba(255, 255, 255, 0.35) !important;\n    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;\n}\n\n.ytc-box-header {\n    height: 24px;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    padding: 2px 6px;\n    background: rgba(0, 0, 0, 0.75);\n    color: #eee;\n    font-size: 11px;\n    font-weight: 600;\n    cursor: move;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.2s ease;\n    flex-shrink: 0;\n    border-top-left-radius: 6px;\n    border-top-right-radius: 6px;\n}\n\n.ytc-box-title {\n    display: flex;\n    align-items: center;\n    gap: 5px;\n    font-size: 11px;\n    font-weight: 600;\n    color: #fff;\n    user-select: none;\n    letter-spacing: 0.2px;\n}\n\n.ytc-box-title svg {\n    flex-shrink: 0;\n    opacity: 0.9;\n}\n\n.ytc-box-close {\n    background: transparent !important;\n    border: none !important;\n    color: rgba(255, 255, 255, 0.7) !important;\n    cursor: pointer !important;\n    width: 20px !important;\n    height: 20px !important;\n    padding: 0 !important;\n    margin: 0 !important;\n    border-radius: 4px !important;\n    display: flex !important;\n    align-items: center !important;\n    justify-content: center !important;\n    transition: background 0.15s ease, color 0.15s ease !important;\n    outline: none !important;\n    box-shadow: none !important;\n}\n\n.ytc-box-close:hover {\n    background: rgba(255, 255, 255, 0.2) !important;\n    color: #fff !important;\n}\n\n.ytc-box-close svg {\n    display: block;\n}\n\n#ytc-streamer-box:hover .ytc-box-header,\n#ytc-streamer-box.ytc-box-initial .ytc-box-header,\n#ytc-streamer-box.ytc-dragging .ytc-box-header {\n    opacity: 1 !important;\n    pointer-events: auto !important;\n}\n\n#ytc-streamer-box:hover .ytc-box-resize,\n#ytc-streamer-box.ytc-box-initial .ytc-box-resize,\n#ytc-streamer-box.ytc-dragging .ytc-box-resize {\n    opacity: 1 !important;\n    pointer-events: auto !important;\n}\n\n.ytc-box-messages {\n    flex: 1;\n    overflow-y: hidden;\n    display: flex;\n    flex-direction: column;\n    justify-content: flex-end;\n    gap: 3px;\n    padding: 2px 4px;\n    pointer-events: none;\n}\n\n.ytc-box-item {\n    display: flex;\n    align-items: flex-start;\n    flex-shrink: 0 !important;\n    flex-grow: 0 !important;\n    width: 100%;\n    box-sizing: border-box;\n    height: auto !important;\n    min-height: min-content !important;\n    gap: 3px;\n    font-size: 10px;\n    line-height: 1.35;\n    color: #fff;\n    text-shadow:\n        1px 1px 2px #000,\n        -1px -1px 2px #000,\n        1px -1px 2px #000,\n        -1px 1px 2px #000,\n        0 0 3px #000;\n    animation: ytc-fade-in 0.12s ease-out;\n    word-break: break-word;\n    overflow-wrap: break-word;\n}\n\n.ytc-box-avatar {\n    width: 10px;\n    height: 10px;\n    border-radius: 50%;\n    flex-shrink: 0;\n    margin-top: 2px;\n}\n\n.ytc-box-content {\n    flex: 1;\n    min-width: 0;\n    word-break: break-word;\n    overflow-wrap: break-word;\n    line-height: 1.35;\n}\n\n#ytc-streamer-box .ytc-chat-author {\n    color: #b5b5b5 !important;\n    font-weight: 700 !important;\n    flex-shrink: 0;\n}\n#ytc-streamer-box .ytc-chat-author.mod {\n    color: #3ea6ff !important;\n    font-weight: 700 !important;\n}\n#ytc-streamer-box .ytc-chat-author.member {\n    color: #2ba640 !important;\n    font-weight: 700 !important;\n}\n#ytc-streamer-box .ytc-chat-author.owner {\n    color: #ffd600 !important;\n    font-weight: 700 !important;\n}\n\n#ytc-streamer-box .ytc-chat-text {\n    color: #ffffff !important;\n    font-weight: 700 !important;\n}\n\n/* THU NHỎ ICON EMOJI VÀ BADGE BẰNG CỠ CHỮ CHỈ ÁP DỤNG CHO KHUNG NỔI STREAMER */\n#ytc-streamer-box .ytc-box-content img,\n#ytc-streamer-box .ytc-box-item img,\n#ytc-streamer-box img.emoji,\n#ytc-streamer-box img.yt-emoji,\n#ytc-streamer-box .emoji {\n    max-height: 10px !important;\n    width: auto !important;\n    max-width: 12px !important;\n    height: auto !important;\n    vertical-align: -1px !important;\n    display: inline-block !important;\n    object-fit: contain !important;\n    margin: 0 1px !important;\n}\n\n.ytc-box-badge {\n    display: inline-flex;\n    align-items: center;\n    vertical-align: -1px;\n    margin: 0 2px;\n}\n.ytc-box-badge.ytc-badge-mod,\n.ytc-box-badge.ytc-badge-owner {\n    display: inline-flex !important;\n    align-items: center !important;\n    justify-content: center !important;\n    vertical-align: -1px !important;\n    margin: 0 1px !important;\n}\n.ytc-box-badge svg.ytc-mod-icon,\n.ytc-badge-mod,\n.ytc-mod-icon {\n    display: inline-block !important;\n    width: 10px !important;\n    height: 10px !important;\n    fill: #3ea6ff !important;\n    vertical-align: -1px !important;\n}\n.ytc-box-badge svg.ytc-owner-icon,\n.ytc-badge-owner,\n.ytc-owner-icon {\n    display: inline-block !important;\n    width: 10px !important;\n    height: 10px !important;\n    fill: #ffd600 !important;\n    vertical-align: -1px !important;\n}\n.ytc-box-badge img {\n    width: 10px !important;\n    height: 10px !important;\n    max-width: 10px !important;\n    max-height: 10px !important;\n    display: inline-block !important;\n    vertical-align: -1px !important;\n    object-fit: contain !important;\n}\n\n.ytc-box-resize {\n    position: absolute;\n    right: 2px;\n    bottom: 2px;\n    width: 10px;\n    height: 10px;\n    cursor: nwse-resize;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.2s ease;\n    border-right: 2px solid rgba(255, 255, 255, 0.6);\n    border-bottom: 2px solid rgba(255, 255, 255, 0.6);\n}\n\n#ytc-streamer-box:hover .ytc-box-resize,\n#ytc-streamer-box.ytc-box-initial .ytc-box-resize {\n    opacity: 1;\n    pointer-events: auto;\n}\n\n/* HIỆU ỨNG XUẤT HIỆN MƯỢT MÀ, KHÔNG DÙNG TRANSLATE-Y GÂY GIẬT LAG KHUNG HÌNH */\n@keyframes ytc-fade-in {\n    from { opacity: 0; }\n    to { opacity: 1; }\n}\n\n/* TỰ ĐỘNG CÂN ĐỐI TỶ LỆ KÍCH THƯỚC CHỮ KHI PHÓNG TO TOÀN MÀN HÌNH (FULLSCREEN / ZOOM) */\n.ytp-fullscreen .ytc-danmaku-item {\n    font-size: 25px !important;\n}\n.ytp-fullscreen .ytc-danmaku-item img,\n.ytp-fullscreen .ytc-danmaku-item .ytc-chat-text img,\n.ytp-fullscreen .ytc-danmaku-item img.emoji,\n.ytp-fullscreen .ytc-danmaku-item img.yt-emoji,\n.ytp-fullscreen .ytc-danmaku-item .emoji {\n    max-height: 28px !important;\n    max-width: 36px !important;\n    vertical-align: -4px !important;\n}\n\n/* ==========================================================================\n   ONBOARDING TOOLTIP KHI CÀI ĐẶT LẦN ĐẦU (FIRST-TIME USER EXPERIENCE)\n   ========================================================================== */\n#ytc-onboarding-tip {\n    position: fixed;\n    z-index: 100000;\n    width: 280px;\n    background: #18181b;\n    border: 1px solid rgba(255, 0, 51, 0.6);\n    border-radius: 10px;\n    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);\n    color: #fff;\n    padding: 12px 14px;\n    font-family: Roboto, Arial, sans-serif;\n    user-select: none;\n    box-sizing: border-box;\n    animation: ytc-fade-in 0.12s ease-out;\n}\n\n.ytc-onboarding-arrow {\n    position: absolute;\n    top: -6px;\n    right: 18px;\n    width: 10px;\n    height: 10px;\n    background: #18181b;\n    border-left: 1px solid rgba(255, 0, 51, 0.6);\n    border-top: 1px solid rgba(255, 0, 51, 0.6);\n    transform: rotate(45deg);\n}\n\n.ytc-onboarding-header {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    margin-bottom: 6px;\n}\n\n.ytc-onboarding-badge {\n    font-size: 10px;\n    font-weight: 700;\n    background: #ff0033;\n    color: #fff;\n    padding: 2px 6px;\n    border-radius: 4px;\n    letter-spacing: 0.5px;\n}\n\n.ytc-onboarding-close {\n    background: transparent;\n    border: none;\n    color: #aaa;\n    font-size: 13px;\n    cursor: pointer;\n    padding: 2px 4px;\n    line-height: 1;\n    border-radius: 4px;\n    transition: color 0.1s;\n}\n.ytc-onboarding-close:hover {\n    color: #fff;\n}\n\n.ytc-onboarding-title {\n    font-size: 13px;\n    font-weight: 700;\n    color: #fff;\n    line-height: 1.35;\n    margin-bottom: 4px;\n}\n\n.ytc-onboarding-desc {\n    font-size: 11.5px;\n    color: #ccc;\n    line-height: 1.4;\n    margin-bottom: 10px;\n}\n\n.ytc-onboarding-footer {\n    display: flex;\n    justify-content: flex-end;\n}\n\n.ytc-onboarding-btn {\n    background: #ff0033;\n    color: #fff;\n    border: none;\n    padding: 5px 14px;\n    font-size: 11.5px;\n    font-weight: 600;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: background-color 0.15s;\n}\n.ytc-onboarding-btn:hover {\n    background: #cc0029;\n}\n\n/* --------------------------------------------------------------------------\n   CHẾ ĐỘ CHỈ PHÁT ÂM THANH (RADIO / AUDIO ONLY)\n   -------------------------------------------------------------------------- */\nhtml.ytc-audio-only #movie_player video,\nbody.ytc-audio-only #movie_player video {\n    opacity: 0 !important;\n    pointer-events: auto !important;\n}\n\n#ytc-audio-only-badge {\n    position: absolute;\n    top: 50%;\n    left: 50%;\n    transform: translate(-50%, -50%);\n    text-align: center;\n    pointer-events: none;\n    user-select: none;\n    z-index: 30;\n    font-family: "YouTube Sans", Roboto, sans-serif;\n    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);\n    width: 90%;\n    max-width: 650px;\n}\n\n.ytc-audio-badge-title {\n    color: #ffffff;\n    font-size: clamp(22px, 2.5vw, 30px);\n    font-weight: 600;\n    letter-spacing: 0.4px;\n    line-height: 1.35;\n}\n\n.ytc-audio-badge-sub {\n    color: rgba(255, 255, 255, 0.65);\n    font-size: clamp(15px, 1.4vw, 19px);\n    font-weight: 400;\n    margin-top: 10px;\n    line-height: 1.4;\n}\n\n/* --------------------------------------------------------------------------\n   TẮT CHIA ĐOẠN VIDEO (DISABLE CHAPTERS & SEAMLESS PROGRESS BAR / HEATMAP)\n   -------------------------------------------------------------------------- */\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-container,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-container,\nhtml.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,\nbody.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy {\n    display: none !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] {\n    margin-right: 0 !important;\n    padding-right: 4px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list {\n    margin-right: -4px !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] {\n    margin-right: 0 !important;\n    padding-right: 3px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list {\n    margin-right: -3px !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] {\n    margin-right: 0 !important;\n    padding-right: 2px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list {\n    margin-right: -2px !important;\n}\n\n/* Chặn nổi bật từng đoạn chapter / từng đoạn sóng heatmap khi di chuột */\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,\nhtml.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nhtml.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect {\n    transform: none !important;\n    bottom: 0 !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,\nhtml.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,\nhtml.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list {\n    transform: scaleY(1) !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,\nbody.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,\nhtml.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover,\nbody.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover {\n    bottom: 0 !important;\n}\n\nhtml.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg,\nbody.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg {\n    outline: none !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap),\nbody.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap) {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   TAB 5: THÔNG TIN, NHÀ PHÁT TRIỂN & ỦNG HỘ\n   -------------------------------------------------------------------------- */\n.ytc-item-text-group {\n    display: flex;\n    flex-direction: column;\n    gap: 2px;\n    text-align: left;\n    min-width: 0;\n}\n.ytc-item-main-text {\n    font-size: 13.5px;\n    font-weight: 500;\n    color: inherit;\n    line-height: 1.2;\n}\n.ytc-item-sub-text {\n    font-size: 11px;\n    color: #888;\n    line-height: 1.2;\n}\nhtml:not([dark]) .ytc-item-sub-text {\n    color: #606060;\n}\n\n.ytc-info-card {\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    border-radius: 8px;\n    padding: 8px 10px;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 8px;\n    margin-top: 4px;\n}\nhtml:not([dark]) .ytc-info-card {\n    background: rgba(0, 0, 0, 0.02);\n    border-color: rgba(0, 0, 0, 0.08);\n}\n.ytc-info-title-wrap {\n    display: flex;\n    align-items: center;\n    gap: 6px;\n    min-width: 0;\n}\n.ytc-info-title {\n    font-weight: 600;\n    font-size: 13.5px;\n    white-space: nowrap;\n}\n.ytc-info-version {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #ff4e45;\n    background: rgba(255, 78, 69, 0.12);\n    border: 1px solid rgba(255, 78, 69, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    white-space: nowrap;\n}\nhtml:not([dark]) .ytc-info-version {\n    color: #cc0000;\n    background: rgba(204, 0, 0, 0.08);\n    border-color: rgba(204, 0, 0, 0.25);\n}\n.ytc-update-btn {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: 5px;\n    padding: 5px 10px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.12);\n    color: #eee;\n    border-radius: 6px;\n    font-size: 11.5px;\n    font-weight: 500;\n    cursor: pointer;\n    transition: all 0.2s ease;\n    white-space: nowrap;\n    flex-shrink: 0;\n}\n.ytc-update-btn:hover {\n    background: rgba(255, 255, 255, 0.15);\n    color: #fff;\n    border-color: rgba(255, 255, 255, 0.2);\n}\n.ytc-update-btn svg {\n    width: 13px;\n    height: 13px;\n    fill: currentColor;\n    flex-shrink: 0;\n}\n.ytc-update-btn.ytc-btn-loading {\n    opacity: 0.8;\n    cursor: wait;\n}\n.ytc-update-btn.ytc-btn-success {\n    background: rgba(46, 204, 113, 0.15) !important;\n    color: #2ecc71 !important;\n    border-color: rgba(46, 204, 113, 0.35) !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-success {\n    background: rgba(39, 174, 96, 0.1) !important;\n    color: #27ae60 !important;\n    border-color: rgba(39, 174, 96, 0.3) !important;\n}\n.ytc-update-btn.ytc-btn-has-update {\n    background: rgba(62, 166, 255, 0.12) !important;\n    color: #3ea6ff !important;\n    border: 1px solid rgba(62, 166, 255, 0.25) !important;\n    cursor: pointer !important;\n}\n.ytc-update-btn.ytc-btn-has-update:hover {\n    background: #3ea6ff !important;\n    color: #0f0f0f !important;\n    border-color: #3ea6ff !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-has-update {\n    background: rgba(6, 95, 212, 0.08) !important;\n    color: #065fd4 !important;\n    border-color: rgba(6, 95, 212, 0.25) !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-has-update:hover {\n    background: #065fd4 !important;\n    color: #ffffff !important;\n    border-color: #065fd4 !important;\n}\nhtml:not([dark]) .ytc-update-btn {\n    background: rgba(0, 0, 0, 0.05);\n    border-color: rgba(0, 0, 0, 0.1);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-update-btn:hover {\n    background: rgba(0, 0, 0, 0.1);\n}\n\n/* ==========================================================================\n   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) TỰ ĐỘNG TỐI ƯU\n   ========================================================================== */\n/* ==========================================================================\n   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) FULL-SCREEN CINEMA\n   - 4-Border Edge Bleeding: Khung màu ăn khớp 100% mép viền video tiếp giáp\n   - Vertical Glow Columns: Dải màu dọc lan sâu xuống giữa trang (chuẩn Ảnh 4)\n   - Zero Horizontal Scrollbar: Triệt tiêu hoàn toàn thanh cuộn ngang\n   - Masthead Translucent: Trong suốt xuyên thấu ở đỉnh trang, đen lại khi cuộn\n   - OLED Depth Shadow & Glass UI: Giao diện kính mờ sang trọng, video nổi bật\n   ========================================================================== */\n\n/* Chỉ chống tràn ngang khi bật Ambilight để không ép layout root toàn cục */\nhtml.ytc-ambient-lighting,\nhtml.ytc-ambient-lighting body {\n    overflow-x: clip !important;\n}\n\nhtml.ytc-ambient-lighting ytd-app,\nhtml.ytc-ambient-lighting #page-manager,\nhtml.ytc-ambient-lighting ytd-watch-flexy {\n    overflow-x: clip !important;\n    max-width: 100% !important;\n}\n\n/* Khi tính năng TẮT (không có class ytc-ambient-lighting): Triệt tiêu 100% hiển thị Ambilight */\nhtml:not(.ytc-ambient-lighting) #ytc-ambient-wrapper,\nbody:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {\n    display: none !important;\n    opacity: 0 !important;\n    visibility: hidden !important;\n    pointer-events: none !important;\n}\n\n#ytc-ambient-wrapper {\n    position: absolute !important;\n    top: -56px !important;\n    left: 0 !important;\n    right: 0 !important;\n    width: 100% !important;\n    height: 1150px !important;\n    pointer-events: none !important;\n    z-index: 0 !important;\n    overflow: hidden !important;\n    contain: paint !important;\n    opacity: 0;\n    transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);\n}\n\nhtml.ytc-ambient-lighting #ytc-ambient-wrapper.ytc-ambient-active {\n    opacity: 1;\n}\n\n/* Lớp Canvas Ambilight: Canvas đã làm mờ trước ở độ phân giải nhỏ để GPU chỉ scale nhẹ */\n#ytc-ambient-spread-canvas {\n    position: absolute !important;\n    inset: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none !important;\n    opacity: 0.92;\n}\n\n/* Chỉ ẩn Ambilight mặc định của YouTube khi BẬT Ánh sáng phòng của script để tránh xung đột */\nhtml.ytc-ambient-lighting #cinematic-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #cinematic-container {\n    display: none !important;\n}\n\n/* Giữ nguyên hình dạng gốc của #movie_player để trình duyệt ưu tiên Hardware Video Overlay khi phóng to */\nhtml[fullscreen] #movie_player,\n.ytp-fullscreen #movie_player {\n    border-radius: 0 !important;\n    box-shadow: none !important;\n    border: none !important;\n    outline: none !important;\n}\n\n/* Phủ dải đen khi toàn màn hình bằng bản nền mờ siêu nhẹ; video chính giữ nguyên tỷ lệ & hardware overlay */\n#movie_player.ytc-letterbox-backdrop-active {\n    background: #000 !important;\n}\n#movie_player.ytc-letterbox-backdrop-active > .ytc-letterbox-backdrop {\n    position: absolute !important;\n    inset: -4% !important;\n    z-index: 0 !important;\n    width: 108% !important;\n    height: 108% !important;\n    object-fit: fill !important;\n    opacity: 0.42 !important;\n    pointer-events: none !important;\n}\n#movie_player.ytc-letterbox-backdrop-active > .html5-video-container {\n    z-index: 1 !important;\n}\n\n/* Làm trong suốt các khung chứa video, cột nội dung & bình luận để ánh sáng xuyên thấu sâu xuống trang */\nhtml.ytc-ambient-lighting ytd-watch-flexy,\nhtml.ytc-ambient-lighting ytd-watch-flexy #columns,\nhtml.ytc-ambient-lighting ytd-watch-flexy #primary,\nhtml.ytc-ambient-lighting ytd-watch-flexy #primary-inner,\nhtml.ytc-ambient-lighting ytd-watch-flexy #secondary,\nhtml.ytc-ambient-lighting ytd-watch-flexy #secondary-inner,\nhtml.ytc-ambient-lighting ytd-watch-flexy #panels,\nhtml.ytc-ambient-lighting ytd-watch-flexy #playlist,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container-outer,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container-inner,\nhtml.ytc-ambient-lighting #full-bleed-container,\nhtml.ytc-ambient-lighting #player-full-bleed-container,\nhtml.ytc-ambient-lighting #player-theater-container,\nhtml.ytc-ambient-lighting #below,\nhtml.ytc-ambient-lighting ytd-comments,\nhtml.ytc-ambient-lighting #comments,\nhtml.ytc-ambient-lighting ytd-item-section-renderer#sections {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    outline: none !important;\n}\n\n/* Đảm bảo cột nội dung và khung video nổi trên tầng ambient light */\nhtml.ytc-ambient-lighting ytd-watch-flexy #columns,\nhtml.ytc-ambient-lighting ytd-watch-flexy #full-bleed-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-theater-container {\n    z-index: 1 !important;\n}\n\n/* Playlist / Danh sách kết hợp: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer {\n    --yt-spec-base-background: transparent !important;\n    --yt-spec-raised-background: transparent !important;\n    --yt-spec-menu-background: transparent !important;\n    --yt-spec-additive-background: transparent !important;\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n}\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #container.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #header,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer .header.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #header.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer .playlist-items,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer iron-list,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items-container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #contents,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #playlist-actions,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #content,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer a#wc-endpoint,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer .yt-lockup-view-model-wiz {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Dải Filter Chips: Nền trong suốt */\nhtml.ytc-ambient-lighting yt-related-chip-cloud-renderer,\nhtml.ytc-ambient-lighting yt-chip-cloud-renderer,\nhtml.ytc-ambient-lighting #chip-bar,\nhtml.ytc-ambient-lighting iron-selector#chips,\nhtml.ytc-ambient-lighting #chips.yt-chip-cloud-renderer,\nhtml.ytc-ambient-lighting #chips.iron-selector {\n    background: transparent !important;\n    background-color: transparent !important;\n}\n\n/* Description box: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */\nhtml.ytc-ambient-lighting ytd-watch-metadata #description,\nhtml.ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata,\nhtml.ytc-ambient-lighting #description-inner,\nhtml.ytc-ambient-lighting ytd-expandable-metadata-renderer,\nhtml.ytc-ambient-lighting #description-and-actions,\nhtml.ytc-ambient-lighting ytd-text-inline-expander {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* ==========================================================================\n   1. QUY TẮC RIÊNG CHO GIAO DIỆN TỐI (DARK THEME)\n   ========================================================================== */\n\n/* Khi ở đỉnh trang: Masthead trong suốt cho ánh sáng xuyên qua */\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Khung tìm kiếm Dark theme ở đỉnh trang */\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    border-color: rgba(255, 255, 255, 0.15) !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {\n    background: transparent !important;\n    background-color: transparent !important;\n    border-color: rgba(255, 255, 255, 0.15) !important;\n    box-shadow: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {\n    background: transparent !important;\n    color: #fff !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {\n    background: transparent !important;\n    border: 1px solid rgba(255, 255, 255, 0.15) !important;\n}\n\n/* KHI CUỘN XUỐNG Ở DARK THEME: Masthead quay về màu ĐEN #0f0f0f */\nhtml[dark].ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,\nhtml[dark].ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {\n    background: #0f0f0f !important;\n    background-color: #0f0f0f !important;\n    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;\n    transition: background-color 0.25s ease, border-color 0.25s ease;\n}\n\n/* Các thành phần phụ trong Dark theme */\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {\n    background: rgba(255, 255, 255, 0.08) !important;\n    border-radius: 8px !important;\n}\n\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {\n    background: rgba(255, 255, 255, 0.12) !important;\n    border-radius: 8px !important;\n}\n\nhtml[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {\n    background: rgba(255, 255, 255, 0.06) !important;\n    border-radius: 8px !important;\n    border: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {\n    background: rgba(255, 255, 255, 0.14) !important;\n}\n\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #description:hover,\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {\n    background: rgba(255, 255, 255, 0.04) !important;\n    border-radius: 12px !important;\n}\n\nhtml[dark].ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,\nhtml[dark].ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,\nhtml[dark].ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {\n    background: rgba(255, 255, 255, 0.06) !important;\n    border: none !important;\n}\n\nhtml[dark].ytc-ambient-ready ytd-watch-metadata #title h1,\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #title h1 {\n    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);\n}\n\n/* ==========================================================================\n   2. QUY TẮC RIÊNG CHO GIAO DIỆN SÁNG (LIGHT THEME)\n   ========================================================================== */\n\n/* Độ mờ Ambilight trên nền trắng (bão hòa màu xử lý trực tiếp trên canvas nhỏ, 0 CSS filter toàn màn hình) */\nhtml:not([dark]) #ytc-ambient-spread-canvas {\n    opacity: 0.85;\n}\n\n/* Khi ở đỉnh trang: Masthead trong suốt */\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Khung tìm kiếm Light theme ở đỉnh trang: 100% trong suốt xuyên thấu */\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n    border-color: rgba(0, 0, 0, 0.15) !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {\n    background: transparent !important;\n    background-color: transparent !important;\n    border-color: rgba(0, 0, 0, 0.15) !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    color: #0f0f0f !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: 1px solid rgba(0, 0, 0, 0.15) !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* KHI CUỘN XUỐNG Ở LIGHT THEME: Masthead TRỞ VỀ MÀU TRẮNG #ffffff (CHUẨN XÁC) */\nhtml:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,\nhtml:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {\n    background: #ffffff !important;\n    background-color: #ffffff !important;\n    border-bottom: 1px solid rgba(0, 0, 0, 0.1) !important;\n    transition: background-color 0.25s ease, border-color 0.25s ease;\n}\n\n/* Các thành phần phụ trong Light theme: Màu tối dịu nhẹ trên nền sáng */\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {\n    background: rgba(0, 0, 0, 0.05) !important;\n    border-radius: 8px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {\n    background: rgba(0, 0, 0, 0.08) !important;\n    border-radius: 8px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {\n    background: rgba(0, 0, 0, 0.05) !important;\n    color: #0f0f0f !important;\n    border-radius: 8px !important;\n    border: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {\n    background: rgba(0, 0, 0, 0.1) !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description:hover,\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {\n    background: rgba(0, 0, 0, 0.03) !important;\n    border-radius: 12px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,\nhtml:not([dark]).ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,\nhtml:not([dark]).ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {\n    background: rgba(0, 0, 0, 0.05) !important;\n    border: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-ready ytd-watch-metadata #title h1,\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #title h1 {\n    text-shadow: none !important;\n}\n\n/* Tự động ẩn khi fullscreen hoàn toàn để tiết kiệm 100% GPU */\nhtml[fullscreen] #ytc-ambient-wrapper,\nytd-watch-flexy[fullscreen] #ytc-ambient-wrapper,\n.ytp-fullscreen #ytc-ambient-wrapper {\n    display: none !important;\n}\n\n/* Ẩn khi không bật tính năng */\nhtml:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {\n    display: none !important;\n}\n\n/* ==========================================================================\n   KHÓA NÚT TOÀN MÀN HÌNH KHI ĐANG NẠP LUỒNG PHÁT (BUFFERING FULLSCREEN LOCK)\n   ========================================================================== */\nhtml.ytc-fs-locked .ytp-fullscreen-button,\nbody.ytc-fs-locked .ytp-fullscreen-button {\n    pointer-events: none !important;\n    opacity: 0.35 !important;\n    cursor: not-allowed !important;\n    transition: opacity 0.2s ease;\n}\n\n/* ==========================================================================\n   TRIỆT TIÊU THÔNG BÁO GIÁN ĐOẠN ANTI-ADBLOCK (YOUTUBE SNACKBAR & TOAST & BUBBLE)\n   ========================================================================== */\nyt-bubble-hint-renderer,\nytd-bubble-hint-renderer,\n.paper-toast-open.yt-notification-action-renderer,\n.toast-button.style-scope.yt-notification-action-renderer,\n.ytp-suggested-action-badge[data-tooltip-target-id*="interrupt" i],\n.ytp-suggested-action-badge-expanded,\n.ytc-dismissed-interruption {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* Khi bật tính năng tự động đóng banner tiếp thị & khảo sát (autoDismissPromos) */\nhtml.ytc-auto-dismiss snackbar-container,\nhtml.ytc-auto-dismiss snackbar-view-model,\nhtml.ytc-auto-dismiss .ytSnackbarContainerHost,\nhtml.ytc-auto-dismiss .ytSnackbarContainerSnackbarContainer,\nhtml.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,\nhtml.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,\nhtml.ytc-auto-dismiss ytd-mealbar-promo-renderer,\nhtml.ytc-auto-dismiss yt-mealbar-promo-renderer,\nhtml.ytc-auto-dismiss ytd-upsell-dialog-renderer {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* ==========================================================================\n   KHUNG THÔNG SỐ TRANG & HIỆU NĂNG HỆ THỐNG (WEB PERFORMANCE MONITOR)\n   ========================================================================== */\n.ytc-perf-card {\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.09);\n    border-radius: 10px;\n    padding: 8px;\n    margin-top: 10px;\n    user-select: none;\n    box-sizing: border-box;\n    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);\n}\nhtml:not([dark]) .ytc-perf-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.09);\n    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);\n}\n\n.ytc-perf-grid {\n    display: grid;\n    grid-template-columns: repeat(2, 1fr);\n    gap: 6px 8px;\n}\n\n.ytc-perf-item {\n    display: flex;\n    flex-direction: column;\n    gap: 3px;\n    background: rgba(255, 255, 255, 0.03);\n    padding: 6px 8px;\n    border-radius: 6px;\n    border: 1px solid rgba(255, 255, 255, 0.05);\n    box-sizing: border-box;\n    min-width: 0;\n}\nhtml:not([dark]) .ytc-perf-item {\n    background: rgba(0, 0, 0, 0.02);\n    border-color: rgba(0, 0, 0, 0.05);\n}\n\n.ytc-perf-label {\n    font-size: 10px;\n    color: var(--yt-spec-text-secondary, #aaa);\n    font-weight: 500;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\nhtml:not([dark]) .ytc-perf-label {\n    color: #606060;\n}\n\n.ytc-perf-value {\n    font-size: 12px;\n    font-weight: 600;\n    color: var(--yt-spec-text-primary, #fff);\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\nhtml:not([dark]) .ytc-perf-value {\n    color: #0f0f0f;\n}\n\n.ytc-stat-accent {\n    color: #3ea6ff !important;\n}\nhtml:not([dark]) .ytc-stat-accent {\n    color: #065fd4 !important;\n}\n\n.ytc-stat-green {\n    color: #2ba640 !important;\n}\n\n.ytc-stat-yellow {\n    color: #f1c40f !important;\n}\nhtml:not([dark]) .ytc-stat-yellow {\n    color: #b78103 !important;\n}\n\n.ytc-stat-red {\n    color: #ff4e45 !important;\n}\nhtml:not([dark]) .ytc-stat-red {\n    color: #cc0000 !important;\n}\n\n/* ==========================================================================\n   CPU TAMER ANIMATION TICK DRIVER (CHỈ CHÈN KHI BẬT)\n   ========================================================================== */\n@keyframes ytcAfTick {\n    0% { order: 0; }\n    100% { order: 1; }\n}\n#ytc-af-tick[id] {\n    visibility: collapse !important;\n    position: fixed !important;\n    display: block !important;\n    top: -100px !important;\n    left: -100px !important;\n    margin: 0 !important;\n    padding: 0 !important;\n    outline: 0 !important;\n    border: 0 !important;\n    z-index: -1 !important;\n    width: 0 !important;\n    height: 0 !important;\n    contain: strict !important;\n    pointer-events: none !important;\n    animation: 1ms steps(2, jump-none) 0ms infinite alternate forwards running ytcAfTick !important;\n}\n\n';
 
   // src/index.js
   init_config();
   init_utils();
+  init_nativeTimers();
 
   // src/features/index.js
   init_grid();
@@ -9942,6 +7726,7 @@ html:not([dark]) .ytc-stat-red {
   // src/features/logo.js
   init_utils();
   init_config();
+  init_nativeTimers();
   init_grid();
   var logoObserver = null;
   var logoRetryInterval = null;
@@ -10000,7 +7785,7 @@ html:not([dark]) .ytc-stat-red {
       logoObserver = null;
     }
     if (logoRetryInterval !== null) {
-      clearInterval(logoRetryInterval);
+      nativeClearInterval(logoRetryInterval);
       logoRetryInterval = null;
     }
   }
@@ -10045,7 +7830,7 @@ html:not([dark]) .ytc-stat-red {
     else whenElement("ytd-masthead", attach);
     if (logoRetryInterval === null) {
       let retryCount = 0;
-      logoRetryInterval = setInterval(() => {
+      logoRetryInterval = nativeSetInterval(() => {
         if (!currentConfig.premiumLogo) {
           clearLogoObserver();
           return;
@@ -10053,7 +7838,7 @@ html:not([dark]) .ytc-stat-red {
         retryCount++;
         scheduleLogoScan(document);
         if (retryCount >= 6 && document.querySelector("ytd-topbar-logo-renderer .custom-premium-logo") || retryCount >= 10) {
-          clearInterval(logoRetryInterval);
+          nativeClearInterval(logoRetryInterval);
           logoRetryInterval = null;
         }
       }, 300);
@@ -10391,6 +8176,7 @@ html:not([dark]) .ytc-stat-red {
   }
 
   // src/player/letterboxBackdrop.js
+  init_nativeTimers();
   var CANVAS_WIDTH = 48;
   var CANVAS_HEIGHT = 27;
   var UPDATE_INTERVAL_MS = 2e3;
@@ -10441,7 +8227,7 @@ html:not([dark]) .ytc-stat-red {
   }
   function stopTimer() {
     if (updateTimer !== null) {
-      clearInterval(updateTimer);
+      nativeClearInterval(updateTimer);
       updateTimer = null;
     }
   }
@@ -10521,7 +8307,7 @@ html:not([dark]) .ytc-stat-red {
     drawFrame();
     const video = player.querySelector("video.html5-main-video") || player.querySelector("video");
     if (activePlayer && updateTimer === null && video && !video.paused && !video.ended) {
-      updateTimer = setInterval(drawFrame, UPDATE_INTERVAL_MS);
+      updateTimer = nativeSetInterval(drawFrame, UPDATE_INTERVAL_MS);
     } else if (video && (video.paused || video.ended)) {
       stopTimer();
     }
@@ -10549,22 +8335,204 @@ html:not([dark]) .ytc-stat-red {
   // src/player/autoLive.js
   init_config();
   init_nativeTimers();
+
+  // src/player/liveDvr.js
+  init_config();
+  var liveDvrHooked = false;
+  var patchedLiveDvrVideos = /* @__PURE__ */ new Set();
+  var MAX_DVR_SECS = 43200 * 14;
+  function trackPatchedLiveDvrVideo(videoId) {
+    if (!videoId || typeof videoId !== "string") return;
+    if (patchedLiveDvrVideos.size >= 30) {
+      const oldest = patchedLiveDvrVideos.values().next().value;
+      if (oldest !== void 0) patchedLiveDvrVideos.delete(oldest);
+    }
+    patchedLiveDvrVideos.add(videoId);
+  }
+  function isLiveDvrPatchedVideo(videoId) {
+    return typeof videoId === "string" && videoId.length > 0 && patchedLiveDvrVideos.has(videoId);
+  }
+  function isStreamOver12h(microformat) {
+    const live = microformat?.playerMicroformatRenderer?.liveBroadcastDetails;
+    if (!live || !live.startTimestamp) return false;
+    const seconds = (Date.now() - new Date(live.startTimestamp).getTime()) / 1e3;
+    return seconds > 43200;
+  }
+  function modifyPlayerResponse(pr) {
+    if (!pr || typeof pr !== "object") return false;
+    const { videoDetails, playerConfig, streamingData, microformat } = pr;
+    if (!videoDetails || !videoDetails.isLive) return false;
+    const wasDvrLocked = videoDetails.isLiveDvrEnabled === false;
+    const over12h = isStreamOver12h(microformat);
+    if (!wasDvrLocked && !over12h) {
+      return false;
+    }
+    videoDetails.isLiveDvrEnabled = true;
+    if (videoDetails.videoId) {
+      trackPatchedLiveDvrVideo(videoDetails.videoId);
+    }
+    const mc = playerConfig?.mediaCommonConfig;
+    if (mc) {
+      mc.useServerDrivenAbr = false;
+    }
+    if (streamingData) {
+      if (streamingData.serverAbrStreamingUrl && (streamingData.hlsManifestUrl || streamingData.dashManifestUrl)) {
+        delete streamingData.serverAbrStreamingUrl;
+      }
+      if (Array.isArray(streamingData.adaptiveFormats) && over12h) {
+        for (const format of streamingData.adaptiveFormats) {
+          format.maxDvrDurationSec = MAX_DVR_SECS;
+        }
+      }
+    }
+    return true;
+  }
+  function patchResponse(data) {
+    if (!currentConfig.unlockLiveDvr || !data || typeof data !== "object") return false;
+    if (Array.isArray(data)) {
+      let patched = false;
+      for (const item of data) {
+        if (item && typeof item === "object" && patchResponse(item)) {
+          patched = true;
+        }
+      }
+      return patched;
+    }
+    if (data.videoDetails) {
+      return modifyPlayerResponse(data);
+    }
+    if (data.playerResponse && data.playerResponse.videoDetails) {
+      return modifyPlayerResponse(data.playerResponse);
+    }
+    return false;
+  }
+  function initLiveDvrHook() {
+    if (liveDvrHooked) return;
+    liveDvrHooked = true;
+    try {
+      const existingDesc = Object.getOwnPropertyDescriptor(window, "ytInitialPlayerResponse");
+      let _val = window.ytInitialPlayerResponse;
+      if (_val) patchResponse(_val);
+      if (existingDesc && existingDesc.configurable === false) {
+        if (window.ytInitialPlayerResponse) patchResponse(window.ytInitialPlayerResponse);
+      } else {
+        Object.defineProperty(window, "ytInitialPlayerResponse", {
+          get() {
+            return existingDesc && existingDesc.get ? existingDesc.get.call(this) : _val;
+          },
+          set(newVal) {
+            if (existingDesc && existingDesc.set) {
+              existingDesc.set.call(this, newVal);
+            }
+            _val = newVal;
+            patchResponse(_val);
+          },
+          configurable: true,
+          enumerable: true
+        });
+      }
+    } catch (e) {
+    }
+    try {
+      const origParse = JSON.parse;
+      JSON.parse = function(text, reviver) {
+        const res = origParse.call(this, text, reviver);
+        if (currentConfig.unlockLiveDvr && typeof text === "string" && text.length > 100 && text.indexOf("isLiveDvrEnabled") !== -1) {
+          try {
+            patchResponse(res);
+          } catch (e) {
+          }
+        }
+        return res;
+      };
+    } catch (e) {
+    }
+  }
+
+  // src/player/autoLive.js
   var autoLiveSyncTimer = null;
   var autoLiveSyncInitialized = false;
   var initialSnapTimer = null;
+  var verifySnapTimer = null;
+  var userSeekTimer = null;
   var lastSnapTime = 0;
   var lastUserSeekTime = 0;
   var userIsRewound = false;
   var snapReadySince = 0;
   var LIVE_EDGE_TOLERANCE_SECONDS = 1;
+  var INITIAL_LIVE_SNAP_THRESHOLD_SECONDS = 15;
   var LIVE_SNAP_THRESHOLD_SECONDS = 120;
-  var LIVE_SNAP_STABLE_MS = 1500;
+  var LIVE_SNAP_STABLE_MS = 1200;
   var MAX_CATCH_UP_RATE = 1.18;
+  function hasExplicitLiveTimestamp(href = typeof location !== "undefined" ? location.href : "") {
+    if (!href || typeof href !== "string") return false;
+    try {
+      const u = new URL(href, "https://www.youtube.com");
+      if (u.searchParams.has("t") || u.searchParams.has("start")) return true;
+      return /(?:^|&)t=\d+/i.test((u.hash || "").replace(/^#/, ""));
+    } catch (e) {
+      return false;
+    }
+  }
+  function resolveLiveEdgeTime(player, video) {
+    try {
+      if (video?.seekable && video.seekable.length > 0) {
+        const end = video.seekable.end(video.seekable.length - 1);
+        if (isFinite(end) && end > 0) return end;
+      }
+    } catch (e) {
+    }
+    try {
+      if (typeof player?.getDuration === "function") {
+        const dur = player.getDuration();
+        if (isFinite(dur) && dur > 0) return dur;
+      }
+    } catch (e) {
+    }
+    return 0;
+  }
+  function shouldSnapOnInitialEntry({
+    autoLiveSync = false,
+    isPatchedDvr = false,
+    atLiveEdge = false,
+    hasExplicitTimestamp = false,
+    userIsRewound: rewound = false,
+    delay = 0,
+    currentTime = 0,
+    seekableSpan = 0
+  } = {}) {
+    if (atLiveEdge || hasExplicitTimestamp || rewound) return false;
+    if (!Number.isFinite(delay) || delay <= INITIAL_LIVE_SNAP_THRESHOLD_SECONDS) return false;
+    if (autoLiveSync) return true;
+    return !!isPatchedDvr && currentTime < 20 && seekableSpan > 25;
+  }
+  function getLiveVideoId(player) {
+    try {
+      const vd = typeof player?.getVideoData === "function" ? player.getVideoData() : null;
+      if (vd?.video_id) return vd.video_id;
+    } catch (e) {
+    }
+    try {
+      if (typeof location !== "undefined") {
+        return new URLSearchParams(location.search).get("v") || location.pathname.match(/\/live\/([^?&#/]+)/)?.[1] || "";
+      }
+    } catch (e) {
+    }
+    return "";
+  }
   function resetAutoLiveState() {
     userIsRewound = false;
     lastUserSeekTime = 0;
     lastSnapTime = 0;
     snapReadySince = 0;
+    if (verifySnapTimer) {
+      nativeClearTimeout(verifySnapTimer);
+      verifySnapTimer = null;
+    }
+    if (userSeekTimer) {
+      nativeClearTimeout(userSeekTimer);
+      userSeekTimer = null;
+    }
     try {
       const player = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (player) {
@@ -10577,10 +8545,13 @@ html:not([dark]) .ytc-stat-red {
     }
   }
   function recordUserSeek() {
-    if (!currentConfig.autoLiveSync) return;
     lastUserSeekTime = Date.now();
-    nativeSetTimeout(() => {
-      if (!currentConfig.autoLiveSync) return;
+    if (userSeekTimer) {
+      nativeClearTimeout(userSeekTimer);
+      userSeekTimer = null;
+    }
+    userSeekTimer = nativeSetTimeout(() => {
+      userSeekTimer = null;
       const p = document.querySelector("#movie_player:not(#inline-preview-player)");
       if (!p || !isCurrentlyActiveLive(p)) return;
       const video = p.querySelector("video");
@@ -10614,17 +8585,39 @@ html:not([dark]) .ytc-stat-red {
     if (!player) player = document.querySelector("#movie_player:not(#inline-preview-player)");
     if (!player) return;
     if (!isCurrentlyActiveLive(player)) return;
+    const video = player.querySelector("video");
+    const edge = resolveLiveEdgeTime(player, video);
+    const snapDirectToEdge = () => {
+      const latestEdge = resolveLiveEdgeTime(player, video);
+      if (latestEdge <= 0) return;
+      try {
+        if (typeof player.seekTo === "function") {
+          player.seekTo(Math.max(0, latestEdge - 0.5), true);
+          return;
+        }
+      } catch (e) {
+      }
+      if (video) {
+        try {
+          video.currentTime = Math.max(0, latestEdge - 1);
+        } catch (e) {
+        }
+      }
+    };
     try {
-      if (typeof player.seekToStreamTime === "function") {
-        player.seekToStreamTime(Infinity);
+      if (typeof player.seekToLiveHead === "function") {
+        player.seekToLiveHead();
+        if (verifySnapTimer) nativeClearTimeout(verifySnapTimer);
+        verifySnapTimer = nativeSetTimeout(() => {
+          verifySnapTimer = null;
+          if (!userIsRewound && isCurrentlyActiveLive(player) && !isAtLiveEdge(player) && getLiveDelay(player, video) > 15) {
+            snapDirectToEdge();
+          }
+        }, 350);
         return;
       }
-      const video = player.querySelector("video");
-      if (video && video.seekable && video.seekable.length) {
-        const end = video.seekable.end(video.seekable.length - 1);
-        if (isFinite(end) && end > 0) {
-          video.currentTime = Math.max(0, end - 1);
-        }
+      if (edge > 0) {
+        snapDirectToEdge();
       }
     } catch (e) {
     }
@@ -10653,8 +8646,8 @@ html:not([dark]) .ytc-stat-red {
       return false;
     }
     const liveBadge = player.querySelector(".ytp-live-badge");
-    const isBadgeVisible = !!(liveBadge && liveBadge.offsetParent !== null && window.getComputedStyle(liveBadge).display !== "none");
-    if (!isBadgeVisible) {
+    const isBadgeActive = !!(liveBadge && window.getComputedStyle(liveBadge).display !== "none");
+    if (!isBadgeActive) {
       return false;
     }
     return true;
@@ -10745,65 +8738,103 @@ html:not([dark]) .ytc-stat-red {
     }
   }
   function checkInitialLiveSnap() {
-    if (!currentConfig.autoLiveSync) return;
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
+    if (hasExplicitLiveTimestamp()) return;
     if (initialSnapTimer) {
-      clearInterval(initialSnapTimer);
+      nativeClearInterval(initialSnapTimer);
       initialSnapTimer = null;
     }
+    const urlVid = getLiveVideoId();
+    const initialDvrPatched = !!(currentConfig.unlockLiveDvr && urlVid && isLiveDvrPatchedVideo(urlVid));
+    if (!currentConfig.autoLiveSync && !initialDvrPatched) return;
     let attempts = 0;
     let stableReadySince = 0;
+    let nearLiveChecks = 0;
     initialSnapTimer = nativeSetInterval(() => {
       attempts++;
       const player = document.querySelector("#movie_player:not(#inline-preview-player)");
-      if (!player) stableReadySince = 0;
-      if (player) {
-        if (typeof player.getVideoData === "function") {
-          const vd = player.getVideoData();
-          if (vd && (vd.isPostLiveDvr === true || vd.isLive === false && !vd.isLiveDvr)) {
-            nativeClearInterval(initialSnapTimer);
-            initialSnapTimer = null;
-            return;
-          }
+      if (!player) {
+        stableReadySince = 0;
+        if (attempts >= 30) {
+          nativeClearInterval(initialSnapTimer);
+          initialSnapTimer = null;
         }
-        if (isCurrentlyActiveLive(player)) {
-          if (isAtLiveEdge(player)) {
+        return;
+      }
+      if (typeof player.getVideoData === "function") {
+        const vd = player.getVideoData();
+        if (vd && (vd.isPostLiveDvr === true || vd.isLive === false && !vd.isLiveDvr)) {
+          nativeClearInterval(initialSnapTimer);
+          initialSnapTimer = null;
+          return;
+        }
+      }
+      const vid = getLiveVideoId(player) || urlVid;
+      const dvrPatched = !!(currentConfig.unlockLiveDvr && vid && isLiveDvrPatchedVideo(vid));
+      if (!currentConfig.autoLiveSync && !dvrPatched) {
+        nativeClearInterval(initialSnapTimer);
+        initialSnapTimer = null;
+        return;
+      }
+      if (isCurrentlyActiveLive(player)) {
+        if (isAtLiveEdge(player)) {
+          stableReadySince = 0;
+          nativeClearInterval(initialSnapTimer);
+          initialSnapTimer = null;
+          return;
+        }
+        const video = player.querySelector("video");
+        if (video && !video.paused) {
+          if (video.readyState < 3 || player.classList.contains("ytp-loading")) {
             stableReadySince = 0;
-            nativeClearInterval(initialSnapTimer);
-            initialSnapTimer = null;
-            return;
-          }
-          const video = player.querySelector("video");
-          if (video && !video.paused) {
-            if (video.readyState < 3 || player.classList.contains("ytp-loading")) {
-              stableReadySince = 0;
-              if (attempts >= 30) {
-                nativeClearInterval(initialSnapTimer);
-                initialSnapTimer = null;
-              }
-              return;
-            }
-            const delay = getLiveDelay(player, video);
-            if (!userIsRewound && delay > LIVE_SNAP_THRESHOLD_SECONDS) {
-              if (!stableReadySince) stableReadySince = Date.now();
-              if (Date.now() - stableReadySince >= LIVE_SNAP_STABLE_MS) {
-                nativeClearInterval(initialSnapTimer);
-                initialSnapTimer = null;
-                lastSnapTime = Date.now();
-                snapToLive(player);
-                return;
-              }
-            } else {
+            if (attempts >= 30) {
               nativeClearInterval(initialSnapTimer);
               initialSnapTimer = null;
+            }
+            return;
+          }
+          const delay = getLiveDelay(player, video);
+          let seekableSpan = 0;
+          try {
+            if (video.seekable && video.seekable.length > 0) {
+              seekableSpan = video.seekable.end(video.seekable.length - 1) - video.seekable.start(0);
+            }
+          } catch (e) {
+          }
+          const shouldSnap = shouldSnapOnInitialEntry({
+            autoLiveSync: !!currentConfig.autoLiveSync,
+            isPatchedDvr: dvrPatched,
+            atLiveEdge: false,
+            hasExplicitTimestamp: hasExplicitLiveTimestamp(),
+            userIsRewound,
+            delay,
+            currentTime: video.currentTime || 0,
+            seekableSpan
+          });
+          if (shouldSnap) {
+            nearLiveChecks = 0;
+            if (!stableReadySince) stableReadySince = Date.now();
+            if (Date.now() - stableReadySince >= LIVE_SNAP_STABLE_MS) {
+              nativeClearInterval(initialSnapTimer);
+              initialSnapTimer = null;
+              lastSnapTime = Date.now();
+              snapToLive(player);
               return;
             }
           } else {
             stableReadySince = 0;
+            nearLiveChecks++;
+            if (userIsRewound || nearLiveChecks >= 4) {
+              nativeClearInterval(initialSnapTimer);
+              initialSnapTimer = null;
+              return;
+            }
           }
         } else {
           stableReadySince = 0;
         }
+      } else {
+        stableReadySince = 0;
       }
       if (attempts >= 30) {
         nativeClearInterval(initialSnapTimer);
@@ -10824,11 +8855,19 @@ html:not([dark]) .ytc-stat-red {
   }
   function syncAutoLiveSyncTimer() {
     const isWatchRoute3 = location.pathname.startsWith("/watch") || location.pathname.startsWith("/live");
-    if (currentConfig.autoLiveSync && isWatchRoute3) {
+    if (!isWatchRoute3) {
+      stopAutoLiveSyncTimer();
+      return;
+    }
+    if (currentConfig.autoLiveSync) {
       if (!autoLiveSyncTimer) autoLiveSyncTimer = nativeSetInterval(checkLiveSync, 1e3);
       return;
     }
-    stopAutoLiveSyncTimer();
+    if (autoLiveSyncTimer) {
+      nativeClearInterval(autoLiveSyncTimer);
+      autoLiveSyncTimer = null;
+    }
+    snapReadySince = 0;
   }
   function initAutoLiveSync() {
     if (autoLiveSyncInitialized) return;
@@ -10841,6 +8880,7 @@ html:not([dark]) .ytc-stat-red {
       }
     });
     document.addEventListener("click", (e) => {
+      if (!e.isTrusted) return;
       if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
       if (e.target && e.target.closest && e.target.closest(".ytp-live-badge")) {
         const player = document.querySelector("#movie_player:not(#inline-preview-player)");
@@ -10848,7 +8888,14 @@ html:not([dark]) .ytc-stat-red {
           userIsRewound = false;
           lastUserSeekTime = 0;
           lastSnapTime = Date.now();
-          snapToLive(player);
+          nativeSetTimeout(() => {
+            const p = document.querySelector("#movie_player:not(#inline-preview-player)");
+            if (!p || userIsRewound || !isCurrentlyActiveLive(p)) return;
+            const v = p.querySelector("video");
+            if (!isAtLiveEdge(p) && getLiveDelay(p, v) > 10) {
+              snapToLive(p);
+            }
+          }, 400);
         }
       }
       if (e.target && e.target.closest && e.target.closest(".ytp-progress-bar")) {
@@ -10866,7 +8913,19 @@ html:not([dark]) .ytc-stat-red {
       syncAutoLiveSyncTimer();
       checkInitialLiveSnap();
     });
-    window.addEventListener("popstate", syncAutoLiveSyncTimer);
+    document.addEventListener("yt-page-data-updated", () => {
+      if (location.pathname.startsWith("/watch") || location.pathname.startsWith("/live")) {
+        syncAutoLiveSyncTimer();
+        if (!initialSnapTimer && !userIsRewound) {
+          checkInitialLiveSnap();
+        }
+      }
+    });
+    window.addEventListener("popstate", () => {
+      resetAutoLiveState();
+      syncAutoLiveSyncTimer();
+      checkInitialLiveSnap();
+    });
   }
 
   // src/player/shortcuts.js
@@ -11037,94 +9096,6 @@ html:not([dark]) .ytc-stat-red {
     window.addEventListener("keyup", handleKeyUp, true);
   }
 
-  // src/player/liveDvr.js
-  init_config();
-  var liveDvrHooked = false;
-  var MAX_DVR_SECS = 43200 * 14;
-  function isStreamOver12h(microformat) {
-    const live = microformat?.playerMicroformatRenderer?.liveBroadcastDetails;
-    if (!live || !live.startTimestamp) return false;
-    const seconds = (Date.now() - new Date(live.startTimestamp).getTime()) / 1e3;
-    return seconds > 43200;
-  }
-  function modifyPlayerResponse(pr) {
-    if (!pr || typeof pr !== "object") return;
-    const { videoDetails, playerConfig, streamingData, microformat } = pr;
-    if (!videoDetails || !videoDetails.isLive) return;
-    videoDetails.isLiveDvrEnabled = true;
-    const mc = playerConfig?.mediaCommonConfig;
-    if (mc) {
-      mc.useServerDrivenAbr = false;
-      if (mc.serverPlaybackStartConfig) {
-        mc.serverPlaybackStartConfig.enable = false;
-      }
-    }
-    if (streamingData) {
-      if (streamingData.serverAbrStreamingUrl && (streamingData.hlsManifestUrl || streamingData.dashManifestUrl)) {
-        delete streamingData.serverAbrStreamingUrl;
-      }
-      if (Array.isArray(streamingData.adaptiveFormats) && isStreamOver12h(microformat)) {
-        for (const format of streamingData.adaptiveFormats) {
-          format.maxDvrDurationSec = MAX_DVR_SECS;
-        }
-      }
-    }
-  }
-  function patchResponse(data) {
-    if (!currentConfig.unlockLiveDvr || !data || typeof data !== "object") return false;
-    if (data.videoDetails) {
-      modifyPlayerResponse(data);
-      return true;
-    }
-    if (data.playerResponse && data.playerResponse.videoDetails) {
-      modifyPlayerResponse(data.playerResponse);
-      return true;
-    }
-    return false;
-  }
-  function initLiveDvrHook() {
-    if (liveDvrHooked) return;
-    liveDvrHooked = true;
-    try {
-      const existingDesc = Object.getOwnPropertyDescriptor(window, "ytInitialPlayerResponse");
-      let _val = window.ytInitialPlayerResponse;
-      if (_val) patchResponse(_val);
-      if (existingDesc && existingDesc.configurable === false) {
-        if (window.ytInitialPlayerResponse) patchResponse(window.ytInitialPlayerResponse);
-      } else {
-        Object.defineProperty(window, "ytInitialPlayerResponse", {
-          get() {
-            return existingDesc && existingDesc.get ? existingDesc.get.call(this) : _val;
-          },
-          set(newVal) {
-            if (existingDesc && existingDesc.set) {
-              existingDesc.set.call(this, newVal);
-            }
-            _val = newVal;
-            patchResponse(_val);
-          },
-          configurable: true,
-          enumerable: true
-        });
-      }
-    } catch (e) {
-    }
-    try {
-      const origParse = JSON.parse;
-      JSON.parse = function(text, reviver) {
-        const res = origParse.call(this, text, reviver);
-        if (currentConfig.unlockLiveDvr && typeof text === "string" && text.length > 100 && text.indexOf("isLiveDvrEnabled") !== -1) {
-          try {
-            patchResponse(res);
-          } catch (e) {
-          }
-        }
-        return res;
-      };
-    } catch (e) {
-    }
-  }
-
   // src/player/timeLock.js
   init_config();
   init_nativeTimers();
@@ -11139,6 +9110,7 @@ html:not([dark]) .ytc-stat-red {
     }
   }
   function normalizeTimeDisplay() {
+    if (!currentConfig.lockElapsedTime) return;
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return;
     const now = Date.now();
     if (now - lastCorrectionTime < 400) return;
@@ -11156,7 +9128,7 @@ html:not([dark]) .ytc-stat-red {
         timeBtn.click();
       } catch (e) {
       }
-      setTimeout(() => {
+      nativeSetTimeout(() => {
         isProgrammaticFix = false;
       }, 60);
     }
@@ -11519,7 +9491,7 @@ html:not([dark]) .ytc-stat-red {
     }
     return modified;
   }
-  function getCurrentWatchVideoId() {
+  function getCurrentWatchVideoId2() {
     if (typeof location === "undefined" || !location.pathname?.startsWith("/watch")) return "";
     try {
       return new URLSearchParams(location.search || "").get("v") || "";
@@ -11671,7 +9643,7 @@ html:not([dark]) .ytc-stat-red {
     return serializeSmoothHeatmapPath(unifiedPoints);
   }
   function getActiveHeatmapSpec() {
-    const currentVid = getCurrentWatchVideoId();
+    const currentVid = getCurrentWatchVideoId2();
     if (cachedWatchHeatmap && (!currentVid || cachedWatchHeatmap.videoId === currentVid)) {
       return cachedWatchHeatmap.spec;
     }
@@ -11958,9 +9930,9 @@ html:not([dark]) .ytc-stat-red {
           const pageData = evt?.detail?.pageData;
           const spec = extractHeatmapSpecFromData(pageData);
           if (spec) {
-            const vid = extractWatchVideoId(pageData) || getCurrentWatchVideoId();
+            const vid = extractWatchVideoId(pageData) || getCurrentWatchVideoId2();
             cachedWatchHeatmap = { videoId: vid, spec };
-          } else if (getCurrentWatchVideoId()) {
+          } else if (getCurrentWatchVideoId2()) {
             cachedWatchHeatmap = null;
           }
           if (currentConfig.disableChapters) {
@@ -12001,8 +9973,7 @@ html:not([dark]) .ytc-stat-red {
   var activeAbortController = null;
   var lastVideoTime = 0;
   function extractWatchVideoIdFromUrl(href = typeof location !== "undefined" ? location.href : "") {
-    if (!href || typeof href !== "string") return "";
-    return href.match(/[?&]v=([^&#]{11})/)?.[1] || href.match(/\/shorts\/([^?&#/]{11})/)?.[1] || "";
+    return extractVideoIdFromUrl(href);
   }
   async function computeSha256Prefix(videoId, prefixLen = 4) {
     const cryptoObj = globalThis.crypto;
@@ -12105,8 +10076,9 @@ html:not([dark]) .ytc-stat-red {
     params.set("videoID", videoId);
     return `${SB_API_BASE}?${params.toString()}`;
   }
-  async function fetchSponsorSegments(videoId) {
+  async function fetchSponsorSegments(videoId, generationOverride = null) {
     if (!videoId || !currentConfig.sponsorBlock) return [];
+    const generation = generationOverride !== null ? generationOverride : ++fetchGeneration;
     const cached = getCachedSegments(videoId);
     if (cached !== null) return cached;
     if (activeAbortController) {
@@ -12116,7 +10088,6 @@ html:not([dark]) .ytc-stat-red {
       }
       activeAbortController = null;
     }
-    const generation = ++fetchGeneration;
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     activeAbortController = ctrl;
     try {
@@ -12152,6 +10123,10 @@ html:not([dark]) .ytc-stat-red {
   }
   function onVideoTimeUpdate() {
     if (!currentConfig.sponsorBlock || !boundVideo3 || boundVideo3.paused || !currentSegments.length) return;
+    if (isLiveStreamPlayer()) {
+      stopSponsorBlock();
+      return;
+    }
     const currentTime = boundVideo3.currentTime;
     lastVideoTime = currentTime;
     const action = evaluateSponsorPlayback(currentTime, currentSegments, {
@@ -12255,9 +10230,9 @@ html:not([dark]) .ytc-stat-red {
       recentlySkipped.clear();
       restorePreMuteState();
     }
-    const myGen = fetchGeneration + 1;
-    const segments = await fetchSponsorSegments(vid);
-    if (!currentConfig.sponsorBlock || extractWatchVideoIdFromUrl(location.href) !== vid || fetchGeneration > myGen) {
+    const myGen = ++fetchGeneration;
+    const segments = await fetchSponsorSegments(vid, myGen);
+    if (!currentConfig.sponsorBlock || extractWatchVideoIdFromUrl(location.href) !== vid || fetchGeneration !== myGen || isLiveStreamPlayer()) {
       return;
     }
     currentVideoId = vid;
@@ -12616,7 +10591,7 @@ html:not([dark]) .ytc-stat-red {
       normalizeTimeDisplay();
       applyAmbientLightingState();
       syncDisableChaptersUI();
-      if (location.pathname.startsWith("/watch")) {
+      if (isWatchOrLivePath()) {
         setWatchLoading(true);
       }
       applyHomeGridColumns();
@@ -12654,19 +10629,19 @@ html:not([dark]) .ytc-stat-red {
       resetChatCollapseState();
       updateChatOverlayVisibility();
       syncPanelState();
-      if (location.pathname.startsWith("/watch")) {
+      if (isWatchOrLivePath()) {
         setWatchLoading(true);
       }
     });
     window.addEventListener("popstate", () => {
-      if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) {
+      if (!isWatchOrLivePath()) {
         currentConfig.chatOverlay = "off";
         updateChatOverlayVisibility();
         syncPanelState();
       }
     });
     document.addEventListener("yt-page-data-updated", () => {
-      if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) {
+      if (!isWatchOrLivePath()) {
         currentConfig.chatOverlay = "off";
         updateChatOverlayVisibility();
         syncPanelState();
@@ -12693,17 +10668,21 @@ html:not([dark]) .ytc-stat-red {
     initQualityManager();
     initTimeLock();
     initAmbientLight();
-    if (location.pathname.startsWith("/watch")) {
+    if (isWatchOrLivePath()) {
       setWatchLoading(true);
     }
     if (isHomeFeedPath()) {
       whenElement("ytd-rich-grid-renderer", applyHomeGridColumns);
       let gridRetryCount = 0;
-      const gridRetryInterval = setInterval(() => {
+      const gridRetryInterval = nativeSetInterval(() => {
+        if (!isHomeFeedPath()) {
+          nativeClearInterval(gridRetryInterval);
+          return;
+        }
         gridRetryCount++;
         applyHomeGridColumns();
         if ((currentConfig.columns || 3) === 3 || document.querySelector("ytd-rich-grid-renderer ytd-rich-item-renderer") || gridRetryCount >= 10) {
-          clearInterval(gridRetryInterval);
+          nativeClearInterval(gridRetryInterval);
         }
       }, 250);
     }

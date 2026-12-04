@@ -3,6 +3,7 @@
 // ===========================================================================
 import { currentConfig } from '../core/config.js';
 import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
+import { isWatchOrLivePath, extractVideoIdFromUrl } from '../core/utils.js';
 
 let applyTimeoutId = null;
 let applyGeneration = 0;
@@ -30,7 +31,7 @@ function getVideoId(player = getPlayer()) {
         const id = player?.getVideoData?.()?.video_id;
         if (id) return id;
     } catch (e) {}
-    return new URL(window.location.href).searchParams.get('v') || '';
+    return extractVideoIdFromUrl(window.location.href) || '';
 }
 
 function getPreferenceKey(videoId) {
@@ -106,11 +107,20 @@ function applyTargetOnce(player, target, videoId, preferenceKey) {
     } else {
         // Match YouTube's native manual-quality behavior: keep the selected
         // startup rung until the user explicitly chooses a different rung.
-        try { player.setPlaybackQualityRange?.(target, target); } catch (e) {}
-        if (typeof player.setPlaybackQuality === 'function') {
+        // Trên luồng Live, tránh khóa dải cứng thừa nếu player đã đạt đúng mức mong muốn.
+        let isActiveLive = false;
+        try {
+            const vd = player.getVideoData?.();
+            isActiveLive = !!(vd?.isLive && !vd?.isPostLiveDvr);
+        } catch (e) {}
+
+        if (!isActiveLive) {
+            try { player.setPlaybackQualityRange?.(target, target); } catch (e) {}
+            lockedQualityVideoId = videoId || getVideoId(player);
+        }
+        if (current !== target && typeof player.setPlaybackQuality === 'function') {
             player.setPlaybackQuality(target);
         }
-        lockedQualityVideoId = videoId || getVideoId(player);
     }
     if (target !== 'auto' && !currentConfig.audioOnlyMode) syncQualityToLocalStorage(target);
     lastAppliedQualityKey = preferenceKey || getPreferenceKey(videoId);
@@ -118,7 +128,7 @@ function applyTargetOnce(player, target, videoId, preferenceKey) {
 
 /** Applies the configured quality once immediately, for explicit user actions. */
 export function applyPreferredQuality() {
-    if (!window.location.pathname.startsWith('/watch')) return false;
+    if (!isWatchOrLivePath(window.location.pathname)) return false;
     const player = getPlayer();
     if (!player || typeof player.getAvailableQualityLevels !== 'function') return false;
 
@@ -151,10 +161,10 @@ export function scheduleApplyQuality(options = {}) {
         applyTimeoutId = null;
     }
     const generation = ++applyGeneration;
-    if (!window.location.pathname.startsWith('/watch')) return;
+    if (!isWatchOrLivePath(window.location.pathname)) return;
 
     const initialPlayer = getPlayer();
-    const expectedVideoId = new URL(window.location.href).searchParams.get('v') || getVideoId(initialPlayer);
+    const expectedVideoId = extractVideoIdFromUrl(window.location.href) || getVideoId(initialPlayer);
     const preferenceKey = getPreferenceKey(expectedVideoId);
     if (!force && lastAppliedQualityKey === preferenceKey) return;
 
@@ -240,5 +250,5 @@ export function initQualityManager() {
         }
     }, true);
 
-    if (window.location.pathname.startsWith('/watch')) scheduleApplyQuality();
+    if (isWatchOrLivePath(window.location.pathname)) scheduleApplyQuality();
 }

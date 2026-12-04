@@ -1,4 +1,6 @@
 // Fill fullscreen letterbox areas with a low-cost, bilinear-smoothed copy of the video.
+import { nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
+
 const CANVAS_WIDTH = 48;
 const CANVAS_HEIGHT = 27;
 const UPDATE_INTERVAL_MS = 2000;
@@ -56,7 +58,7 @@ function ensureCanvas(player) {
 
 function stopTimer() {
     if (updateTimer !== null) {
-        clearInterval(updateTimer);
+        nativeClearInterval(updateTimer);
         updateTimer = null;
     }
 }
@@ -147,7 +149,7 @@ function syncBackdrop() {
     drawFrame();
     const video = player.querySelector('video.html5-main-video') || player.querySelector('video');
     if (activePlayer && updateTimer === null && video && !video.paused && !video.ended) {
-        updateTimer = setInterval(drawFrame, UPDATE_INTERVAL_MS);
+        updateTimer = nativeSetInterval(drawFrame, UPDATE_INTERVAL_MS);
     } else if (video && (video.paused || video.ended)) {
         stopTimer();
     }

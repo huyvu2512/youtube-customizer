@@ -3,9 +3,11 @@
 // ==========================================================================
 import { currentConfig } from '../core/config.js';
 import { whenElement } from '../core/utils.js';
+import { nativeSetTimeout } from '../core/nativeTimers.js';
 
 let isMixFilterInitialized = false;
 let boundVideoEl = null;
+let mixNavGen = 0;
 
 function isRdMixList(listId) {
     return typeof listId === 'string' && listId.startsWith('RD');
@@ -71,7 +73,11 @@ function handleVideoEnded() {
     }
 
     // Tìm video đề xuất đầu tiên hợp lệ trong danh sách xem tiếp (#related)
-    setTimeout(() => {
+    const scheduledGen = mixNavGen;
+    nativeSetTimeout(() => {
+        if (scheduledGen !== mixNavGen || !currentConfig.hideMixes || !window.location.pathname.startsWith('/watch')) {
+            return;
+        }
         const candidateLinks = document.querySelectorAll(
             '#related ytd-compact-video-renderer:not(.ytc-item-mix) a#thumbnail, ' +
             'ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer:not(.ytc-item-mix) a#thumbnail'
@@ -134,6 +140,7 @@ function handleLinkClick(e) {
  * Can thiệp sự kiện điều hướng nội bộ SPA của YouTube (yt-navigate-start)
  */
 function handleYtNavigateStart(e) {
+    mixNavGen++;
     if (!currentConfig.hideMixes) return;
 
     if (e && e.detail) {

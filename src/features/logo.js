@@ -3,6 +3,7 @@
 // ==========================================================================
 import { setElementHTML, rafThrottle, whenElement } from '../core/utils.js';
 import { currentConfig } from '../core/config.js';
+import { nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 import { isHomeFeedPath } from './grid.js';
 
 let logoObserver = null;
@@ -70,7 +71,7 @@ function clearLogoObserver() {
         logoObserver = null;
     }
     if (logoRetryInterval !== null) {
-        clearInterval(logoRetryInterval);
+        nativeClearInterval(logoRetryInterval);
         logoRetryInterval = null;
     }
 }
@@ -120,7 +121,7 @@ export function syncLogoObserver() {
 
     if (logoRetryInterval === null) {
         let retryCount = 0;
-        logoRetryInterval = setInterval(() => {
+        logoRetryInterval = nativeSetInterval(() => {
             if (!currentConfig.premiumLogo) {
                 clearLogoObserver();
                 return;
@@ -128,7 +129,7 @@ export function syncLogoObserver() {
             retryCount++;
             scheduleLogoScan(document);
             if ((retryCount >= 6 && document.querySelector('ytd-topbar-logo-renderer .custom-premium-logo')) || retryCount >= 10) {
-                clearInterval(logoRetryInterval);
+                nativeClearInterval(logoRetryInterval);
                 logoRetryInterval = null;
             }
         }, 300);

@@ -5,7 +5,7 @@
 // ==========================================================================
 import { currentConfig, onConfigChange } from '../core/config.js';
 import { t } from '../core/i18n.js';
-import { showToast } from '../core/utils.js';
+import { showToast, extractVideoIdFromUrl } from '../core/utils.js';
 
 const SB_API_BASE = 'https://sponsor.ajay.app/api/skipSegments';
 export const DEFAULT_SPONSOR_CATEGORIES = ['sponsor', 'selfpromo', 'interaction', 'intro', 'outro'];
@@ -28,14 +28,9 @@ let fetchGeneration = 0;
 let activeAbortController = null;
 let lastVideoTime = 0;
 
-/** Trích xuất videoId 11 ký tự từ URL Watch hoặc Shorts. */
+/** Trích xuất videoId 11 ký tự từ URL Watch, Live hoặc Shorts. */
 export function extractWatchVideoIdFromUrl(href = (typeof location !== 'undefined' ? location.href : '')) {
-    if (!href || typeof href !== 'string') return '';
-    return (
-        href.match(/[?&]v=([^&#]{11})/)?.[1] ||
-        href.match(/\/shorts\/([^?&#/]{11})/)?.[1] ||
-        ''
-    );
+    return extractVideoIdFromUrl(href);
 }
 
 /** Tính 4 ký tự hex đầu của SHA-256 videoId để tra cứu k-anonymity trên SponsorBlock. */
@@ -168,8 +163,9 @@ function buildSponsorQueryUrl(prefix, videoId, categories = DEFAULT_SPONSOR_CATE
     return `${SB_API_BASE}?${params.toString()}`;
 }
 
-export async function fetchSponsorSegments(videoId) {
+export async function fetchSponsorSegments(videoId, generationOverride = null) {
     if (!videoId || !currentConfig.sponsorBlock) return [];
+    const generation = generationOverride !== null ? generationOverride : ++fetchGeneration;
     const cached = getCachedSegments(videoId);
     if (cached !== null) return cached;
 
@@ -178,7 +174,6 @@ export async function fetchSponsorSegments(videoId) {
         activeAbortController = null;
     }
 
-    const generation = ++fetchGeneration;
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     activeAbortController = ctrl;
 
@@ -219,6 +214,10 @@ function restorePreMuteState(video = boundVideo) {
 
 function onVideoTimeUpdate() {
     if (!currentConfig.sponsorBlock || !boundVideo || boundVideo.paused || !currentSegments.length) return;
+    if (isLiveStreamPlayer()) {
+        stopSponsorBlock();
+        return;
+    }
 
     const currentTime = boundVideo.currentTime;
     lastVideoTime = currentTime;
@@ -332,10 +331,10 @@ export async function syncSponsorBlock() {
         restorePreMuteState();
     }
 
-    const myGen = fetchGeneration + 1;
-    const segments = await fetchSponsorSegments(vid);
+    const myGen = ++fetchGeneration;
+    const segments = await fetchSponsorSegments(vid, myGen);
     // Kiểm tra lại video hiện tại sau khi fetch xong để tránh race khi chuyển tab nhanh
-    if (!currentConfig.sponsorBlock || extractWatchVideoIdFromUrl(location.href) !== vid || fetchGeneration > myGen) {
+    if (!currentConfig.sponsorBlock || extractWatchVideoIdFromUrl(location.href) !== vid || fetchGeneration !== myGen || isLiveStreamPlayer()) {
         return;
     }
     currentVideoId = vid;

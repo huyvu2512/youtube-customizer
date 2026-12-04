@@ -23,6 +23,7 @@ function clearNavTimers() {
  * Luôn hoạt động mặc định ngầm trong script để khôi phục chuẩn YouTube gốc
  */
 export function normalizeTimeDisplay() {
+    if (!currentConfig.lockElapsedTime) return;
     if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
 
     const now = Date.now();
@@ -48,7 +49,7 @@ export function normalizeTimeDisplay() {
             timeBtn.click();
         } catch (e) {}
 
-        setTimeout(() => {
+        nativeSetTimeout(() => {
             isProgrammaticFix = false;
         }, 60);
     }

@@ -11,7 +11,8 @@ import {
     applyConfigToRoot,
     onConfigChange
 } from './core/config.js';
-import { whenElement } from './core/utils.js';
+import { whenElement, isWatchOrLivePath } from './core/utils.js';
+import { nativeSetInterval, nativeClearInterval } from './core/nativeTimers.js';
 import {
     applyHomeGridColumns,
     setupLogoObserver,
@@ -160,7 +161,7 @@ if (window.self !== window.top) {
         applyAmbientLightingState();
         syncDisableChaptersUI();
 
-        if (location.pathname.startsWith('/watch')) {
+        if (isWatchOrLivePath()) {
             setWatchLoading(true);
         }
         applyHomeGridColumns();
@@ -180,13 +181,13 @@ if (window.self !== window.top) {
         resetChatCollapseState();
         updateChatOverlayVisibility();
         syncPanelState();
-        if (location.pathname.startsWith('/watch')) {
+        if (isWatchOrLivePath()) {
             setWatchLoading(true);
         }
     });
 
     window.addEventListener('popstate', () => {
-        if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) {
+        if (!isWatchOrLivePath()) {
             currentConfig.chatOverlay = 'off';
             updateChatOverlayVisibility();
             syncPanelState();
@@ -194,7 +195,7 @@ if (window.self !== window.top) {
     });
 
     document.addEventListener('yt-page-data-updated', () => {
-        if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) {
+        if (!isWatchOrLivePath()) {
             currentConfig.chatOverlay = 'off';
             updateChatOverlayVisibility();
             syncPanelState();
@@ -225,7 +226,7 @@ if (window.self !== window.top) {
     initTimeLock();
     initAmbientLight();
 
-    if (location.pathname.startsWith('/watch')) {
+    if (isWatchOrLivePath()) {
         setWatchLoading(true);
     }
 
@@ -233,11 +234,15 @@ if (window.self !== window.top) {
         whenElement('ytd-rich-grid-renderer', applyHomeGridColumns);
 
         let gridRetryCount = 0;
-        const gridRetryInterval = setInterval(() => {
+        const gridRetryInterval = nativeSetInterval(() => {
+            if (!isHomeFeedPath()) {
+                nativeClearInterval(gridRetryInterval);
+                return;
+            }
             gridRetryCount++;
             applyHomeGridColumns();
             if ((currentConfig.columns || 3) === 3 || document.querySelector('ytd-rich-grid-renderer ytd-rich-item-renderer') || gridRetryCount >= 10) {
-                clearInterval(gridRetryInterval);
+                nativeClearInterval(gridRetryInterval);
             }
         }, 250);
     }

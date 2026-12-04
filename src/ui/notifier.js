@@ -5,6 +5,7 @@ import { APP_VERSION } from '../core/constants.js';
 import { currentConfig } from '../core/config.js';
 import { t } from '../core/i18n.js';
 import { safeHTML, setElementHTML } from '../core/utils.js';
+import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
 const ONBOARDING_KEY = `ytc_onboarding_v${APP_VERSION.replace(/\./g, '_')}`;
 let updateCheckInitiated = false;
@@ -35,7 +36,7 @@ export function openUpdatePage(url) {
         if (completed) return;
         completed = true;
         document.removeEventListener('visibilitychange', onVisibilityChange);
-        clearTimeout(expireTimer);
+        nativeClearTimeout(expireTimer);
     };
     const onVisibilityChange = () => {
         if (document.visibilityState === 'hidden') {
@@ -45,13 +46,13 @@ export function openUpdatePage(url) {
         if (leftYouTubeTab && document.visibilityState === 'visible') {
             cleanup();
             // Give Tampermonkey a moment to finish applying the accepted update.
-            setTimeout(() => location.reload(), 500);
+            nativeSetTimeout(() => location.reload(), 500);
         }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     // A stale update attempt must not make an unrelated tab switch reload YouTube later.
-    const expireTimer = setTimeout(cleanup, 5 * 60 * 1000);
+    const expireTimer = nativeSetTimeout(cleanup, 5 * 60 * 1000);
     return true;
 }
 
@@ -63,17 +64,25 @@ export function showTipCard(btn, { badge, badgeBg, title, desc, btnText, onActio
     setElementHTML(tip, `
         <div class="ytc-onboarding-arrow"></div>
         <div class="ytc-onboarding-header">
-            <span class="ytc-onboarding-badge"${badgeBg ? ` style="background:${badgeBg};"` : ''}>${badge}</span>
+            <span class="ytc-onboarding-badge"${badgeBg ? ` style="background:${badgeBg};"` : ''}></span>
             <button class="ytc-onboarding-close" title="${t('btn_close')}">✕</button>
         </div>
         <div class="ytc-onboarding-content">
-            <div class="ytc-onboarding-title">${title}</div>
-            <div class="ytc-onboarding-desc">${desc}</div>
+            <div class="ytc-onboarding-title"></div>
+            <div class="ytc-onboarding-desc"></div>
         </div>
         <div class="ytc-onboarding-footer">
-            <button class="ytc-onboarding-btn">${btnText}</button>
+            <button class="ytc-onboarding-btn"></button>
         </div>
     `);
+    const badgeEl = tip.querySelector('.ytc-onboarding-badge');
+    const titleEl = tip.querySelector('.ytc-onboarding-title');
+    const descEl = tip.querySelector('.ytc-onboarding-desc');
+    const btnEl = tip.querySelector('.ytc-onboarding-btn');
+    if (badgeEl) badgeEl.textContent = badge || '';
+    if (titleEl) titleEl.textContent = title || '';
+    if (descEl) descEl.textContent = desc || '';
+    if (btnEl) btnEl.textContent = btnText || '';
 
     document.body.appendChild(tip);
 
@@ -88,11 +97,14 @@ export function showTipCard(btn, { badge, badgeBg, title, desc, btnText, onActio
 
     updateTipPos();
     window.addEventListener('resize', updateTipPos);
-    setTimeout(updateTipPos, 200);
-    setTimeout(updateTipPos, 600);
-    setTimeout(updateTipPos, 1500);
+    const tipTimers = [
+        nativeSetTimeout(updateTipPos, 200),
+        nativeSetTimeout(updateTipPos, 600),
+        nativeSetTimeout(updateTipPos, 1500)
+    ];
 
     const dismissTip = () => {
+        tipTimers.forEach(id => nativeClearTimeout(id));
         window.removeEventListener('resize', updateTipPos);
         tip.remove();
     };
@@ -191,10 +203,10 @@ export function checkForUpdates(btn) {
 
         const currentBtn = document.getElementById('ytc-settings-btn') || btn;
         showTipCard(currentBtn, {
-            badge: 'BẢN MỚI',
-            title: `Đã có bản cập nhật mới v${remoteVer}`,
-            desc: `YouTube Customizer v${remoteVer} đã sẵn sàng trên GitHub với các tính năng mới và bản sửa lỗi tối ưu.`,
-            btnText: 'Cập nhật ngay',
+            badge: t('update_new_badge'),
+            title: `${t('update_available_title')} v${remoteVer}`,
+            desc: `YouTube Customizer v${remoteVer} — ${t('update_available_desc')}`,
+            btnText: t('update_now_btn'),
             onAction: () => {
                 const updateUrl = `https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js?v=${remoteVer}`;
                 if (!openUpdatePage(updateUrl)) {
@@ -253,17 +265,17 @@ export function setupOnboardingAndUpdates(btn) {
 
     checkForUpdates(btn);
 
-    setTimeout(() => {
+    nativeSetTimeout(() => {
         if (document.getElementById('ytc-onboarding-tip')) return;
         try {
             if (localStorage.getItem(ONBOARDING_KEY) === 'true') return;
         } catch (e) { return; }
 
         showTipCard(btn, {
-            badge: `PHIÊN BẢN v${APP_VERSION}`,
-            title: 'Cài đặt YouTube Customizer ở đây',
-            desc: 'Nhấp vào biểu tượng bánh răng này để bật/tắt các tính năng tùy biến theo nhu cầu của bạn.',
-            btnText: 'Đã hiểu',
+            badge: `${t('onboarding_badge_prefix')} v${APP_VERSION}`,
+            title: t('onboarding_title'),
+            desc: t('onboarding_desc'),
+            btnText: t('onboarding_done'),
             onAction: () => {
                 try { localStorage.setItem(ONBOARDING_KEY, 'true'); } catch (e) {}
             },

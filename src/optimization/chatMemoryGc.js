@@ -2,6 +2,7 @@
 // CHAT DOM MEMORY CLEANER (CAPS CHAT DOM MESSAGES AT ~100 TO PREVENT RAM LEAKS)
 // ==========================================================================
 import { currentConfig, onConfigChange } from '../core/config.js';
+import { nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 
 let gcInterval = null;
 let gcInitialized = false;
@@ -63,7 +64,7 @@ export function initChatMemoryGc() {
 
 function syncChatMemoryGcTimer() {
     if (currentConfig.chatMemoryGc && isWatchRoute()) {
-        if (!gcInterval) gcInterval = setInterval(performChatMemoryGc, 10000);
+        if (!gcInterval) gcInterval = nativeSetInterval(performChatMemoryGc, 10000);
         return;
     }
 
@@ -72,7 +73,7 @@ function syncChatMemoryGcTimer() {
 
 export function stopChatMemoryGc() {
     if (gcInterval) {
-        clearInterval(gcInterval);
+        nativeClearInterval(gcInterval);
         gcInterval = null;
     }
 }

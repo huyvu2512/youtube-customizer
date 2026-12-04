@@ -29,6 +29,7 @@ let scrollListenerBound = false;
 let ambientResizeObserver = null;
 let observedResizeTarget = null;
 let rectsDirty = true;
+let ambientNavGen = 0;
 
 // Canvas nội bộ nhỏ + downscale 2 bước để khử răng cưa và thay thế hoàn toàn CSS blur/mask-image toàn màn hình
 const CANVAS_WIDTH = 128;
@@ -567,6 +568,7 @@ function syncScrollListener(enabled) {
 }
 
 function handleNavigation() {
+    ambientNavGen++;
     if (!isAmbientEnabled()) {
         applyAmbientLightingState();
         return;
@@ -593,8 +595,9 @@ function handleNavigation() {
     cachedVideoRect = null;
     cachedMediaRect = null;
     rectsDirty = true;
-    setTimeout(() => {
-        if (!isAmbientEnabled()) return;
+    const myGen = ambientNavGen;
+    nativeSetTimeout(() => {
+        if (myGen !== ambientNavGen || !isAmbientEnabled()) return;
         ensureAmbientCanvas();
         updateCachedRects(true);
         const v = findActiveVideo();
@@ -602,8 +605,8 @@ function handleNavigation() {
         startLoop();
     }, 200);
 
-    setTimeout(() => {
-        if (!isAmbientEnabled()) return;
+    nativeSetTimeout(() => {
+        if (myGen !== ambientNavGen || !isAmbientEnabled()) return;
         updateCachedRects(true);
         const v = findActiveVideo();
         if (v && isRunning) drawFrame(v);

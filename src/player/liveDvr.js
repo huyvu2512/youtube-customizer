@@ -6,9 +6,27 @@
 import { currentConfig } from '../core/config.js';
 
 let liveDvrHooked = false;
+const patchedLiveDvrVideos = new Set();
 
 // Giới hạn tua tối đa khi luồng live chạy cực dài (mở rộng lên đến 7 ngày)
 const MAX_DVR_SECS = 43200 * 14; // 604,800 giây
+
+function trackPatchedLiveDvrVideo(videoId) {
+    if (!videoId || typeof videoId !== 'string') return;
+    if (patchedLiveDvrVideos.size >= 30) {
+        const oldest = patchedLiveDvrVideos.values().next().value;
+        if (oldest !== undefined) patchedLiveDvrVideos.delete(oldest);
+    }
+    patchedLiveDvrVideos.add(videoId);
+}
+
+export function isLiveDvrPatchedVideo(videoId) {
+    return typeof videoId === 'string' && videoId.length > 0 && patchedLiveDvrVideos.has(videoId);
+}
+
+export function clearLiveDvrPatchedVideos() {
+    patchedLiveDvrVideos.clear();
+}
 
 function isStreamOver12h(microformat) {
     const live = microformat?.playerMicroformatRenderer?.liveBroadcastDetails;
@@ -18,20 +36,28 @@ function isStreamOver12h(microformat) {
 }
 
 function modifyPlayerResponse(pr) {
-    if (!pr || typeof pr !== 'object') return;
+    if (!pr || typeof pr !== 'object') return false;
     const { videoDetails, playerConfig, streamingData, microformat } = pr;
-    if (!videoDetails || !videoDetails.isLive) return;
+    if (!videoDetails || !videoDetails.isLive) return false;
+
+    const wasDvrLocked = videoDetails.isLiveDvrEnabled === false;
+    const over12h = isStreamOver12h(microformat);
+
+    // Chỉ can thiệp SABR/manifest khi kênh tắt DVR hoặc luồng vượt 12h để tránh mất live start point trên luồng đã bật DVR sẵn
+    if (!wasDvrLocked && !over12h) {
+        return false;
+    }
 
     // 1. Mở khóa tua lại (bỏ cấm tua của chủ kênh)
     videoDetails.isLiveDvrEnabled = true;
+    if (videoDetails.videoId) {
+        trackPatchedLiveDvrVideo(videoDetails.videoId);
+    }
 
-    // 2. Tắt cơ chế Server-Driven ABR ép bám mốc trực tiếp của máy chủ YouTube
+    // 2. Tắt Server-Driven ABR nhưng giữ nguyên serverPlaybackStartConfig để player không tụt về đầu stream
     const mc = playerConfig?.mediaCommonConfig;
     if (mc) {
         mc.useServerDrivenAbr = false;
-        if (mc.serverPlaybackStartConfig) {
-            mc.serverPlaybackStartConfig.enable = false;
-        }
     }
 
     // 3. Dỡ bỏ URL Server ABR nếu đã có manifest DASH / HLS chuẩn
@@ -41,23 +67,31 @@ function modifyPlayerResponse(pr) {
         }
 
         // 4. Mở rộng cửa sổ tua nếu luồng live kéo dài hơn 12 giờ
-        if (Array.isArray(streamingData.adaptiveFormats) && isStreamOver12h(microformat)) {
+        if (Array.isArray(streamingData.adaptiveFormats) && over12h) {
             for (const format of streamingData.adaptiveFormats) {
                 format.maxDvrDurationSec = MAX_DVR_SECS;
             }
         }
     }
+    return true;
 }
 
 export function patchResponse(data) {
     if (!currentConfig.unlockLiveDvr || !data || typeof data !== 'object') return false;
+    if (Array.isArray(data)) {
+        let patched = false;
+        for (const item of data) {
+            if (item && typeof item === 'object' && patchResponse(item)) {
+                patched = true;
+            }
+        }
+        return patched;
+    }
     if (data.videoDetails) {
-        modifyPlayerResponse(data);
-        return true;
+        return modifyPlayerResponse(data);
     }
     if (data.playerResponse && data.playerResponse.videoDetails) {
-        modifyPlayerResponse(data.playerResponse);
-        return true;
+        return modifyPlayerResponse(data.playerResponse);
     }
     return false;
 }

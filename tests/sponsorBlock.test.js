@@ -11,8 +11,9 @@ import {
     fetchSponsorSegments
 } from '../src/optimization/sponsorBlock.js';
 
-test('extractWatchVideoIdFromUrl parses Watch and Shorts IDs safely', () => {
+test('extractWatchVideoIdFromUrl parses Watch, Live, and Shorts IDs safely', () => {
     assert.equal(extractWatchVideoIdFromUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s'), 'dQw4w9WgXcQ');
+    assert.equal(extractWatchVideoIdFromUrl('https://www.youtube.com/live/18LYH40wv3Y?si=test'), '18LYH40wv3Y');
     assert.equal(extractWatchVideoIdFromUrl('https://www.youtube.com/shorts/AbCdEfGhIjK?feature=share'), 'AbCdEfGhIjK');
     assert.equal(extractWatchVideoIdFromUrl('https://www.youtube.com/'), '');
 });

@@ -101,7 +101,20 @@ const TRANSLATIONS = {
         sponsor_block: 'Bỏ qua tài trợ (SponsorBlock)',
         sb_skipped: 'Đã bỏ qua đoạn tài trợ',
         sb_muted: 'Đã tắt tiếng đoạn tài trợ',
-        cpu_tamer: 'Giảm tải Timer YouTube (CPU Tamer)'
+        cpu_tamer: 'Giảm tải Timer YouTube (CPU Tamer)',
+        chat_connecting: '💬 Đang kết nối Live Chat...',
+        chat_live_only: '⚠️ Live Chat chỉ khả dụng khi xem Live Stream hoặc video có khung trò chuyện!',
+        update_new_badge: 'BẢN MỚI',
+        update_available_title: 'Đã có bản cập nhật mới',
+        update_available_desc: 'Đã sẵn sàng trên GitHub với các tính năng mới và bản sửa lỗi tối ưu.',
+        update_now_btn: 'Cập nhật ngay',
+        onboarding_badge_prefix: 'PHIÊN BẢN',
+        onboarding_title: 'Cài đặt YouTube Customizer ở đây',
+        onboarding_desc: 'Nhấp vào biểu tượng bánh răng này để bật/tắt các tính năng tùy biến theo nhu cầu của bạn.',
+        onboarding_done: 'Đã hiểu',
+        update_opened_btn: 'Đã mở',
+        update_opened_toast: 'Đã mở Tampermonkey để cập nhật. YouTube chỉ tải lại khi bạn quay lại tab này.',
+        update_popup_blocked: 'Không mở được tab cập nhật. Hãy cho phép cửa sổ bật lên rồi thử lại.'
     },
     en: {
         tab_layout: 'Interface',
@@ -176,7 +189,20 @@ const TRANSLATIONS = {
         sponsor_block: 'SponsorBlock (Skip Sponsors)',
         sb_skipped: 'Skipped sponsor segment',
         sb_muted: 'Muted sponsor segment',
-        cpu_tamer: 'YouTube CPU Tamer (Throttle Timers)'
+        cpu_tamer: 'YouTube CPU Tamer (Throttle Timers)',
+        chat_connecting: '💬 Connecting to Live Chat...',
+        chat_live_only: '⚠️ Live Chat is only available during Live Streams or videos with a chat panel!',
+        update_new_badge: 'NEW',
+        update_available_title: 'New update available',
+        update_available_desc: 'Ready on GitHub with new features and optimizations.',
+        update_now_btn: 'Update now',
+        onboarding_badge_prefix: 'VERSION',
+        onboarding_title: 'YouTube Customizer settings are here',
+        onboarding_desc: 'Click this gear icon to customize features to your preference.',
+        onboarding_done: 'Got it',
+        update_opened_btn: 'Opened',
+        update_opened_toast: 'Opened Tampermonkey to update. YouTube will reload when you return to this tab.',
+        update_popup_blocked: 'Could not open update tab. Allow popups and try again.'
     },
     ja: {
         tab_layout: '画面',

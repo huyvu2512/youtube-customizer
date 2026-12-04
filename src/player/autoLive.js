@@ -2,26 +2,102 @@
 // TỰ ĐỘNG GIỮ MỐC TRỰC TIẾP (AUTO LIVE SYNC) - PHIÊN BẢN ZERO-LAG KHÔNG GIẬT BUFFER
 // ==========================================================================
 import { currentConfig, onConfigChange } from '../core/config.js';
-import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
+import {
+    nativeSetTimeout,
+    nativeClearTimeout,
+    nativeSetInterval,
+    nativeClearInterval
+} from '../core/nativeTimers.js';
+import { isLiveDvrPatchedVideo } from './liveDvr.js';
 
 let autoLiveSyncTimer = null;
 let autoLiveSyncInitialized = false;
 let initialSnapTimer = null;
+let verifySnapTimer = null;
+let userSeekTimer = null;
 let lastSnapTime = 0;
 let lastUserSeekTime = 0;
 let userIsRewound = false;
 let snapReadySince = 0;
 
 const LIVE_EDGE_TOLERANCE_SECONDS = 1;
+const INITIAL_LIVE_SNAP_THRESHOLD_SECONDS = 15;
 const LIVE_SNAP_THRESHOLD_SECONDS = 120;
-const LIVE_SNAP_STABLE_MS = 1500;
+const LIVE_SNAP_STABLE_MS = 1200;
 const MAX_CATCH_UP_RATE = 1.18;
+
+export function hasExplicitLiveTimestamp(href = (typeof location !== 'undefined' ? location.href : '')) {
+    if (!href || typeof href !== 'string') return false;
+    try {
+        const u = new URL(href, 'https://www.youtube.com');
+        if (u.searchParams.has('t') || u.searchParams.has('start')) return true;
+        return /(?:^|&)t=\d+/i.test((u.hash || '').replace(/^#/, ''));
+    } catch (e) {
+        return false;
+    }
+}
+
+export function resolveLiveEdgeTime(player, video) {
+    try {
+        if (video?.seekable && video.seekable.length > 0) {
+            const end = video.seekable.end(video.seekable.length - 1);
+            if (isFinite(end) && end > 0) return end;
+        }
+    } catch (e) {}
+    try {
+        if (typeof player?.getDuration === 'function') {
+            const dur = player.getDuration();
+            if (isFinite(dur) && dur > 0) return dur;
+        }
+    } catch (e) {}
+    return 0;
+}
+
+export function shouldSnapOnInitialEntry({
+    autoLiveSync = false,
+    isPatchedDvr = false,
+    atLiveEdge = false,
+    hasExplicitTimestamp = false,
+    userIsRewound: rewound = false,
+    delay = 0,
+    currentTime = 0,
+    seekableSpan = 0
+} = {}) {
+    if (atLiveEdge || hasExplicitTimestamp || rewound) return false;
+    if (!Number.isFinite(delay) || delay <= INITIAL_LIVE_SNAP_THRESHOLD_SECONDS) return false;
+    if (autoLiveSync) return true;
+    // Nếu Live DVR vừa mở khóa khiến stream rơi về 0:00 lúc mới vào, tự nhảy 1 lần về mép Live
+    return !!isPatchedDvr && currentTime < 20 && seekableSpan > 25;
+}
+
+function getLiveVideoId(player) {
+    try {
+        const vd = typeof player?.getVideoData === 'function' ? player.getVideoData() : null;
+        if (vd?.video_id) return vd.video_id;
+    } catch (e) {}
+    try {
+        if (typeof location !== 'undefined') {
+            return new URLSearchParams(location.search).get('v') ||
+                location.pathname.match(/\/live\/([^?&#/]+)/)?.[1] ||
+                '';
+        }
+    } catch (e) {}
+    return '';
+}
 
 export function resetAutoLiveState() {
     userIsRewound = false;
     lastUserSeekTime = 0;
     lastSnapTime = 0;
     snapReadySince = 0;
+    if (verifySnapTimer) {
+        nativeClearTimeout(verifySnapTimer);
+        verifySnapTimer = null;
+    }
+    if (userSeekTimer) {
+        nativeClearTimeout(userSeekTimer);
+        userSeekTimer = null;
+    }
     try {
         const player = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (player) {
@@ -34,10 +110,13 @@ export function resetAutoLiveState() {
 }
 
 export function recordUserSeek() {
-    if (!currentConfig.autoLiveSync) return;
     lastUserSeekTime = Date.now();
-    nativeSetTimeout(() => {
-        if (!currentConfig.autoLiveSync) return;
+    if (userSeekTimer) {
+        nativeClearTimeout(userSeekTimer);
+        userSeekTimer = null;
+    }
+    userSeekTimer = nativeSetTimeout(() => {
+        userSeekTimer = null;
         const p = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (!p || !isCurrentlyActiveLive(p)) return;
         const video = p.querySelector('video');
@@ -88,17 +167,38 @@ export function snapToLive(player) {
 
     if (!isCurrentlyActiveLive(player)) return;
 
+    const video = player.querySelector('video');
+    const edge = resolveLiveEdgeTime(player, video);
+    const snapDirectToEdge = () => {
+        const latestEdge = resolveLiveEdgeTime(player, video);
+        if (latestEdge <= 0) return;
+        try {
+            if (typeof player.seekTo === 'function') {
+                player.seekTo(Math.max(0, latestEdge - 0.5), true);
+                return;
+            }
+        } catch (e) {}
+        if (video) {
+            try {
+                video.currentTime = Math.max(0, latestEdge - 1);
+            } catch (e) {}
+        }
+    };
+
     try {
-        if (typeof player.seekToStreamTime === 'function') {
-            player.seekToStreamTime(Infinity);
+        if (typeof player.seekToLiveHead === 'function') {
+            player.seekToLiveHead();
+            if (verifySnapTimer) nativeClearTimeout(verifySnapTimer);
+            verifySnapTimer = nativeSetTimeout(() => {
+                verifySnapTimer = null;
+                if (!userIsRewound && isCurrentlyActiveLive(player) && !isAtLiveEdge(player) && getLiveDelay(player, video) > 15) {
+                    snapDirectToEdge();
+                }
+            }, 350);
             return;
         }
-        const video = player.querySelector('video');
-        if (video && video.seekable && video.seekable.length) {
-            const end = video.seekable.end(video.seekable.length - 1);
-            if (isFinite(end) && end > 0) {
-                video.currentTime = Math.max(0, end - 1);
-            }
+        if (edge > 0) {
+            snapDirectToEdge();
         }
     } catch (e) {}
 }
@@ -132,10 +232,10 @@ export function isCurrentlyActiveLive(player) {
         return false;
     }
 
-    // 4. Kiểm tra nút Live Badge (.ytp-live-badge) có đang hiển thị
+    // 4. Kiểm tra nút Live Badge (.ytp-live-badge) kể cả khi control bar đang autohide
     const liveBadge = player.querySelector('.ytp-live-badge');
-    const isBadgeVisible = !!(liveBadge && liveBadge.offsetParent !== null && window.getComputedStyle(liveBadge).display !== 'none');
-    if (!isBadgeVisible) {
+    const isBadgeActive = !!(liveBadge && window.getComputedStyle(liveBadge).display !== 'none');
+    if (!isBadgeActive) {
         return false;
     }
 
@@ -253,70 +353,114 @@ function checkLiveSync() {
  * Kiểm tra ban đầu khi mở trang live; only snap after a large delay and stable playback.
  */
 export function checkInitialLiveSnap() {
-    if (!currentConfig.autoLiveSync) return;
     if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
+    if (hasExplicitLiveTimestamp()) return;
     if (initialSnapTimer) {
-        clearInterval(initialSnapTimer);
+        nativeClearInterval(initialSnapTimer);
         initialSnapTimer = null;
     }
+
+    const urlVid = getLiveVideoId();
+    const initialDvrPatched = !!(currentConfig.unlockLiveDvr && urlVid && isLiveDvrPatchedVideo(urlVid));
+    if (!currentConfig.autoLiveSync && !initialDvrPatched) return;
+
     let attempts = 0;
     let stableReadySince = 0;
+    let nearLiveChecks = 0;
     initialSnapTimer = nativeSetInterval(() => {
         attempts++;
         const player = document.querySelector('#movie_player:not(#inline-preview-player)');
-        if (!player) stableReadySince = 0;
-        if (player) {
-            if (typeof player.getVideoData === 'function') {
-                const vd = player.getVideoData();
-                if (vd && (vd.isPostLiveDvr === true || (vd.isLive === false && !vd.isLiveDvr))) {
-                    nativeClearInterval(initialSnapTimer);
-                    initialSnapTimer = null;
-                    return;
-                }
+        if (!player) {
+            stableReadySince = 0;
+            if (attempts >= 30) {
+                nativeClearInterval(initialSnapTimer);
+                initialSnapTimer = null;
+            }
+            return;
+        }
+
+        if (typeof player.getVideoData === 'function') {
+            const vd = player.getVideoData();
+            if (vd && (vd.isPostLiveDvr === true || (vd.isLive === false && !vd.isLiveDvr))) {
+                nativeClearInterval(initialSnapTimer);
+                initialSnapTimer = null;
+                return;
+            }
+        }
+
+        const vid = getLiveVideoId(player) || urlVid;
+        const dvrPatched = !!(currentConfig.unlockLiveDvr && vid && isLiveDvrPatchedVideo(vid));
+        if (!currentConfig.autoLiveSync && !dvrPatched) {
+            nativeClearInterval(initialSnapTimer);
+            initialSnapTimer = null;
+            return;
+        }
+
+        if (isCurrentlyActiveLive(player)) {
+            if (isAtLiveEdge(player)) {
+                stableReadySince = 0;
+                nativeClearInterval(initialSnapTimer);
+                initialSnapTimer = null;
+                return;
             }
 
-            if (isCurrentlyActiveLive(player)) {
-                // Nếu đã ở mốc trực tiếp thì dừng luôn, không can thiệp
-                if (isAtLiveEdge(player)) {
+            const video = player.querySelector('video');
+            if (video && !video.paused) {
+                if (video.readyState < 3 || player.classList.contains('ytp-loading')) {
                     stableReadySince = 0;
-                    nativeClearInterval(initialSnapTimer);
-                    initialSnapTimer = null;
+                    if (attempts >= 30) {
+                        nativeClearInterval(initialSnapTimer);
+                        initialSnapTimer = null;
+                    }
                     return;
                 }
 
-                const video = player.querySelector('video');
-                if (video && !video.paused) {
-                    if (video.readyState < 3 || player.classList.contains('ytp-loading')) {
-                        stableReadySince = 0;
-                        if (attempts >= 30) {
-                            nativeClearInterval(initialSnapTimer);
-                            initialSnapTimer = null;
-                        }
-                        return;
+                const delay = getLiveDelay(player, video);
+                let seekableSpan = 0;
+                try {
+                    if (video.seekable && video.seekable.length > 0) {
+                        seekableSpan = video.seekable.end(video.seekable.length - 1) - video.seekable.start(0);
                     }
+                } catch (e) {}
 
-                    const delay = getLiveDelay(player, video);
-                    if (!userIsRewound && delay > LIVE_SNAP_THRESHOLD_SECONDS) {
-                        if (!stableReadySince) stableReadySince = Date.now();
-                        if (Date.now() - stableReadySince >= LIVE_SNAP_STABLE_MS) {
-                            nativeClearInterval(initialSnapTimer);
-                            initialSnapTimer = null;
-                            lastSnapTime = Date.now();
-                            snapToLive(player);
-                            return;
-                        }
-                    } else {
+                const shouldSnap = shouldSnapOnInitialEntry({
+                    autoLiveSync: !!currentConfig.autoLiveSync,
+                    isPatchedDvr: dvrPatched,
+                    atLiveEdge: false,
+                    hasExplicitTimestamp: hasExplicitLiveTimestamp(),
+                    userIsRewound,
+                    delay,
+                    currentTime: video.currentTime || 0,
+                    seekableSpan
+                });
+
+                if (shouldSnap) {
+                    nearLiveChecks = 0;
+                    if (!stableReadySince) stableReadySince = Date.now();
+                    if (Date.now() - stableReadySince >= LIVE_SNAP_STABLE_MS) {
                         nativeClearInterval(initialSnapTimer);
                         initialSnapTimer = null;
+                        lastSnapTime = Date.now();
+                        snapToLive(player);
                         return;
                     }
                 } else {
                     stableReadySince = 0;
+                    nearLiveChecks++;
+                    // Đợi vài nhịp kiểm tra đề phòng seekable chưa mở rộng đủ ở giây đầu tiên
+                    if (userIsRewound || nearLiveChecks >= 4) {
+                        nativeClearInterval(initialSnapTimer);
+                        initialSnapTimer = null;
+                        return;
+                    }
                 }
             } else {
                 stableReadySince = 0;
             }
+        } else {
+            stableReadySince = 0;
         }
+
         if (attempts >= 30) {
             nativeClearInterval(initialSnapTimer);
             initialSnapTimer = null;
@@ -338,12 +482,20 @@ function stopAutoLiveSyncTimer() {
 
 function syncAutoLiveSyncTimer() {
     const isWatchRoute = location.pathname.startsWith('/watch') || location.pathname.startsWith('/live');
-    if (currentConfig.autoLiveSync && isWatchRoute) {
+    if (!isWatchRoute) {
+        stopAutoLiveSyncTimer();
+        return;
+    }
+    if (currentConfig.autoLiveSync) {
         if (!autoLiveSyncTimer) autoLiveSyncTimer = nativeSetInterval(checkLiveSync, 1000);
         return;
     }
 
-    stopAutoLiveSyncTimer();
+    if (autoLiveSyncTimer) {
+        nativeClearInterval(autoLiveSyncTimer);
+        autoLiveSyncTimer = null;
+    }
+    snapReadySince = 0;
 }
 
 export function initAutoLiveSync() {
@@ -360,16 +512,24 @@ export function initAutoLiveSync() {
     });
 
     document.addEventListener('click', (e) => {
+        if (!e.isTrusted) return;
         if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
 
-        // Nhấp vào badge "Trực tiếp" -> nhảy ngay lập tức về điểm phát sóng thời gian thực
+        // Nhấp vào badge "Trực tiếp": tôn trọng thao tác gốc của YouTube, chỉ fallback nếu vẫn bị trễ xa sau 400ms
         if (e.target && e.target.closest && e.target.closest('.ytp-live-badge')) {
             const player = document.querySelector('#movie_player:not(#inline-preview-player)');
             if (player) {
                 userIsRewound = false;
                 lastUserSeekTime = 0;
                 lastSnapTime = Date.now();
-                snapToLive(player);
+                nativeSetTimeout(() => {
+                    const p = document.querySelector('#movie_player:not(#inline-preview-player)');
+                    if (!p || userIsRewound || !isCurrentlyActiveLive(p)) return;
+                    const v = p.querySelector('video');
+                    if (!isAtLiveEdge(p) && getLiveDelay(p, v) > 10) {
+                        snapToLive(p);
+                    }
+                }, 400);
             }
         }
 
@@ -391,6 +551,18 @@ export function initAutoLiveSync() {
         syncAutoLiveSyncTimer();
         checkInitialLiveSnap();
     });
-    window.addEventListener('popstate', syncAutoLiveSyncTimer);
+    document.addEventListener('yt-page-data-updated', () => {
+        if (location.pathname.startsWith('/watch') || location.pathname.startsWith('/live')) {
+            syncAutoLiveSyncTimer();
+            if (!initialSnapTimer && !userIsRewound) {
+                checkInitialLiveSnap();
+            }
+        }
+    });
+    window.addEventListener('popstate', () => {
+        resetAutoLiveState();
+        syncAutoLiveSyncTimer();
+        checkInitialLiveSnap();
+    });
 }
 

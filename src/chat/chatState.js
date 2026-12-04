@@ -3,6 +3,7 @@
 // ==========================================================================
 import { currentConfig } from '../core/config.js';
 import { setElementHTML } from '../core/utils.js';
+import { nativeSetTimeout } from '../core/nativeTimers.js';
 
 export const CHATBOX_POS_KEY = 'ytc_chatbox_pos';
 
@@ -28,11 +29,12 @@ export function isDuplicateMessage(id, author, text) {
     const key = `${author}:${text}`;
     if (seenMessageIds.has(key)) return true;
     seenMessageIds.add(key);
-    setTimeout(() => seenMessageIds.delete(key), 3500);
+    nativeSetTimeout(() => seenMessageIds.delete(key), 3500);
     return false;
 }
 
 export let isNativeChatHiddenByScript = false;
+let isSyncingPlayerSize = false;
 
 export function setNativeChatHiddenState(hidden) {
     const next = !!hidden;
@@ -52,6 +54,8 @@ export function setNativeChatHiddenState(hidden) {
 
 export function syncPlayerFullscreenSize() {
     if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
+    if (isSyncingPlayerSize) return;
+    isSyncingPlayerSize = true;
     try {
         const player = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (!player) return;
@@ -63,7 +67,13 @@ export function syncPlayerFullscreenSize() {
             video.style.left = '';
             video.style.top = '';
         }
-    } catch (e) {}
+        if (typeof player.setInternalSize === 'function') {
+            try { player.setInternalSize(); } catch (e) {}
+        }
+    } catch (e) {
+    } finally {
+        isSyncingPlayerSize = false;
+    }
 }
 
 export function removeChatOverlayContainers() {

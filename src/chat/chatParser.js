@@ -6,6 +6,7 @@ import { safeHTML, setElementHTML } from '../core/utils.js';
 import { isDuplicateMessage, ensureChatOverlayContainers, danmakuContainer, streamerMessages } from './chatState.js';
 import { danmakuQueue, startDanmakuScheduler } from './danmaku.js';
 import { isLiveChatBotAuthor } from './botFilter.js';
+import { nativeSetTimeout } from '../core/nativeTimers.js';
 
 const UNICODE_EMOJI_REGEX = /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{200D}\u{FE0F}]/gu;
 
@@ -249,11 +250,11 @@ export function displayChatMessage(data, isBacklog = false) {
             msgContainer.firstElementChild.remove();
         }
 
-        setTimeout(() => {
+        nativeSetTimeout(() => {
             if (item.isConnected) {
                 item.style.transition = 'opacity 0.6s ease';
                 item.style.opacity = '0';
-                setTimeout(() => item.remove(), 600);
+                nativeSetTimeout(() => item.remove(), 600);
             }
         }, 45000);
     }

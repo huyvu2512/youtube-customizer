@@ -3,6 +3,7 @@
 // ==========================================================================
 import { currentConfig, saveConfig, applyConfigToRoot } from '../core/config.js';
 import { safeHTML, setElementHTML, whenElement, rafThrottle, hasLiveOrChatSupport, showToast } from '../core/utils.js';
+import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 import {
     APP_VERSION,
     GEAR_SVG,
@@ -731,7 +732,7 @@ export function createSettingsPanel() {
                 e.stopPropagation();
                 const mode = modeBtn.getAttribute('data-overlay') || 'off';
                 if (mode !== 'off' && !hasLiveOrChatSupport()) {
-                    showToast('⚠️ Live Chat chỉ khả dụng khi xem Live Stream hoặc video có khung trò chuyện!');
+                    showToast(t('chat_live_only'));
                     return;
                 }
                 currentConfig.chatOverlay = mode;
@@ -763,8 +764,8 @@ export function createSettingsPanel() {
                 const labelBadge = panel.querySelector('.ytc-quality-badge');
                 if (labelBadge) {
                     const labels = {
-                        auto: 'TỰ ĐỘNG',
-                        max: 'CAO NHẤT',
+                        auto: t('quality_auto').toUpperCase(),
+                        max: t('quality_max').toUpperCase(),
                         '1440p': '2K',
                         '1080p': '1080P',
                         '720p': '720P'
@@ -802,21 +803,18 @@ export function createSettingsPanel() {
                             if (m && typeof m.setupAutoCloseObserver === 'function') {
                                 m.setupAutoCloseObserver();
                             }
-                            setTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 100);
-                            setTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 300);
-                            setTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 700);
+                            nativeSetTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 100);
+                            nativeSetTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 300);
+                            nativeSetTimeout(() => m.autoCollapseNativeChatIfOpen?.(true), 700);
                         } else {
                             if (m && typeof m.setUserManuallyOpenedChat === 'function') {
-                                m.setUserManuallyOpenedChat(true);
+                                m.setUserManuallyOpenedChat(false);
                             }
                             if (m && typeof m.setNativeChatHiddenState === 'function') {
                                 m.setNativeChatHiddenState(false);
                             }
-                            // Khôi phục hiển thị khung chat nếu đang bị collapsed
-                            const chatFrame = document.querySelector('ytd-live-chat-frame#chat, #chat.ytd-watch-flexy');
-                            if (chatFrame && chatFrame.hasAttribute('collapsed')) {
-                                const showBtn = chatFrame.querySelector('#show-hide-button yt-button-shape button, #show-hide-button button, #show-hide-button');
-                                if (showBtn) showBtn.click();
+                            if (m && typeof m.syncNativeChatState === 'function') {
+                                m.syncNativeChatState();
                             }
                         }
                         if (m && typeof m.syncPlayerFullscreenSize === 'function') {
@@ -870,11 +868,20 @@ export function createSettingsPanel() {
                     }).catch(() => {});
                 }
                 if (key === 'unlockLiveDvr') {
-                    // Tự động F5 hộ người dùng nếu đang ở trang xem video (/watch hoặc /live)
+                    // Chỉ tự động F5 khi đang xem luồng Live trực tiếp (tránh làm gián đoạn video VOD thường)
                     if (location.pathname.startsWith('/watch') || location.pathname.startsWith('/live')) {
-                        setTimeout(() => {
-                            location.reload();
-                        }, 250);
+                        const player = document.querySelector('#movie_player:not(#inline-preview-player)');
+                        let isLiveStream = location.pathname.startsWith('/live');
+                        try {
+                            const vd = player?.getVideoData?.();
+                            if (vd && vd.isLive === true && !vd.isPostLiveDvr) isLiveStream = true;
+                            else if (player?.classList?.contains('ytp-live')) isLiveStream = true;
+                        } catch (e) {}
+                        if (isLiveStream) {
+                            nativeSetTimeout(() => {
+                                location.reload();
+                            }, 250);
+                        }
                     }
                 }
                 if (key === 'autoUpdate' && checkbox.checked) {
@@ -934,28 +941,28 @@ export function createSettingsPanel() {
                             isChecking = false;
                             if (opened) {
                                 updateBtn.classList.add('ytc-btn-has-update');
-                                updateBtn.title = `Đã mở trang cập nhật v${pkg.version} trong tab mới.`;
-                                if (updateBtnText) updateBtnText.textContent = `Đã mở v${pkg.version}`;
-                                showToast(`Đã mở Tampermonkey để cập nhật v${pkg.version}. YouTube chỉ tải lại khi bạn quay lại tab này.`);
-                                setTimeout(() => {
+                                updateBtn.title = `${t('update_opened_btn')} v${pkg.version}`;
+                                if (updateBtnText) updateBtnText.textContent = `${t('update_opened_btn')} v${pkg.version}`;
+                                showToast(t('update_opened_toast'));
+                                nativeSetTimeout(() => {
                                     updateBtn.classList.remove('ytc-btn-has-update');
                                     updateBtn.title = '';
-                                    if (updateBtnText) updateBtnText.textContent = t('btn_check') || 'Kiểm tra';
+                                    if (updateBtnText) updateBtnText.textContent = t('btn_check');
                                 }, 8000);
                             } else {
                                 window.open('https://github.com/huyvu2512/youtube-customizer/releases', '_blank');
-                                if (updateBtnText) updateBtnText.textContent = t('btn_check') || 'Kiểm tra';
-                                showToast('Không mở được tab cập nhật. Hãy cho phép cửa sổ bật lên rồi thử lại.');
+                                if (updateBtnText) updateBtnText.textContent = t('btn_check');
+                                showToast(t('update_popup_blocked'));
                             }
                             return;
                         } else {
                             // Đang ở phiên bản mới nhất -> Hiển thị "Đã cập nhật"
                             updateBtn.classList.remove('ytc-btn-loading');
                             updateBtn.classList.add('ytc-btn-success');
-                            if (updateBtnText) updateBtnText.textContent = t('btn_updated') || 'Đã cập nhật';
-                            setTimeout(() => {
+                            if (updateBtnText) updateBtnText.textContent = t('btn_updated');
+                            nativeSetTimeout(() => {
                                 updateBtn.classList.remove('ytc-btn-success');
-                                if (updateBtnText) updateBtnText.textContent = t('btn_check') || 'Kiểm tra';
+                                if (updateBtnText) updateBtnText.textContent = t('btn_check');
                                 updateBtn.disabled = false;
                                 isChecking = false;
                             }, 2500);
@@ -968,9 +975,9 @@ export function createSettingsPanel() {
                     window.open('https://github.com/huyvu2512/youtube-customizer/releases', '_blank');
                 }
 
-                setTimeout(() => {
+                nativeSetTimeout(() => {
                     updateBtn.classList.remove('ytc-btn-loading', 'ytc-btn-has-update');
-                    if (updateBtnText) updateBtnText.textContent = 'Kiểm tra';
+                    if (updateBtnText) updateBtnText.textContent = t('btn_check');
                     updateBtn.disabled = false;
                     isChecking = false;
                 }, 3000);
@@ -1065,30 +1072,44 @@ export function ensureSettingsElements() {
     }
 }
 
+let settingsMastheadObserver = null;
+let settingsMastheadTarget = null;
+let settingsRetryInterval = null;
+
 export function setupSettingsObserver() {
     ensureSettingsElements();
 
     const throttledEnsure = rafThrottle(ensureSettingsElements);
 
     const attach = (masthead) => {
+        if (!masthead) return;
         throttledEnsure();
-        new MutationObserver(() => {
+        if (settingsMastheadTarget === masthead && settingsMastheadObserver) return;
+        if (settingsMastheadObserver) settingsMastheadObserver.disconnect();
+        settingsMastheadTarget = masthead;
+        settingsMastheadObserver = new MutationObserver(() => {
             const btn = document.getElementById('ytc-settings-btn');
             if (btn && btn.isConnected) return;
             throttledEnsure();
-        }).observe(masthead, { childList: true, subtree: true });
+        });
+        settingsMastheadObserver.observe(masthead, { childList: true, subtree: true });
     };
 
     const masthead = document.querySelector('ytd-masthead');
     if (masthead) attach(masthead);
     else whenElement('ytd-masthead', attach);
 
+    if (settingsRetryInterval !== null) {
+        nativeClearInterval(settingsRetryInterval);
+        settingsRetryInterval = null;
+    }
     let retryCount = 0;
-    const retryInterval = setInterval(() => {
+    settingsRetryInterval = nativeSetInterval(() => {
         retryCount++;
         ensureSettingsElements();
         if ((retryCount >= 6 && document.getElementById('ytc-settings-btn')) || retryCount >= 12) {
-            clearInterval(retryInterval);
+            nativeClearInterval(settingsRetryInterval);
+            settingsRetryInterval = null;
         }
     }, 500);
 }
