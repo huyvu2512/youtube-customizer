@@ -1,3 +1,8 @@
+## v3.9.48 — 05/12/2026 00:46
+
+- **[7a16320](https://github.com/huyvu2512/youtube-customizer/commit/7a16320c4bfbe68914ebd6cb058fff8c577efba3)** Tự tắt đúng khung trò chuyện live cũ và cho mở lại thủ công.
+- **[7a16320](https://github.com/huyvu2512/youtube-customizer-main/commit/7a16320c4bfbe68914ebd6cb058fff8c577efba3)** Làm mới hàng đợi Live Chat Ngang/Nổi ngay khi tua video phát lại.
+
 ## v3.9.47 — 05/12/2026 00:21
 
 - **[52ee1bd](https://github.com/huyvu2512/youtube-customizer/commit/52ee1bd1372bba439f32ce8e73ceb5a738e8edbe)** Nạp sớm độ phân giải đã lưu và giữ mốc `0s` khi khởi động video.
