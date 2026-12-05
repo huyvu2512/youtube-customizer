@@ -33,6 +33,12 @@ import {
     stopDanmakuScheduler
 } from './danmaku.js';
 import { extractMessageData, displayChatMessage } from './chatParser.js';
+import {
+    startReplayChatFetcher,
+    stopReplayChatFetcher,
+    seekReplayChatFetcher,
+    isReplayChatFetcherActive
+} from './replayChatFetcher.js';
 
 export let userManuallyOpenedChat = false;
 export let hasAutoCollapsedChatForCurrentVideo = false;
@@ -47,21 +53,10 @@ export function setHasAutoCollapsedChatForCurrentVideo(v) {
     try { window.hasAutoCollapsedChatForCurrentVideo = v; } catch (e) {}
 }
 
-export function getReplayChatUiPolicy({
-    overlayActive = false,
-    isReplay = false,
-    isFullscreen = false,
-    hideNativeLiveChat = false,
-    userOpenedInFs = false,
-    userClosedReplayNative = false
-} = {}) {
-    const keepReplayFrameAlive = !!(overlayActive && isReplay);
-    const hideReplayNativeUi = keepReplayFrameAlive && (
-        !!hideNativeLiveChat ||
-        !!userClosedReplayNative ||
-        (!!isFullscreen && !userOpenedInFs)
-    );
-    return { keepReplayFrameAlive, hideReplayNativeUi };
+export function getReplayChatUiPolicy() {
+    // Replay chat chạy độc lập hoàn toàn qua InnerTube API (replayChatFetcher),
+    // không bao giờ chiếm dụng hay ẩn khung Live Chat / #panels-full-bleed-container của YouTube gốc.
+    return { keepReplayFrameAlive: false, hideReplayNativeUi: false };
 }
 
 function isReplayChatOverlayActive() {
@@ -69,11 +64,6 @@ function isReplayChatOverlayActive() {
 }
 
 function isReplayKeepAliveActive() {
-    if (isReplayChatOverlayActive()) return true;
-    try {
-        if (window.top?.ytcKeepReplayFrameAlive) return true;
-        if (window.top?.document?.documentElement?.hasAttribute?.('data-ytc-replay-bg')) return true;
-    } catch (e) {}
     return false;
 }
 
@@ -129,45 +119,21 @@ function isPlayerFullscreen() {
     return !!(document.fullscreenElement || document.querySelector('#movie_player.ytp-fullscreen'));
 }
 
-function syncReplayNativeChatPresentation(precomputedIsReplay) {
-    const overlayActive = !!(currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off');
-    const isReplay = overlayActive && (typeof precomputedIsReplay === 'boolean' ? precomputedIsReplay : hasLiveChatReplaySupport());
-    const policy = getReplayChatUiPolicy({
-        overlayActive,
-        isReplay,
-        isFullscreen: isPlayerFullscreen(),
-        hideNativeLiveChat: !!currentConfig.hideNativeLiveChat,
-        userOpenedInFs: userManuallyOpenedChat,
-        userClosedReplayNative: replayNativeClosedByUser
-    });
-
-    try { window.ytcKeepReplayFrameAlive = policy.keepReplayFrameAlive; } catch (e) {}
+function syncReplayNativeChatPresentation() {
+    try { window.ytcKeepReplayFrameAlive = false; } catch (e) {}
     const root = document.documentElement;
     const body = document.body;
-    if (policy.keepReplayFrameAlive) {
-        root?.setAttribute('data-ytc-replay-bg', 'true');
-        body?.setAttribute('data-ytc-replay-bg', 'true');
-    } else {
-        root?.removeAttribute('data-ytc-replay-bg');
-        body?.removeAttribute('data-ytc-replay-bg');
-    }
-
-    root?.classList.toggle('ytc-hide-replay-native-chat', policy.hideReplayNativeUi);
-    body?.classList.toggle('ytc-hide-replay-native-chat', policy.hideReplayNativeUi);
-
-    const prevHidden = lastReplayHiddenUiState;
-    if (prevHidden !== policy.hideReplayNativeUi) {
-        lastReplayHiddenUiState = policy.hideReplayNativeUi;
-        if (prevHidden !== null || policy.hideReplayNativeUi) {
-            syncPlayerFullscreenSize();
-            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
-        }
-    }
+    root?.removeAttribute('data-ytc-replay-bg');
+    body?.removeAttribute('data-ytc-replay-bg');
+    root?.classList.remove('ytc-hide-replay-native-chat', 'ytc-fs-nonchat-panel');
+    body?.classList.remove('ytc-hide-replay-native-chat', 'ytc-fs-nonchat-panel');
+    lastReplayHiddenUiState = false;
 }
 
 export function resetChatCollapseState() {
     clearSessionTimeouts();
     clearSeekRefreshTimers();
+    stopReplayChatFetcher();
     setUserManuallyOpenedChat(false);
     setHasAutoCollapsedChatForCurrentVideo(false);
     replayNativeOpenRequestedVideoId = null;
@@ -748,13 +714,9 @@ export function isNativeChatOpenInFullscreen() {
 }
 
 function shouldHideNativeChatInFullscreen() {
-    if (!isPlayerFullscreen()) return false;
-    if (!hasLiveOrChatSupport()) return false;
-    if (isNonChatPanelOpenInFullscreen()) return false;
-    if (isReplayChatOverlayActive()) return false;
-    const wantsHide = !!((currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off') || currentConfig.hideNativeLiveChat);
-    if (!wantsHide) return false;
-    return !userManuallyOpenedChat || !!currentConfig.hideNativeLiveChat;
+    // Không bao giờ ép ẩn #panels-full-bleed-container bằng CSS để không xung đột với Bình luận
+    // hay nút Live Chat gốc trong Fullscreen; hideNativeLiveChat tự thu gọn chat gốc khi mới vào video.
+    return false;
 }
 
 export function syncNativeChatFullscreenState() {
@@ -805,14 +767,7 @@ export function setupChatToggleListeners() {
         if (isCloseBtn) {
             setUserManuallyOpenedChat(false);
             setHasAutoCollapsedChatForCurrentVideo(true);
-            if (isReplayChatOverlayActive()) {
-                replayNativeClosedByUser = true;
-                syncReplayNativeChatPresentation();
-            }
-            const isFs = !!(document.fullscreenElement || document.querySelector('#movie_player.ytp-fullscreen'));
-            if (isFs && currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off' && !isReplayChatOverlayActive()) {
-                setNativeChatHiddenState(true);
-            }
+            setNativeChatHiddenState(false);
             return;
         }
 
@@ -1083,6 +1038,10 @@ export function handleReplaySeekStart() {
     if (!currentConfig.chatOverlay || currentConfig.chatOverlay === 'off') return false;
     if (!hasLiveChatReplaySupport()) return false;
 
+    if (isReplayChatFetcherActive()) {
+        return seekReplayChatFetcher();
+    }
+
     clearSeekRefreshTimers();
     const snapshot = new WeakSet();
     const currentMsgs = queryAllLiveChatMessages();
@@ -1113,6 +1072,10 @@ export function handleReplaySeekStart() {
 export function handleReplaySeekComplete() {
     if (!currentConfig.chatOverlay || currentConfig.chatOverlay === 'off') return false;
     if (!hasLiveChatReplaySupport()) return false;
+
+    if (isReplayChatFetcherActive()) {
+        return seekReplayChatFetcher();
+    }
 
     clearSeekRefreshTimers();
     const myGen = replaySeekGen;
@@ -1197,6 +1160,7 @@ export function getCurrentLiveVideoId() {
 export function ensureBackgroundLiveChat() {
     if (!currentConfig.chatOverlay || currentConfig.chatOverlay === 'off') {
         clearBackgroundChatState();
+        stopReplayChatFetcher();
         return;
     }
 
@@ -1207,27 +1171,25 @@ export function ensureBackgroundLiveChat() {
     const videoId = getCurrentLiveVideoId();
     if (!videoId || unavailableChatVideoIds.has(videoId)) {
         clearBackgroundChatState();
+        stopReplayChatFetcher();
         return;
     }
 
     if (!hasLiveOrChatSupport()) {
         clearBackgroundChatState();
+        stopReplayChatFetcher();
         return;
     }
 
-    // Chat replay thuộc iframe gốc của YouTube để đồng bộ theo timestamp video;
-    // Dọn #ytc-bg-live-chat cũ nếu trước đó chuyển từ Live sang Replay và giữ khung gốc kích thước chuẩn ngoài tầm nhìn.
+    // Chat replay chạy hoàn toàn độc lập bằng InnerTube API (0 iframe, 0 đụng vào khung YouTube gốc).
     const isReplay = hasLiveChatReplaySupport();
     if (isReplay) {
         clearBackgroundChatState();
-        syncReplayNativeChatPresentation(true);
-        const itemsBound = !!(activeObservedChatItems && activeObservedChatItems.isConnected);
-        if (!itemsBound || !getNativeReplayFrameReady()) {
-            openNativeChatForReplayOverlay(true);
-            findAndObserveItems();
-        }
+        syncReplayNativeChatPresentation();
+        startReplayChatFetcher(videoId);
         return;
     }
+    stopReplayChatFetcher();
 
     if (currentBgVideoId !== videoId) {
         clearBackgroundChatState();
@@ -1293,9 +1255,10 @@ export function ensureBackgroundLiveChat() {
 export function stopAllLiveChatIfDisabled() {
     const isOverlayOn = currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off';
 
-    // Khi người dùng tắt Live Chat Overlay: dọn dẹp iframe chạy ngầm để giải phóng 100% tài nguyên
+    // Khi người dùng tắt Live Chat Overlay: dọn dẹp cả iframe chạy ngầm lẫn replay fetcher để giải phóng 100% tài nguyên
     if (!isOverlayOn) {
         clearBackgroundChatState();
+        stopReplayChatFetcher();
     }
 }
 
@@ -1320,12 +1283,17 @@ function syncChatKeepAliveInterval() {
                 return;
             }
             if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
+            if (isReplayChatFetcherActive()) return;
+            if (hasLiveChatReplaySupport()) {
+                ensureBackgroundLiveChat();
+                return;
+            }
             const itemsReady = !!(activeObservedChatItems && activeObservedChatItems.isConnected);
             if (!itemsReady) {
                 findAndObserveItems();
             }
             ensureNativeLiveChatRunning();
-            if (!itemsReady || (!bgChatIframeReady && !hasLiveChatReplaySupport())) {
+            if (!itemsReady || !bgChatIframeReady) {
                 ensureBackgroundLiveChat();
             }
         }, 2500);
@@ -1407,17 +1375,17 @@ export function updateChatOverlayVisibility() {
     }
 
     if (mode !== 'off') {
-        ensureNativeLiveChatRunning();
         seenMessageIds.clear();
-        if (hasLiveChatReplaySupport()) {
-            openNativeChatForReplayOverlay();
-        }
+        const isReplay = hasLiveChatReplaySupport();
         ensureBackgroundLiveChat();
-        requestExistingMessages();
+        if (!isReplay) {
+            ensureNativeLiveChatRunning();
+            requestExistingMessages();
+        }
     } else {
         setNativeChatHiddenState(false);
         stopAllLiveChatIfDisabled();
-        if (currentConfig.hideNativeLiveChat) {
+        if (currentConfig.hideNativeLiveChat && !userManuallyOpenedChat) {
             scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(true), 100);
             scheduleSessionTimeout(() => autoCollapseNativeChatIfOpen(true), 450);
             setupAutoCloseObserver();
@@ -1854,6 +1822,7 @@ function observeItemsElement(items) {
 
 function findAndObserveItems() {
     if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
+    if (isReplayChatFetcherActive() || hasLiveChatReplaySupport()) return;
     const mainItems = document.querySelectorAll('yt-live-chat-item-list-renderer #items, #items.yt-live-chat-item-list-renderer, #item-scroller #items');
     mainItems.forEach(items => observeItemsElement(items));
 
@@ -1964,7 +1933,9 @@ export function initChatOverlay() {
                 if (currentConfig.chatOverlay === 'danmaku') {
                     startDanmakuScheduler();
                 }
-                requestExistingMessages();
+                if (!isReplayChatFetcherActive()) {
+                    requestExistingMessages();
+                }
             }
         }
     });
@@ -1993,7 +1964,7 @@ export function initChatOverlay() {
         const v = e.target;
         if (v?.tagName === 'VIDEO' && v.closest?.('#movie_player:not(#inline-preview-player)')) {
             pendingReplayPlaybackRefresh = false;
-            if (replayMessagesDisplayedSinceSeek === 0 && hasLiveChatReplaySupport()) {
+            if (!isReplayChatFetcherActive() && replayMessagesDisplayedSinceSeek === 0 && hasLiveChatReplaySupport()) {
                 findAndObserveItems();
                 requestExistingMessages({ ignoreNodes: preSeekDomNodes, allowPaused: true, skipRetries: true });
             }

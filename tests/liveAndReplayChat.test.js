@@ -209,8 +209,7 @@ test('utils ignores stale ytInitialData across SPA navigation and detects replay
     }
 });
 
-test('getReplayChatUiPolicy hides native replay UI in background portal without black fullscreen column', () => {
-    // Hidden native chat + replay overlay: hide native panel everywhere while keeping replay iframe alive
+test('getReplayChatUiPolicy keeps replay overlay completely decoupled from native YouTube chat UI & fullscreen panels', () => {
     assert.deepEqual(
         getReplayChatUiPolicy({
             overlayActive: true,
@@ -220,10 +219,9 @@ test('getReplayChatUiPolicy hides native replay UI in background portal without 
             userOpenedInFs: false,
             userClosedReplayNative: false
         }),
-        { keepReplayFrameAlive: true, hideReplayNativeUi: true }
+        { keepReplayFrameAlive: false, hideReplayNativeUi: false }
     );
 
-    // Fullscreen replay overlay without hideNativeLiveChat still hides huge right panel unless user opened it
     assert.deepEqual(
         getReplayChatUiPolicy({
             overlayActive: true,
@@ -233,32 +231,14 @@ test('getReplayChatUiPolicy hides native replay UI in background portal without 
             userOpenedInFs: false,
             userClosedReplayNative: false
         }),
-        { keepReplayFrameAlive: true, hideReplayNativeUi: true }
+        { keepReplayFrameAlive: false, hideReplayNativeUi: false }
     );
 
-    // Fullscreen user explicitly opened native chat while hideNativeLiveChat is OFF
-    assert.deepEqual(
-        getReplayChatUiPolicy({
-            overlayActive: true,
-            isReplay: true,
-            isFullscreen: true,
-            hideNativeLiveChat: false,
-            userOpenedInFs: true,
-            userClosedReplayNative: false
-        }),
-        { keepReplayFrameAlive: true, hideReplayNativeUi: false }
-    );
-
-    // CSS collapses panels-full-bleed-container width to 0, expands player-full-bleed-container to 100%,
-    // and sizes replay portal iframe at desktop dimensions (360x420) instead of 2px to avoid wrap reflow lag.
+    // CSS must never collapse #panels-full-bleed-container or override fullscreen panel widths with width: auto
     const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-    assert.equal(css.includes('html[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #panels-full-bleed-container'), true);
-    assert.equal(css.includes('html.ytc-hide-replay-native-chat #panels-full-bleed-container'), true);
-    assert.equal(css.includes('html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe'), true);
-    const replayPortalBlock = css.slice(css.indexOf('html.ytc-hide-replay-native-chat ytd-live-chat-frame#chat'));
-    assert.equal(replayPortalBlock.includes('width: 360px !important;'), true);
-    assert.equal(replayPortalBlock.includes('height: 420px !important;'), true);
-    assert.equal(replayPortalBlock.includes('width: 2px !important;'), false);
+    assert.equal(css.includes('html[data-ytc-chat-hidden="true"] ytd-watch-flexy[fullscreen] #panels-full-bleed-container'), false);
+    assert.equal(css.includes('html.ytc-hide-replay-native-chat #panels-full-bleed-container'), false);
+    assert.equal(css.includes('ytc-fs-nonchat-panel'), false);
 });
 
 test('hasLiveOrChatSupport and hasLiveChatReplaySupport distinguish no-chat VODs, replay VODs, premieres, and upcoming streams', () => {
@@ -889,10 +869,11 @@ test('syncNativeChatState never hides fullscreen comments on normal VODs or when
         assert.equal(rootAttrs.get('data-ytc-chat-hidden'), undefined);
         assert.equal(rootClasses.has('ytc-fs-nonchat-panel'), true);
 
-        // 3. When Comments panel closes on that live stream, fullscreen chat hiding resumes cleanly
+        // 3. Even when Comments panel closes on a live stream, data-ytc-chat-hidden stays unset
+        // so native Live Chat / Comments fullscreen buttons remain 100% under YouTube's control
         expandedPanels = [];
         syncNativeChatState();
-        assert.equal(rootAttrs.get('data-ytc-chat-hidden'), 'true');
+        assert.equal(rootAttrs.get('data-ytc-chat-hidden'), undefined);
         assert.equal(rootClasses.has('ytc-fs-nonchat-panel'), false);
     } finally {
         resetChatCollapseState();
