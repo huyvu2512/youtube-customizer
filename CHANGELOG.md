@@ -1,3 +1,7 @@
+## v3.9.50 — 05/12/2026 14:12
+
+- **[d98b106](https://github.com/huyvu2512/youtube-customizer/commit/d98b1065d99d4bf8ea2ae262ac8e90cb8b92bc59)** Sửa lỗi ẩn nhầm Bình luận và panel phải khi phóng to toàn màn hình.
+
 ## v3.9.49 — 05/12/2026 13:36
 
 - **[e143a60](https://github.com/huyvu2512/youtube-customizer/commit/e143a60d790ace1c29016dbc0da0441cec641403)** Nâng phiên bản v3.9.49 đồng bộ cấu hình Userscript và tài liệu.
