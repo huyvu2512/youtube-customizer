@@ -22,6 +22,7 @@ import {
 import {
     getReplayChatUiPolicy,
     openNativeChatForReplayOverlay,
+    findNativeChatCloseButton,
     autoCollapseNativeChatIfOpen,
     hasAutoCollapsedChatForCurrentVideo,
     isNonChatPanelOpenInFullscreen,
@@ -875,6 +876,11 @@ test('syncNativeChatState never hides fullscreen comments on normal VODs or when
         syncNativeChatState();
         assert.equal(rootAttrs.get('data-ytc-chat-hidden'), undefined);
         assert.equal(rootClasses.has('ytc-fs-nonchat-panel'), false);
+
+        // 4. In Fullscreen, autoCollapseNativeChatIfOpen must never close user-opened Live Chat or Comments,
+        // and findNativeChatCloseButton must never match unscoped #close-button on non-chat panels
+        assert.equal(autoCollapseNativeChatIfOpen(), false);
+        assert.equal(findNativeChatCloseButton(), null);
     } finally {
         resetChatCollapseState();
         currentConfig.hideNativeLiveChat = prevHide;

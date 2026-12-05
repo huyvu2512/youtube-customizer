@@ -1198,10 +1198,7 @@ body[data-ytc-chat="danmaku"] #ytc-streamer-box {
 
 /* 1. Giao diện thường & Toàn màn hình:
    Để YouTube tự quản lý bảng Live Chat / Bình luận / Mô tả gốc hoàn toàn tự nhiên.
-   Script không bao giờ ẩn #panels-full-bleed-container hay ép width: auto để tránh vỡ layout Bình luận trong Fullscreen. */
-ytd-live-chat-frame[collapsed] #chatframe {
-    display: none !important;
-}
+   Script không bao giờ ẩn #panels-full-bleed-container hay ép display:none lên #chatframe để tránh khung đen khi Fullscreen. */
 
 
 
