@@ -1,3 +1,7 @@
+## v3.9.52 — 05/12/2026 23:10
+
+- **[c835d34](https://github.com/huyvu2512/youtube-customizer/commit/c835d34eacbf6bdf0bd494caa62c2830e099cf6b)** Sửa khung đen Bình luận và chặn tự tắt Live Chat gốc sau 1s khi Fullscreen.
+
 ## v3.9.51 — 05/12/2026 22:56
 
 - **[15bba46](https://github.com/huyvu2512/youtube-customizer/commit/15bba4630f7bf3ee605b1f1ce824ee5443e8cba4)** Chạy ngầm Live Chat Replay bằng InnerTube API, giảm lag rõ rệt.
