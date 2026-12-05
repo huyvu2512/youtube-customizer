@@ -1,6 +1,10 @@
-## v3.9.52 — 05/12/2026 23:54
+## v3.9.53 — 06/12/2026 00:44
 
+- **[14e5bc1](https://github.com/huyvu2512/youtube-customizer/commit/14e5bc1c035f65eaaf91f1f070d52a62d0c506a7)** Phát hành v3.9.53 đồng bộ cấu hình Userscript và quy tắc nâng phiên bản.
 - **[f1a6801](https://github.com/huyvu2512/youtube-customizer/commit/f1a6801770687d8997cd220daea8d32911396276)** Thêm Tab Phụ đề dịch trọn bộ vượt giới hạn 6h, dịch Live và lồng tiếng TTS.
+
+## v3.9.52 — 05/12/2026 23:10
+
 - **[c835d34](https://github.com/huyvu2512/youtube-customizer/commit/c835d34eacbf6bdf0bd494caa62c2830e099cf6b)** Sửa khung đen Bình luận và chặn tự tắt Live Chat gốc sau 1s khi Fullscreen.
 
 ## v3.9.51 — 05/12/2026 22:56
