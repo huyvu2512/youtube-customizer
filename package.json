@@ -1,6 +1,6 @@
 {
   "name": "youtube-customizer",
-  "version": "3.9.48",
+  "version": "3.9.49",
   "description": "YouTube Customizer — Userscript Tampermonkey tùy biến giao diện YouTube, tối ưu hiệu năng và điều khiển video thông minh",
   "type": "module",
   "scripts": {

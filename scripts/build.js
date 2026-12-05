@@ -13,8 +13,8 @@ const isWatch = process.argv.includes('--watch');
 const banner = `// ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.48
-// @description  YouTube Customizer v3.9.48 — Tự đóng Live Chat Replay khi vào video và làm mới Live Chat Overlay khi tua.
+// @version      3.9.49
+// @description  YouTube Customizer v3.9.49 — Mở lại chuẩn Live Chat Replay khi khung gốc đóng và co giãn chữ Chế độ Chỉ Âm Thanh.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -26,6 +26,7 @@ const banner = `// ==UserScript==
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.49 — Mở lại Live Chat Replay khi khung gốc đóng và cân đối chữ Chỉ Âm Thanh.
  * v3.9.48 — Tự tắt Live Chat Replay chuẩn khi vào video và làm mới chat theo mốc tua.
  * v3.9.47 — Khóa chat live cũ, dọn lag phát lại, vạch vàng SponsorBlock và nạp 2K đúng 0s.
  * v3.9.46 — Sửa nhảy đầu Live DVR, chạy ngầm Chat Replay, xóa khoảng đen và tự F5 khi cập nhật.
@@ -35,7 +36,6 @@ const banner = `// ==UserScript==
  * v3.9.42 — Mặc định ẩn tin nhắn Nightbot và chatbot trên Live Chat Ngang/Nổi.
  * v3.9.41 — Gộp sóng heatmap liền mạch và tắt nổi bật đoạn khi di chuột.
  * v3.9.40 — Thêm tùy chọn tắt chia đoạn video trong mục Tối ưu.
- * v3.9.39 — Giảm lag video chia đoạn dài, heatmap và chế độ phóng to.
  * ============================================================================
  */`;
 
