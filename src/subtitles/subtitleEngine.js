@@ -1,0 +1,1046 @@
+// ==========================================================================
+// SUBTITLE ENGINE: FULL TRACK TRANSLATOR, LIVE CAPTION TRANSLATOR & TTS DUBBING
+// ==========================================================================
+import { currentConfig } from '../core/config.js';
+import { nativeSetInterval, nativeClearInterval, nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
+import { extractVideoIdFromUrl } from '../core/utils.js';
+
+export const SUBTITLE_TARGET_LANGUAGES = [
+    { code: 'auto', label: 'Auto' },
+    { code: 'vi', label: 'Tiếng Việt (vi)' },
+    { code: 'en', label: 'English (en)' },
+    { code: 'ja', label: '日本語 (ja)' },
+    { code: 'ko', label: '한국어 (ko)' },
+    { code: 'zh-CN', label: '中文 简体 (zh-CN)' },
+    { code: 'zh-TW', label: '中文 繁體 (zh-TW)' },
+    { code: 'es', label: 'Español (es)' },
+    { code: 'fr', label: 'Français (fr)' },
+    { code: 'de', label: 'Deutsch (de)' },
+    { code: 'pt', label: 'Português (pt)' },
+    { code: 'ru', label: 'Русский (ru)' },
+    { code: 'th', label: 'ไทย (th)' },
+    { code: 'id', label: 'Bahasa Indonesia (id)' },
+    { code: 'hi', label: 'हिन्दी (hi)' }
+];
+
+const GOOGLE_TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
+const MAX_BATCH_CHARS = 3200;
+const MAX_CONCURRENCY = 3;
+
+// Bộ nhớ đệm bắt từ /api/timedtext của chính YouTube (kèm PO Token hợp lệ)
+const capturedPotByVideo = new Map();
+const capturedCuesByKey = new Map();
+const translatedTracksCache = new Map();
+const livePhraseCache = new Map();
+const pendingTimedtextWaiters = new Set();
+
+let interceptorInstalled = false;
+let activeVideoId = null;
+let activeTranslatedCues = null;
+let activeTargetLang = 'vi';
+let activeSourceKey = '';
+let activeStatus = 'idle'; // 'idle' | 'fetching' | 'translating' | 'ready' | 'live' | 'error'
+let activeProgress = 0;
+let activeError = '';
+let statusListeners = new Set();
+
+let playbackTimer = null;
+let lastRenderedCueIdx = -1;
+let lastSpokenCueKey = '';
+let activeAbortController = null;
+let liveDomObserver = null;
+let liveDebounceTimer = null;
+let lastLiveRawText = '';
+
+// Lưu lại style inline chuẩn của .ytp-caption-segment trên YouTube
+let capturedSegmentStyle = '';
+let capturedWindowStyle = '';
+
+// Trạng thái Audio Ducking cho TTS
+let savedVideoVolume = null;
+let duckRestoreTimer = null;
+
+function notifyStatus() {
+    const snapshot = getSubtitleStatus();
+    for (const fn of statusListeners) {
+        try { fn(snapshot); } catch (e) {}
+    }
+}
+
+export function onSubtitleStatusChange(fn) {
+    if (typeof fn === 'function') statusListeners.add(fn);
+    return () => statusListeners.delete(fn);
+}
+
+export function getSubtitleStatus() {
+    return {
+        videoId: activeVideoId,
+        status: activeStatus,
+        progress: activeProgress,
+        error: activeError,
+        cueCount: activeTranslatedCues ? activeTranslatedCues.length : 0,
+        sourceKey: activeSourceKey,
+        targetLang: activeTargetLang,
+        isActive: !!(activeTranslatedCues?.length || activeStatus === 'live')
+    };
+}
+
+export function normalizeLangCode(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'auto') return '';
+    const lower = trimmed.toLowerCase().replace('_', '-');
+    if (lower === 'zh-cn' || lower === 'zh-hans' || lower === 'zh-sg') return 'zh-CN';
+    if (lower === 'zh-tw' || lower === 'zh-hant' || lower === 'zh-hk') return 'zh-TW';
+    return lower.split('-')[0];
+}
+
+export function resolveDefaultTargetLang(config = currentConfig, nav = typeof navigator !== 'undefined' ? navigator : null) {
+    const explicit = normalizeLangCode(config?.subtitleTargetLang);
+    if (explicit) return explicit;
+
+    const uiLang = normalizeLangCode(config?.language);
+    if (uiLang) return uiLang;
+
+    const browserLang = normalizeLangCode(nav?.language || (Array.isArray(nav?.languages) ? nav.languages[0] : ''));
+    return browserLang || 'vi';
+}
+
+function decodeHtmlEntities(str) {
+    return String(str || '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/** Phân tích JSON3 hoặc XML/TTML từ `/api/timedtext` thành mảng cue chuẩn. */
+export function parseTimedtextPayload(rawText) {
+    if (!rawText || typeof rawText !== 'string') return [];
+    const trimmed = rawText.trim();
+    if (!trimmed) return [];
+
+    const rawCues = [];
+
+    if (trimmed.startsWith('{')) {
+        try {
+            const json = JSON.parse(trimmed);
+            const events = Array.isArray(json?.events) ? json.events : [];
+            for (const ev of events) {
+                if (!Array.isArray(ev?.segs) || typeof ev.tStartMs !== 'number') continue;
+                const text = ev.segs
+                    .map(s => (typeof s?.utf8 === 'string' ? s.utf8 : ''))
+                    .join('')
+                    .replace(/\n+/g, ' ')
+                    .replace(/\s{2,}/g, ' ')
+                    .trim();
+                if (!text) continue;
+                const startMs = Math.max(0, Math.floor(ev.tStartMs));
+                const durMs = Math.max(800, Math.floor(ev.dDurationMs || 2500));
+                rawCues.push({ startMs, endMs: startMs + durMs, text });
+            }
+        } catch (e) {
+            return [];
+        }
+    } else if (trimmed.startsWith('<')) {
+        // XML format 1: <text start="1.23" dur="2.5">...</text>
+        const textRegex = /<text\b[^>]*start="([\d.]+)"(?:[^>]*dur="([\d.]+)")?[^>]*>([\s\S]*?)<\/text>/gi;
+        let m;
+        while ((m = textRegex.exec(trimmed)) !== null) {
+            const startMs = Math.round(parseFloat(m[1]) * 1000);
+            const durMs = Math.round((parseFloat(m[2]) || 2.5) * 1000);
+            const text = decodeHtmlEntities(m[3].replace(/<[^>]+>/g, ' '));
+            if (Number.isFinite(startMs) && text) {
+                rawCues.push({ startMs, endMs: startMs + Math.max(800, durMs), text });
+            }
+        }
+        // XML format 2 (srv3): <p t="1230" d="2500"><s>...</s></p>
+        if (rawCues.length === 0) {
+            const pRegex = /<p\b[^>]*t="(\d+)"(?:[^>]*d="(\d+)")?[^>]*>([\s\S]*?)<\/p>/gi;
+            while ((m = pRegex.exec(trimmed)) !== null) {
+                const startMs = parseInt(m[1], 10);
+                const durMs = parseInt(m[2], 10) || 2500;
+                const text = decodeHtmlEntities(m[3].replace(/<[^>]+>/g, ' '));
+                if (Number.isFinite(startMs) && text) {
+                    rawCues.push({ startMs, endMs: startMs + Math.max(800, durMs), text });
+                }
+            }
+        }
+    }
+
+    return mergeRawCues(rawCues);
+}
+
+/** Gộp các mảnh ASR quá ngắn thành từng câu gọn (<= 115 ký tự, <= 6s) để dịch tự nhiên & nhanh gấp 3 lần. */
+export function mergeRawCues(rawCues) {
+    if (!Array.isArray(rawCues) || rawCues.length === 0) return [];
+    const sorted = [...rawCues].sort((a, b) => a.startMs - b.startMs);
+    const merged = [];
+
+    for (const cue of sorted) {
+        const text = (cue.text || '').trim();
+        if (!text) continue;
+        const prev = merged[merged.length - 1];
+        if (!prev) {
+            merged.push({ startMs: cue.startMs, endMs: cue.endMs, origText: text });
+            continue;
+        }
+        if (prev.origText === text && cue.startMs - prev.startMs < 1500) {
+            prev.endMs = Math.max(prev.endMs, cue.endMs);
+            continue;
+        }
+        const gapMs = cue.startMs - prev.endMs;
+        const combinedLen = prev.origText.length + 1 + text.length;
+        const combinedDur = cue.endMs - prev.startMs;
+        const prevEndsSentence = /[.?!。？！]$/.test(prev.origText);
+
+        if (!prevEndsSentence && gapMs <= 650 && combinedLen <= 115 && combinedDur <= 6000) {
+            prev.origText = `${prev.origText} ${text}`.replace(/\s{2,}/g, ' ').trim();
+            prev.endMs = Math.max(prev.endMs, cue.endMs);
+        } else {
+            // Đảm bảo cue trước không đè sang cue sau
+            if (prev.endMs > cue.startMs) {
+                prev.endMs = cue.startMs;
+            }
+            merged.push({ startMs: cue.startMs, endMs: cue.endMs, origText: text });
+        }
+    }
+    return merged;
+}
+
+/** Tìm kiếm nhị phân O(log N) câu phụ đề đang khớp mốc `timeMs`. */
+export function findCueAtTime(cues, timeMs) {
+    if (!Array.isArray(cues) || cues.length === 0) return -1;
+    let lo = 0;
+    let hi = cues.length - 1;
+    let candidate = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (cues[mid].startMs <= timeMs) {
+            candidate = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if (candidate >= 0 && timeMs <= cues[candidate].endMs + 250) {
+        return candidate;
+    }
+    return -1;
+}
+
+/** Chia danh sách cue thành các lô <= MAX_BATCH_CHARS ký tự để dịch hàng loạt nhanh. */
+export function buildTranslationBatches(cues, maxChars = MAX_BATCH_CHARS) {
+    const batches = [];
+    let current = [];
+    let currentLen = 0;
+
+    for (let i = 0; i < cues.length; i++) {
+        const text = (cues[i].origText || '').replace(/\r?\n/g, ' ').trim();
+        const estimated = text.length + 16;
+        if (current.length > 0 && currentLen + estimated > maxChars) {
+            batches.push(current);
+            current = [];
+            currentLen = 0;
+        }
+        current.push({ index: i, text });
+        currentLen += estimated;
+    }
+    if (current.length > 0) batches.push(current);
+    return batches;
+}
+
+function recordTimedtextResponse(urlStr, responseText) {
+    try {
+        const u = new URL(urlStr, typeof location !== 'undefined' ? location.origin : 'https://www.youtube.com');
+        const vid = u.searchParams.get('v') || getCurrentWatchVideoId();
+        const lang = u.searchParams.get('lang') || '';
+        const kind = u.searchParams.get('kind') || '';
+        const tlang = u.searchParams.get('tlang') || '';
+        const pot = u.searchParams.get('pot') || '';
+
+        if (vid && pot) {
+            capturedPotByVideo.set(vid, pot);
+        }
+        // Chỉ lưu bản gốc (không phải bản tlang tự dịch bị cắt ở 6h của YouTube)
+        if (vid && lang && !tlang && responseText && responseText.length > 20) {
+            const cues = parseTimedtextPayload(responseText);
+            if (cues.length > 0) {
+                const key = `${vid}:${lang}:${kind}`;
+                capturedCuesByKey.set(key, cues);
+                capturedCuesByKey.set(`${vid}:${lang}:`, cues);
+                for (const waiter of [...pendingTimedtextWaiters]) {
+                    if (waiter.videoId === vid && (!waiter.lang || waiter.lang === lang)) {
+                        pendingTimedtextWaiters.delete(waiter);
+                        waiter.resolve(cues);
+                    }
+                }
+            }
+        }
+    } catch (e) {}
+}
+
+/** Cài đặt hook nhẹ ở document-start để tự bắt dữ liệu `/api/timedtext` (kèm PO Token) của YouTube. */
+export function initSubtitleInterceptor() {
+    if (interceptorInstalled || typeof window === 'undefined') return;
+    interceptorInstalled = true;
+
+    if (typeof window.fetch === 'function') {
+        const origFetch = window.fetch;
+        window.fetch = function (...args) {
+            const urlStr = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+            const promise = origFetch.apply(this, args);
+            if (urlStr && urlStr.includes('/api/timedtext')) {
+                promise.then((res) => {
+                    if (res && res.ok) {
+                        res.clone().text().then(txt => recordTimedtextResponse(urlStr, txt)).catch(() => {});
+                    }
+                }).catch(() => {});
+            }
+            return promise;
+        };
+    }
+
+    if (typeof XMLHttpRequest !== 'undefined' && XMLHttpRequest.prototype) {
+        const origOpen = XMLHttpRequest.prototype.open;
+        const origSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+            this._ytcUrl = typeof url === 'string' ? url : String(url || '');
+            return origOpen.call(this, method, url, ...rest);
+        };
+        XMLHttpRequest.prototype.send = function (...args) {
+            if (this._ytcUrl && this._ytcUrl.includes('/api/timedtext')) {
+                this.addEventListener('load', () => {
+                    try {
+                        if (this.status >= 200 && this.status < 300 && typeof this.responseText === 'string') {
+                            recordTimedtextResponse(this._ytcUrl, this.responseText);
+                        }
+                    } catch (e) {}
+                }, { once: true });
+            }
+            return origSend.apply(this, args);
+        };
+    }
+}
+
+export function getCurrentWatchVideoId() {
+    if (typeof location === 'undefined') return '';
+    return extractVideoIdFromUrl(location.href) || '';
+}
+
+function getWatchPlayer() {
+    if (typeof document === 'undefined') return null;
+    return document.querySelector('#movie_player:not(#inline-preview-player)');
+}
+
+function getWatchVideo() {
+    const player = getWatchPlayer();
+    return player?.querySelector?.('video.html5-main-video') || player?.querySelector?.('video') || null;
+}
+
+export function isActiveLiveStream() {
+    const player = getWatchPlayer();
+    if (player && typeof player.getVideoData === 'function') {
+        try {
+            const vd = player.getVideoData();
+            if (vd && vd.isLive && !vd.isPostLiveDvr) return true;
+        } catch (e) {}
+    }
+    return false;
+}
+
+/** Lấy danh sách track phụ đề gốc có sẵn trên video YouTube hiện tại. */
+export function getAvailableCaptionTracks() {
+    const vid = getCurrentWatchVideoId();
+    const player = getWatchPlayer();
+    let rawTracks = null;
+
+    if (player && typeof player.getPlayerResponse === 'function') {
+        try {
+            const resp = player.getPlayerResponse();
+            if (!vid || resp?.videoDetails?.videoId === vid) {
+                rawTracks = resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks || null;
+            }
+        } catch (e) {}
+    }
+
+    if (!rawTracks && typeof window !== 'undefined' && window.ytInitialPlayerResponse) {
+        const resp = window.ytInitialPlayerResponse;
+        if (!vid || resp?.videoDetails?.videoId === vid) {
+            rawTracks = resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks || null;
+        }
+    }
+
+    if (!rawTracks && player && typeof player.getOption === 'function') {
+        try {
+            const list = player.getOption('captions', 'tracklist');
+            if (Array.isArray(list) && list.length > 0) {
+                rawTracks = list.map(t => ({
+                    languageCode: t.languageCode,
+                    kind: t.kind || '',
+                    name: { simpleText: t.displayName || t.languageName || t.languageCode },
+                    baseUrl: ''
+                }));
+            }
+        } catch (e) {}
+    }
+
+    if (!Array.isArray(rawTracks) || rawTracks.length === 0) return [];
+
+    const seen = new Set();
+    const result = [];
+    for (const track of rawTracks) {
+        const lang = track.languageCode || '';
+        if (!lang) continue;
+        const kind = track.kind || '';
+        const key = `${lang}:${kind}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const label =
+            track.name?.simpleText ||
+            (Array.isArray(track.name?.runs) ? track.name.runs.map(r => r.text || '').join('') : '') ||
+            lang.toUpperCase();
+
+        result.push({
+            key,
+            languageCode: lang,
+            kind,
+            isAsr: kind === 'asr',
+            name: label,
+            baseUrl: track.baseUrl || ''
+        });
+    }
+
+    // Ưu tiên track chuẩn (không phải ASR) lên trước nếu cùng ngôn ngữ, nhưng giữ thứ tự gốc của YouTube
+    return result;
+}
+
+async function fetchTextFromGoogleTranslate(text, sourceLang, targetLang, signal) {
+    const sl = normalizeLangCode(sourceLang) || 'auto';
+    const tl = normalizeLangCode(targetLang) || 'vi';
+    const params = new URLSearchParams({
+        client: 'gtx',
+        sl,
+        tl,
+        dt: 't',
+        q: text
+    });
+
+    const res = await fetch(`${GOOGLE_TRANSLATE_URL}?${params.toString()}`, {
+        method: 'GET',
+        signal
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data?.[0])) return '';
+    return data[0].map(part => (typeof part?.[0] === 'string' ? part[0] : '')).join('');
+}
+
+async function translateBatch(batch, sourceLang, targetLang, signal) {
+    if (batch.length === 1) {
+        const translated = await fetchTextFromGoogleTranslate(batch[0].text, sourceLang, targetLang, signal);
+        return [{ index: batch[0].index, transText: translated.trim() || batch[0].text }];
+    }
+
+    // Ghép bằng dòng mới '\n' — Google Translate giữ nguyên số dòng cực kỳ ổn định
+    const joined = batch.map(item => item.text).join('\n');
+    const translatedJoined = await fetchTextFromGoogleTranslate(joined, sourceLang, targetLang, signal);
+    const lines = translatedJoined.split(/\r?\n/);
+
+    if (lines.length === batch.length) {
+        return batch.map((item, idx) => ({
+            index: item.index,
+            transText: (lines[idx] || '').trim() || item.text
+        }));
+    }
+
+    // Fallback: nếu Google gộp/tách dòng lệch, chia đôi batch và dịch lại
+    const mid = Math.ceil(batch.length / 2);
+    const left = await translateBatch(batch.slice(0, mid), sourceLang, targetLang, signal);
+    const right = await translateBatch(batch.slice(mid), sourceLang, targetLang, signal);
+    return left.concat(right);
+}
+
+function waitForInterceptedTimedtext(videoId, lang, timeoutMs = 4000) {
+    return new Promise((resolve) => {
+        const waiter = { videoId, lang, resolve: null };
+        const timer = nativeSetTimeout(() => {
+            pendingTimedtextWaiters.delete(waiter);
+            resolve(null);
+        }, timeoutMs);
+        waiter.resolve = (cues) => {
+            nativeClearTimeout(timer);
+            resolve(cues);
+        };
+        pendingTimedtextWaiters.add(waiter);
+    });
+}
+
+async function acquireFullTrackCues(videoId, track, signal) {
+    // 1. Đã bắt được từ chính player YouTube (nhanh nhất, đủ 9h+ với PO Token hợp lệ)
+    const cached =
+        capturedCuesByKey.get(`${videoId}:${track.languageCode}:${track.kind}`) ||
+        capturedCuesByKey.get(`${videoId}:${track.languageCode}:`);
+    if (cached && cached.length > 0) return cached;
+
+    // 2. Thử fetch trực tiếp baseUrl (gắn kèm PO Token nếu đã bắt được trên cùng video)
+    if (track.baseUrl) {
+        try {
+            const urlObj = new URL(track.baseUrl);
+            urlObj.searchParams.set('fmt', 'json3');
+            urlObj.searchParams.delete('tlang');
+            const pot = capturedPotByVideo.get(videoId);
+            if (pot && !urlObj.searchParams.has('pot')) {
+                urlObj.searchParams.set('pot', pot);
+            }
+            const res = await fetch(urlObj.toString(), { credentials: 'same-origin', signal });
+            if (res.ok) {
+                const txt = await res.text();
+                const parsed = parseTimedtextPayload(txt);
+                if (parsed.length > 0) {
+                    capturedCuesByKey.set(`${videoId}:${track.languageCode}:${track.kind}`, parsed);
+                    return parsed;
+                }
+            }
+        } catch (e) {
+            if (signal?.aborted) throw e;
+        }
+    }
+
+    // 3. Kích hoạt YouTube player nạp track gốc (kèm PO Token chuẩn) và bắt qua interceptor
+    const player = getWatchPlayer();
+    if (player) {
+        const waitPromise = waitForInterceptedTimedtext(videoId, track.languageCode, 4000);
+        try {
+            if (typeof player.loadModule === 'function') player.loadModule('captions');
+            if (typeof player.setOption === 'function') {
+                player.setOption('captions', 'track', {
+                    languageCode: track.languageCode,
+                    kind: track.kind || undefined
+                });
+            }
+            const ccBtn = player.querySelector?.('.ytp-subtitles-button');
+            if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+                ccBtn.click();
+            }
+        } catch (e) {}
+
+        const intercepted = await waitPromise;
+        if (intercepted && intercepted.length > 0) {
+            return intercepted;
+        }
+    }
+
+    return [];
+}
+
+function captureNativeCaptionStyle() {
+    if (typeof document === 'undefined') return;
+    const seg = document.querySelector('#movie_player .ytp-caption-window-container .ytp-caption-segment:not(.ytc-sub-seg)');
+    if (seg && seg.getAttribute('style')) {
+        capturedSegmentStyle = seg.getAttribute('style');
+    }
+    const win = document.querySelector('#movie_player .ytp-caption-window-container .caption-window:not(.ytc-sub-window)');
+    if (win && win.getAttribute('style')) {
+        capturedWindowStyle = win.getAttribute('style');
+    }
+}
+
+function getFallbackSegmentStyle() {
+    if (capturedSegmentStyle) return capturedSegmentStyle;
+    // Đọc cài đặt phụ đề gốc của người dùng trong YouTube localStorage nếu có
+    try {
+        const raw = localStorage.getItem('yt-player-caption-display-settings');
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            const data = typeof parsed?.data === 'string' ? JSON.parse(parsed.data) : parsed?.data;
+            if (data) {
+                const parts = ['display:inline-block', 'white-space:pre-wrap'];
+                if (data.color) parts.push(`color:${data.color}`);
+                else parts.push('color:rgb(255,255,255)');
+                const bg = data.background || '#080808';
+                const op = typeof data.backgroundOpacity === 'number' ? data.backgroundOpacity : 0.75;
+                parts.push(`background:${bg}`);
+                if (op < 1) parts.push(`opacity:${op}`);
+                if (typeof data.fontSizeIncrement === 'number') {
+                    const scale = 1 + data.fontSizeIncrement * 0.25;
+                    parts.push(`font-size:${(2.2 * scale).toFixed(2)}em`);
+                }
+                return parts.join(';');
+            }
+        }
+    } catch (e) {}
+    return 'display:inline-block;white-space:pre-wrap;background:rgba(8,8,8,0.75);font-size:2.2em;color:rgb(255,255,255);fill:rgb(255,255,255);font-family:"YouTube Noto",Roboto,Arial,Helvetica,sans-serif;';
+}
+
+function removeCustomCaptionWindow() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('#movie_player .ytc-sub-window').forEach(el => el.remove());
+    document.querySelectorAll('#movie_player .ytc-sub-dual-line').forEach(el => el.remove());
+    const container = document.querySelector('#movie_player .ytp-caption-window-container');
+    if (container) container.classList.remove('ytc-sub-override-native');
+}
+
+function renderCueInYouTubeStyle(origText, transText) {
+    if (typeof document === 'undefined') return;
+    const container = document.querySelector('#movie_player .ytp-caption-window-container');
+    if (!container) return;
+
+    captureNativeCaptionStyle();
+    const displayMode = currentConfig.subtitleDisplayMode || 'replace';
+
+    // Nếu không có text -> dọn cửa sổ custom
+    if (!transText && !origText) {
+        const existing = container.querySelector('.ytc-sub-window');
+        if (existing) existing.style.display = 'none';
+        return;
+    }
+
+    // Ẩn cửa sổ phụ đề gốc của YouTube bằng class nhẹ (vẫn giữ nguyên container & vị trí kéo thả của YouTube)
+    container.classList.add('ytc-sub-override-native');
+
+    let customWin = container.querySelector('.ytc-sub-window');
+    if (!customWin) {
+        customWin = document.createElement('div');
+        customWin.className = 'caption-window ytp-caption-window-bottom ytc-sub-window';
+        customWin.setAttribute('dir', 'ltr');
+        container.appendChild(customWin);
+    }
+
+    const baseWinStyle = capturedWindowStyle || 'touch-action:none;text-align:center;overflow:hidden;left:50%;transform:translateX(-50%);bottom:2%;max-width:90%;';
+    customWin.setAttribute('style', baseWinStyle);
+    customWin.style.display = '';
+
+    let captionsText = customWin.querySelector('.captions-text');
+    if (!captionsText) {
+        captionsText = document.createElement('span');
+        captionsText.className = 'captions-text';
+        captionsText.style.overflowWrap = 'normal';
+        captionsText.style.display = 'block';
+        customWin.appendChild(captionsText);
+    }
+
+    const segStyle = getFallbackSegmentStyle();
+    captionsText.replaceChildren();
+
+    const makeLine = (text, extraClass = '') => {
+        const line = document.createElement('span');
+        line.className = `caption-visual-line${extraClass ? ' ' + extraClass : ''}`;
+        line.style.display = 'block';
+        const seg = document.createElement('span');
+        seg.className = 'ytp-caption-segment ytc-sub-seg';
+        seg.setAttribute('style', segStyle);
+        if (extraClass === 'ytc-sub-orig-line') {
+            seg.style.opacity = '0.82';
+            seg.style.fontSize = '0.82em';
+        }
+        seg.textContent = text;
+        line.appendChild(seg);
+        return line;
+    };
+
+    if (displayMode === 'dual' && origText && transText && origText !== transText) {
+        captionsText.appendChild(makeLine(origText, 'ytc-sub-orig-line'));
+        captionsText.appendChild(makeLine(transText, 'ytc-sub-trans-line'));
+    } else {
+        captionsText.appendChild(makeLine(transText || origText, 'ytc-sub-trans-line'));
+    }
+}
+
+// --------------------------------------------------------------------------
+// LỒNG TIẾNG PHỤ ĐỀ (WEB SPEECH API - 100% FREE + AUDIO DUCKING)
+// --------------------------------------------------------------------------
+export function getAvailableTtsVoices(targetLang) {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return [];
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!targetLang) return voices;
+    const norm = normalizeLangCode(targetLang).toLowerCase();
+    return voices.filter(v => (v.lang || '').toLowerCase().startsWith(norm));
+}
+
+function selectBestVoice(targetLang) {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+    const allVoices = window.speechSynthesis.getVoices() || [];
+    if (allVoices.length === 0) return null;
+
+    if (currentConfig.subtitleTtsVoice) {
+        const exact = allVoices.find(v => v.voiceURI === currentConfig.subtitleTtsVoice || v.name === currentConfig.subtitleTtsVoice);
+        if (exact) return exact;
+    }
+
+    const matching = getAvailableTtsVoices(targetLang);
+    if (matching.length === 0) return null;
+
+    // Ưu tiên giọng Microsoft Natural / Online (Edge) hoặc Google
+    const natural = matching.find(v => /natural|online|hoaimy|namminh|google/i.test(v.name));
+    return natural || matching[0];
+}
+
+function applyAudioDucking(enable) {
+    const video = getWatchVideo();
+    if (!video) return;
+
+    if (duckRestoreTimer) {
+        nativeClearTimeout(duckRestoreTimer);
+        duckRestoreTimer = null;
+    }
+
+    const duckPercent = typeof currentConfig.subtitleTtsDuckVolume === 'number'
+        ? Math.max(0, Math.min(100, currentConfig.subtitleTtsDuckVolume))
+        : 25;
+
+    if (enable) {
+        if (savedVideoVolume === null) {
+            savedVideoVolume = video.volume;
+        }
+        const targetVol = Math.min(savedVideoVolume, duckPercent / 100);
+        try { video.volume = targetVol; } catch (e) {}
+    } else if (savedVideoVolume !== null) {
+        const restoreTo = savedVideoVolume;
+        duckRestoreTimer = nativeSetTimeout(() => {
+            duckRestoreTimer = null;
+            const v = getWatchVideo();
+            if (v && savedVideoVolume !== null) {
+                try { v.volume = restoreTo; } catch (e) {}
+            }
+            savedVideoVolume = null;
+        }, 250);
+    }
+}
+
+export function stopTtsPlayback() {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    applyAudioDucking(false);
+    lastSpokenCueKey = '';
+}
+
+function speakCueText(text, targetLang, durationMs = 3000) {
+    if (!currentConfig.subtitleTts || !text) return;
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+    const video = getWatchVideo();
+    if (video && video.paused) return;
+
+    try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        const voice = selectBestVoice(targetLang);
+        if (voice) {
+            utter.voice = voice;
+            utter.lang = voice.lang;
+        } else {
+            utter.lang = normalizeLangCode(targetLang) || 'vi';
+        }
+
+        const baseRate = Number(currentConfig.subtitleTtsRate) || 1.15;
+        // Tự đẩy nhẹ tốc độ nếu câu dài so với thời lượng hiển thị để tránh bị đọc đè
+        const words = text.split(/\s+/).length;
+        const estSec = words / 2.6;
+        const availSec = Math.max(1.2, durationMs / 1000);
+        const adaptiveRate = estSec > availSec ? Math.min(1.85, baseRate * (estSec / availSec)) : baseRate;
+        utter.rate = Math.max(0.7, Math.min(2.0, adaptiveRate));
+
+        utter.onstart = () => applyAudioDucking(true);
+        utter.onend = () => applyAudioDucking(false);
+        utter.onerror = () => applyAudioDucking(false);
+
+        window.speechSynthesis.speak(utter);
+    } catch (e) {}
+}
+
+// --------------------------------------------------------------------------
+// ĐỒNG BỘ PHÁT PHỤ ĐỀ ĐÃ DỊCH (0 API CALLS KHI XEM / TUA)
+// --------------------------------------------------------------------------
+function onSubtitlePlaybackTick() {
+    if (!activeTranslatedCues || activeTranslatedCues.length === 0) return;
+    const video = getWatchVideo();
+    if (!video) return;
+
+    const nowMs = Math.max(0, Math.floor((video.currentTime || 0) * 1000));
+    const idx = findCueAtTime(activeTranslatedCues, nowMs);
+
+    if (idx === lastRenderedCueIdx) {
+        if (video.paused && savedVideoVolume !== null) {
+            stopTtsPlayback();
+        }
+        return;
+    }
+
+    lastRenderedCueIdx = idx;
+    if (idx < 0) {
+        renderCueInYouTubeStyle('', '');
+        return;
+    }
+
+    const cue = activeTranslatedCues[idx];
+    renderCueInYouTubeStyle(cue.origText, cue.transText);
+
+    const speakKey = `${idx}:${cue.transText}`;
+    if (currentConfig.subtitleTts && !video.paused && speakKey !== lastSpokenCueKey) {
+        lastSpokenCueKey = speakKey;
+        speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs);
+    }
+}
+
+function startPlaybackSyncLoop() {
+    if (playbackTimer !== null) return;
+    lastRenderedCueIdx = -1;
+    onSubtitlePlaybackTick();
+    playbackTimer = nativeSetInterval(onSubtitlePlaybackTick, 180);
+}
+
+// --------------------------------------------------------------------------
+// CHẾ ĐỘ PHỤ ĐỀ LIVE TRỰC TIẾP (KHI XEM LIVESTREAM ĐANG PHÁT CÓ CC)
+// --------------------------------------------------------------------------
+function startLiveDomTranslation(targetLang) {
+    stopLiveDomTranslation();
+    const container = document.querySelector('#movie_player .ytp-caption-window-container');
+    if (!container) return false;
+
+    activeStatus = 'live';
+    activeTargetLang = targetLang;
+    notifyStatus();
+
+    const handleLiveCaptionChange = () => {
+        const segs = Array.from(container.querySelectorAll('.caption-window:not(.ytc-sub-window) .ytp-caption-segment'));
+        const rawText = segs.map(s => (s.textContent || '').trim()).filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+        if (!rawText || rawText === lastLiveRawText) return;
+        lastLiveRawText = rawText;
+
+        const cacheKey = `${targetLang}:${rawText}`;
+        if (livePhraseCache.has(cacheKey)) {
+            const trans = livePhraseCache.get(cacheKey);
+            renderCueInYouTubeStyle(rawText, trans);
+            if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
+                lastSpokenCueKey = cacheKey;
+                speakCueText(trans, targetLang, 3000);
+            }
+            return;
+        }
+
+        if (liveDebounceTimer) nativeClearTimeout(liveDebounceTimer);
+        liveDebounceTimer = nativeSetTimeout(async () => {
+            try {
+                const trans = await fetchTextFromGoogleTranslate(rawText, 'auto', targetLang);
+                if (trans) {
+                    if (livePhraseCache.size > 300) {
+                        const firstKey = livePhraseCache.keys().next().value;
+                        livePhraseCache.delete(firstKey);
+                    }
+                    livePhraseCache.set(cacheKey, trans);
+                    if (activeStatus === 'live') {
+                        renderCueInYouTubeStyle(rawText, trans);
+                        if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
+                            lastSpokenCueKey = cacheKey;
+                            speakCueText(trans, targetLang, 3000);
+                        }
+                    }
+                }
+            } catch (e) {}
+        }, 280);
+    };
+
+    liveDomObserver = new MutationObserver(handleLiveCaptionChange);
+    liveDomObserver.observe(container, { childList: true, subtree: true, characterData: true });
+    handleLiveCaptionChange();
+    return true;
+}
+
+function stopLiveDomTranslation() {
+    if (liveDomObserver) {
+        liveDomObserver.disconnect();
+        liveDomObserver = null;
+    }
+    if (liveDebounceTimer) {
+        nativeClearTimeout(liveDebounceTimer);
+        liveDebounceTimer = null;
+    }
+    lastLiveRawText = '';
+}
+
+// --------------------------------------------------------------------------
+// API ĐIỀU KHIỂN CHÍNH CHO UI TAB PHỤ ĐỀ
+// --------------------------------------------------------------------------
+export function stopSubtitleTranslation() {
+    if (activeAbortController) {
+        try { activeAbortController.abort(); } catch (e) {}
+        activeAbortController = null;
+    }
+    if (playbackTimer !== null) {
+        nativeClearInterval(playbackTimer);
+        playbackTimer = null;
+    }
+    stopLiveDomTranslation();
+    stopTtsPlayback();
+    removeCustomCaptionWindow();
+
+    activeTranslatedCues = null;
+    lastRenderedCueIdx = -1;
+    activeStatus = 'idle';
+    activeProgress = 0;
+    activeError = '';
+    notifyStatus();
+}
+
+export function refreshSubtitleDisplay() {
+    if (activeTranslatedCues && activeTranslatedCues.length > 0) {
+        lastRenderedCueIdx = -1;
+        onSubtitlePlaybackTick();
+    }
+}
+
+/** Dịch 1 lần toàn bộ phụ đề video (hoặc kích hoạt dịch Live nếu đang xem Livestream). */
+export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {}) {
+    const vid = getCurrentWatchVideoId();
+    if (!vid) {
+        activeStatus = 'error';
+        activeError = 'no_video';
+        notifyStatus();
+        return false;
+    }
+
+    stopSubtitleTranslation();
+    activeVideoId = vid;
+
+    const tl = normalizeLangCode(targetLang) || resolveDefaultTargetLang();
+    activeTargetLang = tl;
+
+    // Nếu là Livestream đang phát trực tiếp -> chạy dịch Live cuốn chiếu từ CC gốc
+    if (isActiveLiveStream()) {
+        const player = getWatchPlayer();
+        const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
+        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+            try { ccBtn.click(); } catch (e) {}
+        }
+        return startLiveDomTranslation(tl);
+    }
+
+    const tracks = getAvailableCaptionTracks();
+    const chosenTrack = tracks.find(t => t.key === sourceKey) || tracks[0];
+    if (!chosenTrack) {
+        activeStatus = 'error';
+        activeError = 'no_tracks';
+        notifyStatus();
+        return false;
+    }
+
+    activeSourceKey = chosenTrack.key;
+    const cacheKey = `${vid}:${chosenTrack.key}:${tl}`;
+
+    // Nếu đã dịch sẵn cho video + cặp ngôn ngữ này -> dùng ngay 0ms, 0 API call
+    if (translatedTracksCache.has(cacheKey)) {
+        activeTranslatedCues = translatedTracksCache.get(cacheKey);
+        activeStatus = 'ready';
+        activeProgress = 100;
+        notifyStatus();
+        startPlaybackSyncLoop();
+        return true;
+    }
+
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    activeAbortController = ctrl;
+    activeStatus = 'fetching';
+    activeProgress = 0;
+    activeError = '';
+    notifyStatus();
+
+    try {
+        const rawCues = await acquireFullTrackCues(vid, chosenTrack, ctrl?.signal);
+        if (ctrl?.signal?.aborted) return false;
+
+        if (!rawCues || rawCues.length === 0) {
+            // Fallback sang dịch trực tiếp từ DOM phụ đề YouTube nếu không lấy được file full
+            const liveStarted = startLiveDomTranslation(tl);
+            if (!liveStarted) {
+                activeStatus = 'error';
+                activeError = 'empty_track';
+                notifyStatus();
+            }
+            return liveStarted;
+        }
+
+        // Nếu ngôn ngữ gốc trùng ngôn ngữ đích -> không cần gọi API dịch
+        if (normalizeLangCode(chosenTrack.languageCode) === tl) {
+            const sameCues = rawCues.map(c => ({ ...c, transText: c.origText }));
+            translatedTracksCache.set(cacheKey, sameCues);
+            activeTranslatedCues = sameCues;
+            activeStatus = 'ready';
+            activeProgress = 100;
+            notifyStatus();
+            startPlaybackSyncLoop();
+            return true;
+        }
+
+        // Dịch toàn bộ theo từng lô song song (MAX_CONCURRENCY = 3)
+        activeStatus = 'translating';
+        activeProgress = 1;
+        notifyStatus();
+
+        const batches = buildTranslationBatches(rawCues);
+        const translatedTexts = new Array(rawCues.length);
+        let completedBatches = 0;
+        let nextBatchIdx = 0;
+
+        const worker = async () => {
+            while (nextBatchIdx < batches.length) {
+                if (ctrl?.signal?.aborted) return;
+                const myIdx = nextBatchIdx++;
+                const batch = batches[myIdx];
+                const results = await translateBatch(batch, chosenTrack.languageCode, tl, ctrl?.signal);
+                for (const r of results) {
+                    translatedTexts[r.index] = r.transText;
+                }
+                completedBatches++;
+                activeProgress = Math.min(99, Math.round((completedBatches / batches.length) * 100));
+                notifyStatus();
+            }
+        };
+
+        const workers = [];
+        for (let w = 0; w < Math.min(MAX_CONCURRENCY, batches.length); w++) {
+            workers.push(worker());
+        }
+        await Promise.all(workers);
+
+        if (ctrl?.signal?.aborted) return false;
+
+        const finalCues = rawCues.map((c, idx) => ({
+            startMs: c.startMs,
+            endMs: c.endMs,
+            origText: c.origText,
+            transText: translatedTexts[idx] || c.origText
+        }));
+
+        translatedTracksCache.set(cacheKey, finalCues);
+        activeTranslatedCues = finalCues;
+        activeStatus = 'ready';
+        activeProgress = 100;
+        notifyStatus();
+        startPlaybackSyncLoop();
+        return true;
+    } catch (err) {
+        if (ctrl?.signal?.aborted) return false;
+        activeStatus = 'error';
+        activeError = err?.message || 'translate_failed';
+        notifyStatus();
+        return false;
+    } finally {
+        if (activeAbortController === ctrl) activeAbortController = null;
+    }
+}
+
+export function resetSubtitleStateOnNavigate() {
+    const newVid = getCurrentWatchVideoId();
+    if (newVid !== activeVideoId) {
+        stopSubtitleTranslation();
+        activeVideoId = newVid;
+        activeSourceKey = '';
+    }
+}

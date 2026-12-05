@@ -35,6 +35,12 @@ export const DEFAULT_CONFIG = {
     preferredQuality: 'auto',  // Ưu tiên độ phân giải video: 'auto', 'max', '1440p', '1080p', '720p'
     lockElapsedTime: true,     // Cố định thời gian đã phát, chống tự nhảy sang thời gian còn lại (mặc định bật)
     ambientLighting: false,    // Hiệu ứng ánh sáng phòng (Ambilight) phản chiếu viền video (mặc định tắt)
+    subtitleTargetLang: 'auto',// Ngôn ngữ dịch phụ đề ('auto' theo language script hoặc ngôn ngữ trình duyệt)
+    subtitleDisplayMode: 'replace', // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
+    subtitleTts: false,        // Lồng tiếng phụ đề (Web Speech API miễn phí)
+    subtitleTtsVoice: '',      // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
+    subtitleTtsRate: 1.15,     // Tốc độ đọc TTS (0.8 - 1.8)
+    subtitleTtsDuckVolume: 25, // Âm lượng video gốc khi đang đọc lồng tiếng (%)
     language: 'auto',          // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
     autoUpdate: false,         // Tự động kiểm tra phiên bản; không tự mở trang cập nhật (mặc định tắt)
 };

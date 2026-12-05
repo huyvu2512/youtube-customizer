@@ -466,14 +466,15 @@ html:not([dark]) .ytc-header-badge {
     flex: 1 1 0px;
     width: 0;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    padding: 6px 1px;
+    gap: 2px;
+    padding: 5px 1px;
     border: none;
     background: transparent;
     color: #aaa;
-    font-size: 11.5px;
+    font-size: 10px;
     font-weight: 500;
     border-radius: 6px;
     cursor: pointer;
@@ -481,6 +482,7 @@ html:not([dark]) .ytc-header-badge {
     white-space: nowrap;
     text-align: center;
     box-sizing: border-box;
+    overflow: hidden;
 }
 .ytc-tab-btn:hover {
     background: rgba(255, 255, 255, 0.08);
@@ -1185,6 +1187,140 @@ html[data-ytc-chat="off"] #ytc-streamer-box,
 body[data-ytc-chat="off"] #ytc-streamer-box,
 html[data-ytc-chat="danmaku"] #ytc-streamer-box,
 body[data-ytc-chat="danmaku"] #ytc-streamer-box {
+    display: none !important;
+}
+
+/* ==========================================================================
+   TAB PHỤ ĐỀ (DỊCH FULL VIDEO, LIVE & LỒNG TIẾNG)
+   ========================================================================== */
+.ytc-sub-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin: 2px 0 4px;
+}
+html:not([dark]) .ytc-sub-card {
+    background: rgba(0, 0, 0, 0.03);
+    border-color: rgba(0, 0, 0, 0.08);
+}
+.ytc-sub-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.ytc-sub-label {
+    font-size: 11.5px;
+    color: #aaa;
+    font-weight: 500;
+}
+html:not([dark]) .ytc-sub-label {
+    color: #606060;
+}
+.ytc-sub-select {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f1f1f1;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+}
+.ytc-sub-select option {
+    background: #212121;
+    color: #f1f1f1;
+}
+html:not([dark]) .ytc-sub-select {
+    background: #fff;
+    border-color: rgba(0, 0, 0, 0.16);
+    color: #0f0f0f;
+}
+html:not([dark]) .ytc-sub-select option {
+    background: #fff;
+    color: #0f0f0f;
+}
+.ytc-sub-actions {
+    display: flex;
+    gap: 6px;
+}
+.ytc-sub-primary-btn {
+    flex: 1;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: none;
+    background: #3ea6ff;
+    color: #0f0f0f;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+.ytc-sub-primary-btn:hover {
+    opacity: 0.9;
+}
+.ytc-sub-primary-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.ytc-sub-stop-btn {
+    padding: 7px 12px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f1f1;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+html:not([dark]) .ytc-sub-stop-btn {
+    background: rgba(0, 0, 0, 0.05);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #0f0f0f;
+}
+.ytc-sub-status {
+    font-size: 11px;
+    color: #aaa;
+    line-height: 1.4;
+}
+.ytc-sub-status.is-ready {
+    color: #3fb950;
+}
+.ytc-sub-status.is-error {
+    color: #ff6b6b;
+}
+.ytc-sub-inline-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.ytc-sub-mode-btn,
+.ytc-sub-rate-btn,
+.ytc-sub-duck-btn {
+    padding: 4px 7px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: #aaa;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.ytc-sub-mode-btn.active,
+.ytc-sub-rate-btn.active,
+.ytc-sub-duck-btn.active {
+    background: #3ea6ff;
+    color: #0f0f0f;
+    font-weight: 600;
+}
+
+/* Khi đang hiển thị phụ đề dịch chuẩn YouTube: ẩn dòng gốc YouTube, giữ nguyên container & vị trí kéo thả */
+#movie_player .ytp-caption-window-container.ytc-sub-override-native .caption-window:not(.ytc-sub-window) {
     display: none !important;
 }
 

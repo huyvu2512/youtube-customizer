@@ -4,7 +4,7 @@
 import { currentConfig } from '../core/config.js';
 import { hasLiveOrChatSupport } from '../core/utils.js';
 import { getLanguageInfo, t } from '../core/i18n.js';
-import { updatePanelLanguage } from './panel.js';
+import { updatePanelLanguage, syncSubtitlesTabUI } from './panel.js';
 
 export function syncPanelState(targetPanel, options = {}) {
     const panel = targetPanel || document.getElementById('ytc-settings-panel');
@@ -84,4 +84,7 @@ export function syncPanelState(targetPanel, options = {}) {
             item.setAttribute('aria-selected', isMatch ? 'true' : 'false');
         });
     }
+
+    // 6. Đồng bộ Tab Phụ đề (track gốc, ngôn ngữ đích, trạng thái dịch & TTS)
+    syncSubtitlesTabUI(panel);
 }

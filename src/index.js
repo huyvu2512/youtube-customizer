@@ -65,6 +65,10 @@ import {
     initOptimization,
     applyAudioOnlyState
 } from './optimization/index.js';
+import {
+    initSubtitleInterceptor,
+    resetSubtitleStateOnNavigate
+} from './subtitles/subtitleEngine.js';
 
 // Re-export for compatibility
 export { CONFIG_KEY, DEFAULT_CONFIG, loadConfig, saveConfig, currentConfig, applyConfigToRoot };
@@ -75,6 +79,7 @@ if (window.self === window.top) {
     initCodecBlocker();
     initDisableChaptersHook();
     initLiveDvrHook();
+    initSubtitleInterceptor();
 }
 
 // --------------------------------------------------------------------------
@@ -138,6 +143,7 @@ if (window.self !== window.top) {
         // Chuyển video khác hoặc về trang chủ: BẮT BUỘC TẮT LUÔN Live Chat
         currentConfig.chatOverlay = 'off';
         resetChatCollapseState();
+        resetSubtitleStateOnNavigate();
         updateChatOverlayVisibility();
 
         applyConfigToRoot(false);
@@ -179,6 +185,7 @@ if (window.self !== window.top) {
     document.addEventListener('yt-navigate-start', () => {
         currentConfig.chatOverlay = 'off';
         resetChatCollapseState();
+        resetSubtitleStateOnNavigate();
         updateChatOverlayVisibility();
         syncPanelState();
         if (isWatchOrLivePath()) {
@@ -187,6 +194,7 @@ if (window.self !== window.top) {
     });
 
     window.addEventListener('popstate', () => {
+        resetSubtitleStateOnNavigate();
         if (!isWatchOrLivePath()) {
             currentConfig.chatOverlay = 'off';
             updateChatOverlayVisibility();

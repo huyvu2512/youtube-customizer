@@ -46,12 +46,26 @@ import {
     GIFT_SVG,
     EXTERNAL_LINK_SVG,
     SHOPPING_SVG,
-    AMBIENT_LIGHT_SVG
+    AMBIENT_LIGHT_SVG,
+    SUBTITLES_TAB_SVG,
+    TTS_SVG
 } from '../core/constants.js';
 import { SUPPORTED_LANGUAGES, getLanguageInfo, t } from '../core/i18n.js';
 import { syncPanelState } from './sync.js';
 import { setupOnboardingAndUpdates, isNewerVersion, fetchRemotePackage, openUpdatePage } from './notifier.js';
 import { startPerfMonitoring, stopPerfMonitoring } from './perfMonitor.js';
+import {
+    SUBTITLE_TARGET_LANGUAGES,
+    resolveDefaultTargetLang,
+    getAvailableCaptionTracks,
+    getAvailableTtsVoices,
+    getSubtitleStatus,
+    onSubtitleStatusChange,
+    startFullSubtitleTranslation,
+    stopSubtitleTranslation,
+    refreshSubtitleDisplay,
+    stopTtsPlayback
+} from '../subtitles/subtitleEngine.js';
 
 export function updatePanelLanguage(targetPanel) {
     const panel = targetPanel || document.getElementById('ytc-settings-panel');
@@ -80,6 +94,129 @@ export function updatePanelLanguage(targetPanel) {
         else if (q === 'max') qualityBadge.textContent = t('quality_max').toUpperCase();
         else qualityBadge.textContent = q.toUpperCase();
     }
+}
+
+export function syncSubtitlesTabUI(targetPanel) {
+    const panel = targetPanel || document.getElementById('ytc-settings-panel');
+    if (!panel) return;
+
+    const sourceSelect = panel.querySelector('#ytc-sub-source');
+    const targetSelect = panel.querySelector('#ytc-sub-target');
+    const voiceSelect = panel.querySelector('#ytc-sub-tts-voice');
+    const translateBtn = panel.querySelector('#ytc-sub-translate-btn');
+    const stopBtn = panel.querySelector('#ytc-sub-stop-btn');
+    const statusEl = panel.querySelector('#ytc-sub-status');
+    const status = getSubtitleStatus();
+
+    // 1. Nạp danh sách phụ đề gốc của video hiện tại (mặc định là bản gốc đầu tiên)
+    if (sourceSelect) {
+        const tracks = getAvailableCaptionTracks();
+        const prevVal = sourceSelect.value || status.sourceKey;
+        sourceSelect.replaceChildren();
+        if (tracks.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = t('sub_no_tracks');
+            sourceSelect.appendChild(opt);
+        } else {
+            for (const tr of tracks) {
+                const opt = document.createElement('option');
+                opt.value = tr.key;
+                opt.textContent = tr.name;
+                sourceSelect.appendChild(opt);
+            }
+            if (prevVal && tracks.some(tr => tr.key === prevVal)) {
+                sourceSelect.value = prevVal;
+            } else {
+                sourceSelect.value = tracks[0].key;
+            }
+        }
+    }
+
+    // 2. Nạp danh sách ngôn ngữ đích (mặc định Auto theo language của script / trình duyệt)
+    const resolvedTarget = resolveDefaultTargetLang();
+    if (targetSelect) {
+        const selectedTarget = currentConfig.subtitleTargetLang || 'auto';
+        targetSelect.replaceChildren();
+        for (const item of SUBTITLE_TARGET_LANGUAGES) {
+            const opt = document.createElement('option');
+            opt.value = item.code;
+            opt.textContent = item.code === 'auto'
+                ? `${t('sub_auto_target')} (${resolvedTarget.toUpperCase()})`
+                : item.label;
+            targetSelect.appendChild(opt);
+        }
+        targetSelect.value = selectedTarget;
+    }
+
+    // 3. Nạp danh sách giọng đọc TTS phù hợp ngôn ngữ đích
+    if (voiceSelect) {
+        const matchingVoices = getAvailableTtsVoices(resolvedTarget);
+        const allVoices = matchingVoices.length > 0 ? matchingVoices : getAvailableTtsVoices('');
+        const selectedVoice = currentConfig.subtitleTtsVoice || '';
+        voiceSelect.replaceChildren();
+
+        const autoOpt = document.createElement('option');
+        autoOpt.value = '';
+        autoOpt.textContent = t('sub_tts_voice_auto');
+        voiceSelect.appendChild(autoOpt);
+
+        for (const v of allVoices.slice(0, 25)) {
+            const opt = document.createElement('option');
+            opt.value = v.voiceURI || v.name;
+            opt.textContent = `${v.name} (${v.lang})`;
+            voiceSelect.appendChild(opt);
+        }
+        voiceSelect.value = selectedVoice;
+    }
+
+    // 4. Trạng thái nút bấm & thanh tiến độ dịch
+    const isBusy = status.status === 'fetching' || status.status === 'translating';
+    if (translateBtn) {
+        translateBtn.disabled = isBusy;
+        translateBtn.textContent = isBusy
+            ? (status.status === 'fetching' ? '...' : `${status.progress}%`)
+            : t('sub_btn_translate');
+    }
+    if (stopBtn) {
+        stopBtn.disabled = !status.isActive && !isBusy;
+    }
+
+    if (statusEl) {
+        statusEl.classList.remove('is-ready', 'is-error');
+        if (status.status === 'fetching') {
+            statusEl.textContent = t('sub_status_fetching');
+        } else if (status.status === 'translating') {
+            statusEl.textContent = `${t('sub_status_translating')}${status.progress}%`;
+        } else if (status.status === 'ready') {
+            statusEl.classList.add('is-ready');
+            statusEl.textContent = `${t('sub_status_ready')} (${status.cueCount} câu • ${(status.targetLang || resolvedTarget).toUpperCase()})`;
+        } else if (status.status === 'live') {
+            statusEl.classList.add('is-ready');
+            statusEl.textContent = `${t('sub_status_live')} (${(status.targetLang || resolvedTarget).toUpperCase()})`;
+        } else if (status.status === 'error') {
+            statusEl.classList.add('is-error');
+            if (status.error === 'no_video') statusEl.textContent = t('sub_status_no_video');
+            else if (status.error === 'no_tracks') statusEl.textContent = t('sub_status_no_tracks');
+            else statusEl.textContent = t('sub_status_error');
+        } else {
+            statusEl.textContent = t('sub_status_idle');
+        }
+    }
+
+    // 5. Đồng bộ các nút chọn chế độ hiển thị, tốc độ đọc & âm lượng video khi đọc
+    const curMode = currentConfig.subtitleDisplayMode || 'replace';
+    panel.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
+    });
+    const curRate = Number(currentConfig.subtitleTtsRate || 1.15);
+    panel.querySelectorAll('.ytc-sub-rate-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.getAttribute('data-rate')) === curRate);
+    });
+    const curDuck = Number(currentConfig.subtitleTtsDuckVolume ?? 25);
+    panel.querySelectorAll('.ytc-sub-duck-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.getAttribute('data-duck')) === curDuck);
+    });
 }
 
 let menuDismissBound = false;
@@ -162,6 +299,10 @@ export function createSettingsPanel() {
                 <button class="ytc-tab-btn" data-tab="player" data-i18n-title="tab_player">
                     ${PLAYER_TAB_SVG}
                     <span data-i18n="tab_player">Trình phát</span>
+                </button>
+                <button class="ytc-tab-btn" data-tab="subtitles" data-i18n-title="tab_subtitles">
+                    ${SUBTITLES_TAB_SVG}
+                    <span data-i18n="tab_subtitles">Phụ đề</span>
                 </button>
                 <button class="ytc-tab-btn" data-tab="optimize" data-i18n-title="tab_optimize">
                     ${OPTIMIZE_TAB_SVG}
@@ -547,6 +688,72 @@ export function createSettingsPanel() {
                 </div>
             </div>
 
+            <!-- TAB PHỤ ĐỀ: DỊCH FULL VIDEO, LIVE & LỒNG TIẾNG -->
+            <div class="ytc-tab-pane" id="ytc-pane-subtitles">
+                <div class="ytc-sub-card">
+                    <div class="ytc-sub-field">
+                        <label class="ytc-sub-label" for="ytc-sub-source" data-i18n="sub_source_lang">Phụ đề gốc (YouTube)</label>
+                        <select class="ytc-sub-select" id="ytc-sub-source"></select>
+                    </div>
+                    <div class="ytc-sub-field">
+                        <label class="ytc-sub-label" for="ytc-sub-target" data-i18n="sub_target_lang">Dịch sang ngôn ngữ</label>
+                        <select class="ytc-sub-select" id="ytc-sub-target"></select>
+                    </div>
+                    <div class="ytc-sub-actions">
+                        <button class="ytc-sub-primary-btn" id="ytc-sub-translate-btn" data-i18n="sub_btn_translate">Dịch toàn bộ</button>
+                        <button class="ytc-sub-stop-btn" id="ytc-sub-stop-btn" data-i18n="sub_btn_stop">Tắt</button>
+                    </div>
+                    <div class="ytc-sub-status" id="ytc-sub-status" data-i18n="sub_status_idle">Chọn ngôn ngữ gốc và bấm Dịch toàn bộ (1 lần dùng cả video, vượt giới hạn 6h).</div>
+                </div>
+
+                <div class="ytc-item" id="ytc-row-sub-mode">
+                    <div class="ytc-item-left">
+                        ${SUBTITLES_TAB_SVG}
+                        <span data-i18n="sub_display_mode">Kiểu hiển thị</span>
+                    </div>
+                    <div class="ytc-mode-group">
+                        <button class="ytc-sub-mode-btn ${(currentConfig.subtitleDisplayMode || 'replace') === 'replace' ? 'active' : ''}" data-sub-mode="replace" data-i18n="sub_mode_replace">Đè bản gốc</button>
+                        <button class="ytc-sub-mode-btn ${currentConfig.subtitleDisplayMode === 'dual' ? 'active' : ''}" data-sub-mode="dual" data-i18n="sub_mode_dual">Song ngữ</button>
+                    </div>
+                </div>
+
+                <div class="ytc-item" data-toggle="subtitleTts" data-i18n-title="sub_tts_enable">
+                    <div class="ytc-item-left">
+                        ${TTS_SVG}
+                        <span data-i18n="sub_tts_enable">Lồng tiếng phụ đề (TTS)</span>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-sub-tts">
+                        <input type="checkbox" id="ytc-chk-sub-tts" name="subtitleTts" aria-label="Lồng tiếng phụ đề" ${currentConfig.subtitleTts ? 'checked' : ''}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
+
+                <div class="ytc-sub-card ytc-sub-tts-box">
+                    <div class="ytc-sub-field">
+                        <label class="ytc-sub-label" for="ytc-sub-tts-voice" data-i18n="sub_tts_voice">Giọng đọc</label>
+                        <select class="ytc-sub-select" id="ytc-sub-tts-voice"></select>
+                    </div>
+                    <div class="ytc-sub-inline-row">
+                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
+                        <div class="ytc-mode-group">
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.9 ? 'active' : ''}" data-rate="0.9">0.9x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate || 1.15) === 1.15 ? 'active' : ''}" data-rate="1.15">1.15x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? 'active' : ''}" data-rate="1.35">1.35x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? 'active' : ''}" data-rate="1.6">1.6x</button>
+                        </div>
+                    </div>
+                    <div class="ytc-sub-inline-row">
+                        <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm lượng video khi đọc</span>
+                        <div class="ytc-mode-group">
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? 'active' : ''}" data-duck="0">0%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume ?? 25) === 25 ? 'active' : ''}" data-duck="25">25%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 50 ? 'active' : ''}" data-duck="50">50%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 100 ? 'active' : ''}" data-duck="100">100%</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
             <div class="ytc-tab-pane" id="ytc-pane-info">
                 <!-- Thông tin nhà phát triển -->
@@ -635,8 +842,91 @@ export function createSettingsPanel() {
                 tabBtn.classList.add('active');
                 const targetPane = panel.querySelector(`#ytc-pane-${tabKey}`);
                 if (targetPane) targetPane.classList.add('active');
+                if (tabKey === 'subtitles') {
+                    syncSubtitlesTabUI(panel);
+                }
             });
         });
+
+        // ------------------------------------------------------------------
+        // SỰ KIỆN TAB PHỤ ĐỀ (DỊCH FULL TRACK, LIVE & LỒNG TIẾNG)
+        // ------------------------------------------------------------------
+        const subSourceSelect = panel.querySelector('#ytc-sub-source');
+        const subTargetSelect = panel.querySelector('#ytc-sub-target');
+        const subTranslateBtn = panel.querySelector('#ytc-sub-translate-btn');
+        const subStopBtn = panel.querySelector('#ytc-sub-stop-btn');
+        const subVoiceSelect = panel.querySelector('#ytc-sub-tts-voice');
+
+        if (subTargetSelect) {
+            subTargetSelect.addEventListener('change', () => {
+                currentConfig.subtitleTargetLang = subTargetSelect.value || 'auto';
+                saveConfig(currentConfig);
+                syncSubtitlesTabUI(panel);
+            });
+        }
+
+        if (subTranslateBtn) {
+            subTranslateBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const sourceKey = subSourceSelect?.value || '';
+                const targetLang = subTargetSelect?.value || currentConfig.subtitleTargetLang || 'auto';
+                startFullSubtitleTranslation({ sourceKey, targetLang });
+            });
+        }
+
+        if (subStopBtn) {
+            subStopBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                stopSubtitleTranslation();
+            });
+        }
+
+        panel.querySelectorAll('.ytc-sub-mode-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const mode = btn.getAttribute('data-sub-mode') || 'replace';
+                currentConfig.subtitleDisplayMode = mode;
+                saveConfig(currentConfig);
+                panel.querySelectorAll('.ytc-sub-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+                refreshSubtitleDisplay();
+            });
+        });
+
+        if (subVoiceSelect) {
+            subVoiceSelect.addEventListener('change', () => {
+                currentConfig.subtitleTtsVoice = subVoiceSelect.value || '';
+                saveConfig(currentConfig);
+            });
+        }
+
+        panel.querySelectorAll('.ytc-sub-rate-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const rate = parseFloat(btn.getAttribute('data-rate')) || 1.15;
+                currentConfig.subtitleTtsRate = rate;
+                saveConfig(currentConfig);
+                panel.querySelectorAll('.ytc-sub-rate-btn').forEach(b => b.classList.toggle('active', b === btn));
+            });
+        });
+
+        panel.querySelectorAll('.ytc-sub-duck-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const duck = parseInt(btn.getAttribute('data-duck'), 10);
+                currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 25;
+                saveConfig(currentConfig);
+                panel.querySelectorAll('.ytc-sub-duck-btn').forEach(b => b.classList.toggle('active', b === btn));
+            });
+        });
+
+        onSubtitleStatusChange(() => {
+            syncSubtitlesTabUI(panel);
+        });
+        if (typeof window !== 'undefined' && window.speechSynthesis) {
+            try {
+                window.speechSynthesis.addEventListener?.('voiceschanged', () => syncSubtitlesTabUI(panel));
+            } catch (e) {}
+        }
 
         // Chọn số cột
         panel.querySelectorAll('.ytc-col-btn').forEach((colBtn) => {
@@ -835,6 +1125,9 @@ export function createSettingsPanel() {
                             m.applyAmbientLightingState();
                         }
                     }).catch(() => {});
+                }
+                if (key === 'subtitleTts' && !checkbox.checked) {
+                    stopTtsPlayback();
                 }
                 if (key === 'chatMemoryGc' && checkbox.checked) {
                     import('../optimization/chatMemoryGc.js').then(m => {

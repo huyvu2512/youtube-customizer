@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { currentConfig } from '../src/core/config.js';
+import {
+    resolveDefaultTargetLang,
+    parseTimedtextPayload,
+    findCueAtTime,
+    buildTranslationBatches,
+    startFullSubtitleTranslation,
+    stopSubtitleTranslation,
+    getSubtitleStatus
+} from '../src/subtitles/subtitleEngine.js';
+
+test('resolveDefaultTargetLang prefers explicit target, then script language, then browser language', () => {
+    assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'ja', language: 'vi' }, { language: 'en-US' }), 'ja');
+    assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'ko' }, { language: 'en-US' }), 'ko');
+    assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'auto' }, { language: 'vi-VN' }), 'vi');
+    assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'auto' }, { language: 'zh-TW' }), 'zh-TW');
+    assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'auto' }, {}), 'vi');
+});
+
+test('parseTimedtextPayload parses both JSON3 (including >6h timestamps) and XML timedtext and merges short ASR cues', () => {
+    const json3 = JSON.stringify({
+        events: [
+            { tStartMs: 29899000, dDurationMs: 1200, segs: [{ utf8: 'Yo, that\'s' }] },
+            { tStartMs: 29900200, dDurationMs: 1400, segs: [{ utf8: 'Bruce Lee.' }] },
+            { tStartMs: 29903000, dDurationMs: 2000, segs: [{ utf8: 'Oh, speed up!' }] }
+        ]
+    });
+    const cues = parseTimedtextPayload(json3);
+    assert.equal(cues.length, 2);
+    assert.equal(cues[0].origText, "Yo, that's Bruce Lee.");
+    assert.equal(cues[0].startMs, 29899000);
+    assert.equal(cues[1].origText, 'Oh, speed up!');
+
+    assert.equal(findCueAtTime(cues, 29899500), 0);
+    assert.equal(findCueAtTime(cues, 29903500), 1);
+    assert.equal(findCueAtTime(cues, 1000), -1);
+
+    const xml = '<transcript><text start="10.5" dur="2.0">Hello &amp; welcome</text><text start="20.0" dur="3.0">Second line</text></transcript>';
+    const xmlCues = parseTimedtextPayload(xml);
+    assert.equal(xmlCues.length, 2);
+    assert.equal(xmlCues[0].origText, 'Hello & welcome');
+    assert.equal(xmlCues[0].startMs, 10500);
+
+    const batches = buildTranslationBatches(xmlCues, 20);
+    assert.equal(batches.length, 2);
+});
+
+test('startFullSubtitleTranslation translates full track once, caches result, and renders into native caption container', async () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevFetch = globalThis.fetch;
+    const prevMode = currentConfig.subtitleDisplayMode;
+    const prevTts = currentConfig.subtitleTts;
+
+    let translateCalls = 0;
+    const classes = new Set();
+    const appendedChildren = [];
+    const makeEl = (tag) => {
+        const el = {
+            tagName: tag.toUpperCase(),
+            className: '',
+            style: {},
+            textContent: '',
+            children: [],
+            attrs: new Map(),
+            classList: {
+                add: (c) => classes.add(c),
+                remove: (c) => classes.delete(c),
+                contains: (c) => classes.has(c)
+            },
+            setAttribute(k, v) { this.attrs.set(k, v); },
+            getAttribute(k) { return this.attrs.get(k) || null; },
+            appendChild(child) { this.children.push(child); appendedChildren.push(child); return child; },
+            replaceChildren(...nodes) { this.children = [...nodes]; },
+            querySelector(sel) {
+                if (sel === '.ytc-sub-window') return this.children.find(c => c.className.includes('ytc-sub-window')) || null;
+                if (sel === '.captions-text') return this.children.find(c => c.className.includes('captions-text')) || null;
+                return null;
+            },
+            remove() {}
+        };
+        return el;
+    };
+
+    const captionContainer = makeEl('div');
+    const mockVideo = { paused: false, currentTime: 29899.5, volume: 1 };
+    const mockPlayer = {
+        getVideoData: () => ({ video_id: 'oNS8PHxWdp8', isLive: false, isPostLiveDvr: true }),
+        getPlayerResponse: () => ({
+            videoDetails: { videoId: 'oNS8PHxWdp8' },
+            captions: {
+                playerCaptionsTracklistRenderer: {
+                    captionTracks: [{
+                        languageCode: 'en',
+                        kind: 'asr',
+                        name: { simpleText: 'English (auto-generated)' },
+                        baseUrl: 'https://www.youtube.com/api/timedtext?v=oNS8PHxWdp8&lang=en&kind=asr'
+                    }]
+                }
+            }
+        }),
+        querySelector: (sel) => (sel.includes('video') ? mockVideo : null)
+    };
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=oNS8PHxWdp8&t=29899s', origin: 'https://www.youtube.com', pathname: '/watch', search: '?v=oNS8PHxWdp8&t=29899s' };
+    globalThis.window = { location: globalThis.location };
+    globalThis.document = {
+        createElement: makeEl,
+        querySelector: (sel) => {
+            if (sel.includes('#movie_player') && sel.includes('.ytp-caption-window-container')) return captionContainer;
+            if (sel.includes('#movie_player')) return mockPlayer;
+            return null;
+        },
+        querySelectorAll: () => []
+    };
+    globalThis.fetch = async (url) => {
+        if (String(url).includes('/api/timedtext')) {
+            return {
+                ok: true,
+                text: async () => JSON.stringify({
+                    events: [
+                        { tStartMs: 29899000, dDurationMs: 2500, segs: [{ utf8: 'Yo, that is Bruce Lee.' }] },
+                        { tStartMs: 29903000, dDurationMs: 2500, segs: [{ utf8: 'Speed up!' }] }
+                    ]
+                })
+            };
+        }
+        if (String(url).includes('translate.googleapis.com')) {
+            translateCalls++;
+            return {
+                ok: true,
+                json: async () => [[['Này, đó là Lý Tiểu Long.\nTăng tốc lên!']]]
+            };
+        }
+        throw new Error('Unexpected fetch: ' + url);
+    };
+
+    try {
+        stopSubtitleTranslation();
+        currentConfig.subtitleDisplayMode = 'dual';
+        currentConfig.subtitleTts = false;
+
+        const ok = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        assert.equal(ok, true);
+        assert.equal(translateCalls, 1);
+
+        const status = getSubtitleStatus();
+        assert.equal(status.status, 'ready');
+        assert.equal(status.cueCount, 2);
+        assert.equal(classes.has('ytc-sub-override-native'), true);
+
+        const subWin = captionContainer.querySelector('.ytc-sub-window');
+        const capText = subWin?.querySelector('.captions-text');
+        assert.equal(capText?.children.length, 2); // Dual mode: original + translated line
+        assert.equal(capText.children[1].children[0].textContent, 'Này, đó là Lý Tiểu Long.');
+
+        // Re-running same video + language uses memory cache -> 0 additional translate calls
+        const okCached = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        assert.equal(okCached, true);
+        assert.equal(translateCalls, 1);
+    } finally {
+        stopSubtitleTranslation();
+        currentConfig.subtitleDisplayMode = prevMode;
+        currentConfig.subtitleTts = prevTts;
+        globalThis.fetch = prevFetch;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});
