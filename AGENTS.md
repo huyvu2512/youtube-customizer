@@ -1,7 +1,7 @@
 # YOUTUBE CUSTOMIZER - QUY TẮC PHÁT TRIỂN & PHÁT HÀNH (WORKFLOW RULES)
 
 ## 1. QUẢN LÝ PHIÊN BẢN & BẮT BUỘC GHI CHANGELOG
-- **Không tự động nâng version sau mỗi lần fix/chỉnh sửa:** Giữ nguyên phiên bản hiện tại (hiện đang giữ tại **`v3.9.45`**) khi sửa lỗi, tối ưu hay cập nhật tài liệu; **chỉ nâng version mới khi người dùng yêu cầu rõ ràng**.
+- **Mặc định luôn nâng version mới (`+0.0.1`) cho mọi đợt fix / tính năng mới được đẩy lên:** Chỉ giữ nguyên version cũ khi người dùng yêu cầu rõ ràng dùng lại version cũ, và từ lượt kế tiếp lại tự động nâng version mới như mặc định.
 - **Bắt buộc cập nhật `CHANGELOG.md` cho mọi thay đổi được đẩy lên (fix code, tối ưu, giao diện, giấy phép, README, workflow...):**
   - Nếu chưa nâng version mới, bổ sung hoặc gộp gạch đầu dòng trực tiếp vào mục version hiện tại (`## vx.y.z — DD/MM/YYYY HH:MM`) và cập nhật mốc giờ nếu cần.
   - Mỗi gạch đầu dòng **bắt buộc trích dẫn link commit ở đầu dòng** theo mẫu chuẩn:
