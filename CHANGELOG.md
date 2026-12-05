@@ -1,3 +1,8 @@
+## v3.9.51 — 05/12/2026 22:56
+
+- **[15bba46](https://github.com/huyvu2512/youtube-customizer/commit/15bba4630f7bf3ee605b1f1ce824ee5443e8cba4)** Chạy ngầm Live Chat Replay bằng InnerTube API, giảm lag rõ rệt.
+- **[15bba46](https://github.com/huyvu2512/youtube-customizer/commit/15bba4630f7bf3ee605b1f1ce824ee5443e8cba4)** Tách hẳn overlay khỏi giao diện chat gốc và sửa vỡ Bình luận Fullscreen.
+
 ## v3.9.50 — 05/12/2026 14:12
 
 - **[d98b106](https://github.com/huyvu2512/youtube-customizer/commit/d98b1065d99d4bf8ea2ae262ac8e90cb8b92bc59)** Sửa lỗi ẩn nhầm Bình luận và panel phải khi phóng to toàn màn hình.
