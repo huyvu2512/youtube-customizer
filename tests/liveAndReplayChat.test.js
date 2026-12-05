@@ -747,3 +747,78 @@ test('handleReplaySeekStart snapshots old nodes, clears stale overlay queue, and
         globalThis.window = prevWin;
     }
 });
+
+test('openNativeChatForReplayOverlay clicks hidden #teaser-carousel button and audio-only badge scales via container queries', () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevOverlay = currentConfig.chatOverlay;
+    const prevHide = currentConfig.hideNativeLiveChat;
+
+    let teaserClicks = 0;
+    const flexyData = {
+        currentVideoEndpoint: { watchEndpoint: { videoId: 'FisMc08ycSo' } },
+        contents: {
+            twoColumnWatchNextResults: {
+                conversationBar: {
+                    liveChatRenderer: {
+                        isReplay: true,
+                        continuations: [{ reloadContinuationData: { continuation: 'rep_tok' } }]
+                    }
+                }
+            }
+        }
+    };
+    // Hidden by ytc-hide-replay-native-chat (0 rects, offsetParent null) and located outside #chat-container
+    const hiddenTeaserBtn = {
+        disabled: false,
+        offsetParent: null,
+        hasAttribute: () => false,
+        getAttribute: () => null,
+        getClientRects: () => [],
+        click: () => { teaserClicks++; }
+    };
+    const emptyShellFrame = {
+        hasAttribute: () => false,
+        collapsed: false,
+        querySelector: (sel) => (sel === 'iframe#chatframe' ? { src: '' } : null),
+        removeAttribute() {}
+    };
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=FisMc08ycSo', pathname: '/watch', search: '?v=FisMc08ycSo' };
+    globalThis.window = { location: globalThis.location, ytInitialData: flexyData, dispatchEvent() {} };
+    globalThis.document = {
+        fullscreenElement: null,
+        documentElement: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        body: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} } },
+        querySelector(sel) {
+            if (sel === 'ytd-watch-flexy') return { getAttribute: () => 'FisMc08ycSo', data: flexyData };
+            if (sel.includes('#teaser-carousel button')) return hiddenTeaserBtn;
+            if (sel.includes('ytd-live-chat-frame')) return emptyShellFrame;
+            if (sel.includes('#movie_player')) return { getVideoData: () => ({ video_id: 'FisMc08ycSo', isLive: false }) };
+            return null;
+        },
+        querySelectorAll: () => []
+    };
+
+    try {
+        resetChatCollapseState();
+        currentConfig.hideNativeLiveChat = true;
+        currentConfig.chatOverlay = 'danmaku';
+        assert.equal(openNativeChatForReplayOverlay(true), true);
+        assert.equal(teaserClicks, 1);
+
+        const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+        const audioBlock = css.slice(css.indexOf('#ytc-audio-only-badge'), css.indexOf('TẮT CHIA ĐOẠN VIDEO'));
+        assert.equal(audioBlock.includes('container-type: inline-size;'), true);
+        assert.equal(audioBlock.includes('cqi'), true);
+        assert.equal(audioBlock.includes('ytp-player-minimized'), true);
+    } finally {
+        resetChatCollapseState();
+        currentConfig.chatOverlay = prevOverlay;
+        currentConfig.hideNativeLiveChat = prevHide;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});

@@ -413,41 +413,55 @@ export function openNativeChatForReplayOverlay(precomputedIsReplay) {
     }
 
     const isCollapsed = !!(chatFrame && (chatFrame.hasAttribute('collapsed') || chatFrame.collapsed === true));
-    const isVisibleEnabledBtn = (btn) => !!(
+    const isUsableExpandBtn = (btn) => !!(
         btn &&
         !btn.disabled &&
-        !btn.closest?.('ytd-live-chat-frame[hidden]') &&
+        !btn.hasAttribute?.('disabled') &&
+        btn.getAttribute?.('aria-disabled') !== 'true' &&
+        !btn.closest?.('ytd-live-chat-frame[hidden]')
+    );
+    const isVisibleBtn = (btn) => !!(
+        isUsableExpandBtn(btn) &&
+        btn.offsetParent !== null &&
         (!btn.getClientRects || btn.getClientRects().length > 0)
     );
+
+    // #teaser-carousel ("Mở bảng điều khiển") có thể nằm ngoài #chat-container trong DOM YouTube hiện đại
+    // và có thể đang bị CSS ytc-hide-replay-native-chat ẩn tạm thời nên không yêu cầu getClientRects() > 0.
     const teaserBtn = document.querySelector(
+        '#teaser-carousel button:not([disabled]), ' +
         '#chat-container #teaser-carousel button:not([disabled]), ' +
         'ytd-live-chat-frame #teaser-carousel button:not([disabled])'
     );
+    const ariaOpenBtn = chatFrame?.querySelector(
+        '[aria-label*="Hiện" i], [aria-label*="Show" i], [aria-label*="Mở" i], [aria-label*="Open" i], [aria-label*="phát lại" i], [aria-label*="replay" i]'
+    );
+    const showHideBtn =
+        chatFrame?.querySelector('#show-hide-button yt-button-shape button, #show-hide-button button') ||
+        document.querySelector('#chat-container #show-hide-button yt-button-shape button, #chat-container #show-hide-button button');
+
+    const rawCandidates = [teaserBtn, ariaOpenBtn, showHideBtn].filter(Boolean);
+    const expandTargets = [
+        ...rawCandidates.filter(isVisibleBtn),
+        ...rawCandidates.filter(btn => isUsableExpandBtn(btn) && !isVisibleBtn(btn))
+    ];
 
     let triggeredOpen = false;
-    const expandTargets = [
-        chatFrame?.querySelector('#show-hide-button yt-button-shape button, #show-hide-button button'),
-        chatFrame?.querySelector('[aria-label*="Hiện" i], [aria-label*="Show" i], [aria-label*="Mở" i], [aria-label*="Open" i], [aria-label*="phát lại" i], [aria-label*="replay" i]'),
-        teaserBtn,
-        document.querySelector('#chat-container #show-hide-button yt-button-shape button, #chat-container #show-hide-button button')
-    ].filter(isVisibleEnabledBtn);
+    for (const btn of expandTargets) {
+        try {
+            btn.click();
+            triggeredOpen = true;
+            break;
+        } catch (e) {}
+    }
 
-    if (isCollapsed || !chatFrame?.querySelector('iframe#chatframe')) {
-        for (const btn of expandTargets) {
-            try {
-                btn.click();
-                triggeredOpen = true;
-                break;
-            } catch (e) {}
-        }
-        if (!triggeredOpen && chatFrame && getPageLiveChatRenderer()) {
-            try {
-                if (typeof chatFrame.expand === 'function') chatFrame.expand();
-                chatFrame.collapsed = false;
-                chatFrame.removeAttribute('collapsed');
-                triggeredOpen = true;
-            } catch (e) {}
-        }
+    if (!triggeredOpen && chatFrame && getPageLiveChatRenderer()) {
+        try {
+            if (typeof chatFrame.expand === 'function') chatFrame.expand();
+            chatFrame.collapsed = false;
+            chatFrame.removeAttribute('collapsed');
+            triggeredOpen = true;
+        } catch (e) {}
     }
 
     if (!triggeredOpen && chatFrame && isCollapsed && getPageLiveChatRenderer()) {
@@ -465,7 +479,7 @@ export function openNativeChatForReplayOverlay(precomputedIsReplay) {
     replayNativeOpenAttempts++;
 
     if (triggeredOpen) {
-        [350, 1200].forEach(delay => scheduleSessionTimeout(() => {
+        [350, 1200, 2500].forEach(delay => scheduleSessionTimeout(() => {
             findAndObserveItems();
             requestExistingMessages();
         }, delay));
