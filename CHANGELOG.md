@@ -1,7 +1,9 @@
-## v3.9.48 — 05/12/2026 00:46
+## v3.9.48 — 05/12/2026 13:32
 
+- **[d75eb4c](https://github.com/huyvu2512/youtube-customizer/commit/d75eb4ca1d1f65e49a1fc6a000076fc06368a585)** Mở lại chuẩn Live Chat Replay khi khung chat gốc đang đóng.
+- **[d75eb4c](https://github.com/huyvu2512/youtube-customizer/commit/d75eb4ca1d1f65e49a1fc6a000076fc06368a585)** Cân đối cỡ chữ Chế độ Chỉ Âm Thanh theo kích thước trình phát.
 - **[7a16320](https://github.com/huyvu2512/youtube-customizer/commit/7a16320c4bfbe68914ebd6cb058fff8c577efba3)** Tự tắt đúng khung trò chuyện live cũ và cho mở lại thủ công.
-- **[7a16320](https://github.com/huyvu2512/youtube-customizer-main/commit/7a16320c4bfbe68914ebd6cb058fff8c577efba3)** Làm mới hàng đợi Live Chat Ngang/Nổi ngay khi tua video phát lại.
+- **[7a16320](https://github.com/huyvu2512/youtube-customizer/commit/7a16320c4bfbe68914ebd6cb058fff8c577efba3)** Làm mới hàng đợi Live Chat Ngang/Nổi ngay khi tua video phát lại.
 
 ## v3.9.47 — 05/12/2026 00:21
 
