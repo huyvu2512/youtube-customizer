@@ -24,6 +24,8 @@ import {
     openNativeChatForReplayOverlay,
     autoCollapseNativeChatIfOpen,
     hasAutoCollapsedChatForCurrentVideo,
+    isNonChatPanelOpenInFullscreen,
+    syncNativeChatState,
     handleReplaySeekStart,
     handleReplaySeekComplete,
     requestExistingMessages,
@@ -817,6 +819,85 @@ test('openNativeChatForReplayOverlay clicks hidden #teaser-carousel button and a
         resetChatCollapseState();
         currentConfig.chatOverlay = prevOverlay;
         currentConfig.hideNativeLiveChat = prevHide;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});
+
+test('syncNativeChatState never hides fullscreen comments on normal VODs or when comments panel is open on live streams', () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevHide = currentConfig.hideNativeLiveChat;
+    const prevOverlay = currentConfig.chatOverlay;
+
+    const rootAttrs = new Map();
+    const rootClasses = new Set();
+    let expandedPanels = [];
+    let flexyData = null;
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=regularVid9', pathname: '/watch', search: '?v=regularVid9' };
+    globalThis.window = { location: globalThis.location, ytInitialData: null, dispatchEvent() {} };
+    globalThis.document = {
+        fullscreenElement: {},
+        documentElement: {
+            setAttribute: (k, v) => rootAttrs.set(k, v),
+            removeAttribute: (k) => rootAttrs.delete(k),
+            classList: {
+                toggle: (c, f) => (f ? rootClasses.add(c) : rootClasses.delete(c)),
+                remove: (c) => rootClasses.delete(c),
+                add: (c) => rootClasses.add(c)
+            }
+        },
+        body: {
+            setAttribute() {},
+            removeAttribute() {},
+            classList: { toggle() {}, remove() {}, add() {} }
+        },
+        querySelector: (sel) => {
+            if (sel === 'ytd-watch-flexy') return flexyData ? { getAttribute: () => 'regularVid9', data: flexyData } : null;
+            if (sel.includes('#movie_player')) return { getVideoData: () => ({ video_id: 'regularVid9', isLive: false }), querySelector: () => null };
+            return null;
+        },
+        querySelectorAll: (sel) => (sel.includes('ytd-engagement-panel-section-list-renderer') ? expandedPanels : [])
+    };
+
+    try {
+        resetChatCollapseState();
+        currentConfig.hideNativeLiveChat = true;
+        currentConfig.chatOverlay = 'off';
+
+        // 1. Normal VOD (no live chat) in fullscreen: must NEVER set data-ytc-chat-hidden="true"
+        syncNativeChatState();
+        assert.equal(rootAttrs.get('data-ytc-chat-hidden'), undefined);
+
+        // 2. Live stream in fullscreen with Comments panel open: must yield #panels-full-bleed-container
+        flexyData = {
+            currentVideoEndpoint: { watchEndpoint: { videoId: 'regularVid9' } },
+            contents: {
+                twoColumnWatchNextResults: {
+                    conversationBar: {
+                        liveChatRenderer: { continuations: [{ reloadContinuationData: { continuation: 'live_tok' } }] }
+                    }
+                }
+            }
+        };
+        expandedPanels = [{ getAttribute: (k) => (k === 'target-id' ? 'engagement-panel-comments-section' : null) }];
+        assert.equal(isNonChatPanelOpenInFullscreen(), true);
+        syncNativeChatState();
+        assert.equal(rootAttrs.get('data-ytc-chat-hidden'), undefined);
+        assert.equal(rootClasses.has('ytc-fs-nonchat-panel'), true);
+
+        // 3. When Comments panel closes on that live stream, fullscreen chat hiding resumes cleanly
+        expandedPanels = [];
+        syncNativeChatState();
+        assert.equal(rootAttrs.get('data-ytc-chat-hidden'), 'true');
+        assert.equal(rootClasses.has('ytc-fs-nonchat-panel'), false);
+    } finally {
+        resetChatCollapseState();
+        currentConfig.hideNativeLiveChat = prevHide;
+        currentConfig.chatOverlay = prevOverlay;
         globalThis.location = prevLoc;
         globalThis.document = prevDoc;
         globalThis.window = prevWin;

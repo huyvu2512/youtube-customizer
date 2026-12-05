@@ -1305,6 +1305,26 @@ body.ytc-hide-replay-native-chat ytd-live-chat-frame#chat #chatframe {
     height: 420px !important;
 }
 
+/* Khi người dùng mở panel khác (Bình luận, Mô tả, Bản chép lời...) trong Fullscreen: trả lại cột panel bên phải */
+html.ytc-hide-replay-native-chat.ytc-fs-nonchat-panel ytd-watch-flexy[fullscreen] #panels-full-bleed-container,
+body.ytc-hide-replay-native-chat.ytc-fs-nonchat-panel ytd-watch-flexy[fullscreen] #panels-full-bleed-container {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    flex: initial !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+}
+
+html.ytc-hide-replay-native-chat.ytc-fs-nonchat-panel ytd-watch-flexy[fullscreen] #full-bleed-container,
+body.ytc-hide-replay-native-chat.ytc-fs-nonchat-panel ytd-watch-flexy[fullscreen] #full-bleed-container,
+html.ytc-hide-replay-native-chat.ytc-fs-nonchat-panel ytd-watch-flexy[fullscreen] #player-full-bleed-container,
+body.ytc-hide-replay-native-chat.ytc-fs-nonchat-panel ytd-watch-flexy[fullscreen] #player-full-bleed-container {
+    width: auto !important;
+    max-width: none !important;
+    --ytd-watch-flexy-panel-width: initial !important;
+}
+
 
 
 /* Đảm bảo nút Live Chat trên thanh điều khiển YouTube player luôn bấm được */

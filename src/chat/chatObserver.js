@@ -183,6 +183,8 @@ export function resetChatCollapseState() {
     document.body?.removeAttribute('data-ytc-replay-bg');
     document.documentElement?.classList.remove('ytc-hide-replay-native-chat');
     document.body?.classList.remove('ytc-hide-replay-native-chat');
+    document.documentElement?.classList.remove('ytc-fs-nonchat-panel');
+    document.body?.classList.remove('ytc-fs-nonchat-panel');
     lastReplayHiddenUiState = null;
 
     if (chatAutoCloseObserver) {
@@ -694,6 +696,28 @@ export function setupAutoCloseObserver() {
     }, 15000);
 }
 
+export function isNonChatPanelOpenInFullscreen() {
+    if (!isPlayerFullscreen()) return false;
+    const expandedPanels = document.querySelectorAll(
+        '#panels-full-bleed-container ytd-engagement-panel-section-list-renderer[visibility*="EXPANDED"], ' +
+        'ytd-watch-flexy[fullscreen] ytd-engagement-panel-section-list-renderer[visibility*="EXPANDED"]'
+    );
+    for (const panel of expandedPanels) {
+        const targetId = (panel.getAttribute?.('target-id') || '').toLowerCase();
+        if (!targetId.includes('chat')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function syncFullscreenNonChatPanelClass() {
+    const nonChatOpen = isNonChatPanelOpenInFullscreen();
+    document.documentElement?.classList.toggle('ytc-fs-nonchat-panel', nonChatOpen);
+    document.body?.classList.toggle('ytc-fs-nonchat-panel', nonChatOpen);
+    return nonChatOpen;
+}
+
 export function isNativeChatOpenInFullscreen() {
     // 1. Kiểm tra class trên player (control bar button hoặc theme cũ)
     const player = document.querySelector('#movie_player:not(#inline-preview-player)');
@@ -701,18 +725,12 @@ export function isNativeChatOpenInFullscreen() {
         return true;
     }
 
-    // 2. Kiểm tra engagement panel trong panels-full-bleed-container hoặc watch-flexy
-    const expandedPanel = document.querySelector(
-        '#panels-full-bleed-container [visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], ' +
-        '#panels-full-bleed-container ytd-engagement-panel-section-list-renderer[visibility*="EXPANDED"], ' +
-        'ytd-watch-flexy[fullscreen] [visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], ' +
-        'ytd-watch-flexy[fullscreen] ytd-engagement-panel-section-list-renderer[visibility*="EXPANDED"], ' +
-        '#panels-full-bleed-container [target-id*="chat"][visibility*="EXPANDED"], ' +
-        'ytd-watch-flexy[fullscreen] [target-id*="chat"][visibility*="EXPANDED"], ' +
-        'ytd-watch-flexy[fullscreen][has-active-panel], ' +
-        'ytd-watch-flexy[fullscreen][panels-open]'
+    // 2. Chỉ kiểm tra engagement panel của Live Chat (không nhận nhầm panel Bình luận / Mô tả)
+    const expandedChatPanel = document.querySelector(
+        '#panels-full-bleed-container ytd-engagement-panel-section-list-renderer[target-id*="chat" i][visibility*="EXPANDED"], ' +
+        'ytd-watch-flexy[fullscreen] ytd-engagement-panel-section-list-renderer[target-id*="chat" i][visibility*="EXPANDED"]'
     );
-    if (expandedPanel) {
+    if (expandedChatPanel) {
         return true;
     }
 
@@ -729,21 +747,25 @@ export function isNativeChatOpenInFullscreen() {
     return false;
 }
 
-export function syncNativeChatFullscreenState() {
-    const isFs = !!(document.fullscreenElement || document.querySelector('#movie_player.ytp-fullscreen'));
-    syncReplayNativeChatPresentation();
-    if (!isFs) return;
+function shouldHideNativeChatInFullscreen() {
+    if (!isPlayerFullscreen()) return false;
+    if (!hasLiveOrChatSupport()) return false;
+    if (isNonChatPanelOpenInFullscreen()) return false;
+    if (isReplayChatOverlayActive()) return false;
+    const wantsHide = !!((currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off') || currentConfig.hideNativeLiveChat);
+    if (!wantsHide) return false;
+    return !userManuallyOpenedChat || !!currentConfig.hideNativeLiveChat;
+}
 
-    // Không tự động gán userManuallyOpenedChat = true tại đây để tránh khóa nhầm cờ tự động đóng
-    if (isReplayChatOverlayActive()) {
+export function syncNativeChatFullscreenState() {
+    const isFs = isPlayerFullscreen();
+    syncReplayNativeChatPresentation();
+    syncFullscreenNonChatPanelClass();
+    if (!isFs) {
         setNativeChatHiddenState(false);
-    } else if (!userManuallyOpenedChat || currentConfig.hideNativeLiveChat) {
-        if ((currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off') || currentConfig.hideNativeLiveChat) {
-            setNativeChatHiddenState(true);
-        }
-    } else {
-        setNativeChatHiddenState(false);
+        return;
     }
+    setNativeChatHiddenState(shouldHideNativeChatInFullscreen());
 }
 
 // Vô hiệu hóa các observer diện rộng để tránh vòng lặp đệ quy 100% CPU làm treo tab
@@ -758,6 +780,12 @@ export function setupChatToggleListeners() {
     document.addEventListener('click', (e) => {
         if (!e.isTrusted) return;
         if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return;
+
+        // Trong Fullscreen, đồng bộ lại ngay khi người dùng bấm mở/đóng Bình luận, Mô tả hoặc panel bên phải
+        if (isPlayerFullscreen() && e.target?.closest?.('#movie_player, #panels-full-bleed-container')) {
+            scheduleSessionTimeout(syncNativeChatState, 120);
+            scheduleSessionTimeout(syncNativeChatState, 350);
+        }
 
         // Thoát ngay lập tức nếu click không nằm trong khu vực chat hoặc nút chat player — KHÔNG làm chậm bất kỳ nút nào khác
         const inChatArea = e.target.closest(
@@ -827,6 +855,7 @@ export function setupChatToggleListeners() {
 
 export function syncNativeChatState() {
     syncReplayNativeChatPresentation();
+    syncFullscreenNonChatPanelClass();
     if (currentConfig.hideNativeLiveChat && !isReplayKeepAliveActive()) {
         autoCollapseNativeChatIfOpen();
     }
@@ -836,16 +865,8 @@ export function syncNativeChatState() {
         return;
     }
 
-    const isFs = !!(document.fullscreenElement || document.querySelector('#movie_player.ytp-fullscreen'));
-
-    if (isFs) {
-        if (isReplayChatOverlayActive()) {
-            setNativeChatHiddenState(false);
-        } else if (!userManuallyOpenedChat || currentConfig.hideNativeLiveChat) {
-            setNativeChatHiddenState(true);
-        } else {
-            setNativeChatHiddenState(false);
-        }
+    if (isPlayerFullscreen()) {
+        setNativeChatHiddenState(shouldHideNativeChatInFullscreen());
     } else {
         // Giao diện thường: không bao giờ set data-ytc-chat-hidden="true" để người dùng mở/đóng bình thường
         setNativeChatHiddenState(false);
@@ -1907,7 +1928,7 @@ export function initChatOverlay() {
     observeFullscreenChatPanels();
 
     document.addEventListener('fullscreenchange', () => {
-        const isFs = !!(document.fullscreenElement || document.querySelector('#movie_player.ytp-fullscreen'));
+        const isFs = isPlayerFullscreen();
         const isOpen = isNativeChatOpenInFullscreen();
 
         if (!isFs) {
@@ -1915,10 +1936,11 @@ export function initChatOverlay() {
         } else if ((isOpen || userManuallyOpenedChat) && !currentConfig.hideNativeLiveChat && !replayNativeClosedByUser) {
             setUserManuallyOpenedChat(true);
             setNativeChatHiddenState(false);
-        } else if (((currentConfig.chatOverlay && currentConfig.chatOverlay !== 'off') || currentConfig.hideNativeLiveChat) && !isReplayChatOverlayActive()) {
-            setNativeChatHiddenState(true);
+        } else {
+            setNativeChatHiddenState(shouldHideNativeChatInFullscreen());
         }
         syncReplayNativeChatPresentation();
+        syncFullscreenNonChatPanelClass();
         syncPlayerFullscreenSize();
     });
     let windowResizeTimer = null;
