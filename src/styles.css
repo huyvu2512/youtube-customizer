@@ -1396,115 +1396,128 @@ html:not([dark]) .ytc-sub-stop-btn {
     pointer-events: none !important;
 }
 
-/* Khu vực kéo-thả / nạp file phụ đề ngoài */
-.ytc-sub-dropzone {
+/* Hàng nạp file phụ đề ngoài gọn gàng: ô chọn/thả nhỏ bên trái + Bật/Tắt xanh dương/xám bên phải */
+.ytc-sub-file-row {
+    gap: 8px;
+}
+.ytc-sub-file-row.ytc-disabled {
+    opacity: 0.42 !important;
+    pointer-events: none !important;
+}
+.ytc-sub-file-picker {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 9px 11px;
-    margin-top: 4px;
-    border-radius: 9px;
+    gap: 6px;
+    padding: 0 9px;
+    border-radius: 7px;
     border: 1px dashed rgba(255, 255, 255, 0.22);
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(255, 255, 255, 0.04);
     color: #ccc;
     font-size: 11.5px;
     cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
     user-select: none;
+    box-sizing: border-box;
 }
-.ytc-sub-dropzone:hover,
-.ytc-sub-dropzone.is-dragover {
+.ytc-sub-file-picker svg {
+    width: 15px !important;
+    height: 15px !important;
+    fill: currentColor !important;
+    flex-shrink: 0 !important;
+}
+.ytc-sub-file-picker:hover,
+.ytc-sub-file-picker.is-dragover {
     border-color: #3ea6ff;
     background: rgba(62, 166, 255, 0.1);
     color: #fff;
 }
-.ytc-sub-dropzone.has-file {
+.ytc-sub-file-picker.has-file {
     border-style: solid;
     border-color: rgba(62, 166, 255, 0.45);
     background: rgba(62, 166, 255, 0.08);
     color: #f1f1f1;
 }
-.ytc-sub-dropzone.is-error {
-    border-color: rgba(229, 57, 53, 0.7);
-    background: rgba(229, 57, 53, 0.08);
+.ytc-sub-file-picker.is-error {
+    border-color: rgba(229, 57, 53, 0.75);
+    background: rgba(229, 57, 53, 0.1);
+    color: #ff8a80;
 }
-.ytc-sub-dropzone.ytc-disabled {
-    opacity: 0.42;
-    pointer-events: none;
-}
-.ytc-sub-drop-main {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.ytc-sub-file-name {
     min-width: 0;
-    flex: 1;
-}
-.ytc-sub-drop-text {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-}
-.ytc-sub-drop-title {
-    font-weight: 500;
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-.ytc-sub-drop-sub {
-    font-size: 10.5px;
-    color: #8e8e8e;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
-.ytc-sub-drop-actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
+.ytc-sub-file-toggle {
     flex-shrink: 0;
 }
-.ytc-sub-file-btn {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.07);
-    color: #f1f1f1;
+.ytc-sub-file-toggle-btn {
+    padding: 4px 10px;
+    border: none;
+    border-radius: 5px;
     font-size: 11px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    font-weight: 600;
     cursor: pointer;
+    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
 }
-.ytc-sub-file-btn:hover {
-    background: rgba(255, 255, 255, 0.16);
+.ytc-sub-file-toggle-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.ytc-sub-file-toggle-btn.is-on {
+    background: rgba(62, 166, 255, 0.18);
+    color: #3ea6ff;
+}
+.ytc-sub-file-toggle-btn.is-on.active {
+    background: #3ea6ff;
+    color: #0f0f0f;
+}
+.ytc-sub-file-toggle-btn.is-off {
+    background: rgba(255, 255, 255, 0.08);
+    color: #b5b5b5;
+}
+.ytc-sub-file-toggle-btn.is-off.active {
+    background: #525252;
+    color: #ffffff;
 }
 .ytc-sub-file-input {
     display: none !important;
 }
-html:not([dark]) .ytc-sub-dropzone {
-    border-color: rgba(0, 0, 0, 0.2);
-    background: rgba(0, 0, 0, 0.025);
+html:not([dark]) .ytc-sub-file-picker {
+    border-color: rgba(0, 0, 0, 0.22);
+    background: rgba(0, 0, 0, 0.03);
     color: #444;
 }
-html:not([dark]) .ytc-sub-dropzone:hover,
-html:not([dark]) .ytc-sub-dropzone.is-dragover {
+html:not([dark]) .ytc-sub-file-picker:hover,
+html:not([dark]) .ytc-sub-file-picker.is-dragover {
     border-color: #065fd4;
     background: rgba(6, 95, 212, 0.08);
     color: #0f0f0f;
 }
-html:not([dark]) .ytc-sub-dropzone.has-file {
-    border-color: rgba(6, 95, 212, 0.4);
+html:not([dark]) .ytc-sub-file-picker.has-file {
+    border-color: rgba(6, 95, 212, 0.45);
     background: rgba(6, 95, 212, 0.06);
     color: #0f0f0f;
 }
-html:not([dark]) .ytc-sub-file-btn {
-    border-color: rgba(0, 0, 0, 0.14);
-    background: rgba(0, 0, 0, 0.05);
-    color: #0f0f0f;
+html:not([dark]) .ytc-sub-file-toggle-btn.is-on {
+    background: rgba(6, 95, 212, 0.14);
+    color: #065fd4;
+}
+html:not([dark]) .ytc-sub-file-toggle-btn.is-on.active {
+    background: #065fd4;
+    color: #ffffff;
+}
+html:not([dark]) .ytc-sub-file-toggle-btn.is-off {
+    background: rgba(0, 0, 0, 0.06);
+    color: #555;
+}
+html:not([dark]) .ytc-sub-file-toggle-btn.is-off.active {
+    background: #666;
+    color: #ffffff;
 }
 
 /* ==========================================================================

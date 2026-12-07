@@ -343,27 +343,34 @@ export function syncSubtitlesTabUI(targetPanel) {
         btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
     });
 
-    // 5. Đồng bộ khu vực kéo-thả / nạp file phụ đề ngoài
+    // 5. Đồng bộ hàng nạp file phụ đề ngoài (ô bé bên trái + 2 nút Bật/Tắt bên phải)
+    const fileRow = panel.querySelector('#ytc-row-sub-file');
     const dropzone = panel.querySelector('#ytc-sub-dropzone');
     const dropTitle = panel.querySelector('#ytc-sub-drop-title');
-    const dropSub = panel.querySelector('#ytc-sub-drop-sub');
-    const replayBtn = panel.querySelector('#ytc-sub-file-replay');
-    const clearBtn = panel.querySelector('#ytc-sub-file-clear');
+    const fileOnBtn = panel.querySelector('#ytc-sub-file-on');
+    const fileOffBtn = panel.querySelector('#ytc-sub-file-off');
+    if (fileRow) {
+        fileRow.classList.toggle('ytc-disabled', !onWatchPage);
+    }
     if (dropzone) {
-        dropzone.classList.toggle('ytc-disabled', !onWatchPage);
         dropzone.classList.toggle('has-file', Boolean(extFile));
         dropzone.classList.toggle('is-error', Boolean(!extFile && subFileDropError));
         if (extFile) {
-            if (dropTitle) dropTitle.textContent = extFile.name;
-            if (dropSub) dropSub.textContent = `${extFile.cueCount} ${t('sub_file_cues')}`;
-            if (replayBtn) replayBtn.classList.toggle('ytc-hidden', Boolean(status.isActive && status.sourceKey === extFile.key));
-            if (clearBtn) clearBtn.classList.remove('ytc-hidden');
+            if (dropTitle) dropTitle.textContent = `${extFile.name} (${extFile.cueCount})`;
+            dropzone.title = `${extFile.name} — ${extFile.cueCount} ${t('sub_file_cues')}`;
         } else {
             if (dropTitle) dropTitle.textContent = subFileDropError ? t('sub_file_invalid') : t('sub_file_drop');
-            if (dropSub) dropSub.textContent = subFileDropError || t('sub_file_hint');
-            if (replayBtn) replayBtn.classList.add('ytc-hidden');
-            if (clearBtn) clearBtn.classList.add('ytc-hidden');
+            dropzone.title = subFileDropError || t('sub_file_hint');
         }
+    }
+    const isExtPlaying = Boolean(extFile && status.isActive && status.sourceKey === extFile.key);
+    if (fileOnBtn) {
+        fileOnBtn.disabled = !onWatchPage || !extFile;
+        fileOnBtn.classList.toggle('active', isExtPlaying);
+    }
+    if (fileOffBtn) {
+        fileOffBtn.disabled = !onWatchPage || !extFile;
+        fileOffBtn.classList.toggle('active', Boolean(extFile && !isExtPlaying));
     }
 }
 
@@ -863,17 +870,14 @@ export function createSettingsPanel() {
                     </div>
                 </div>
 
-                <div class="ytc-sub-dropzone" id="ytc-sub-dropzone" role="button" tabindex="0">
-                    <div class="ytc-sub-drop-main">
+                <div class="ytc-item ytc-sub-file-row" id="ytc-row-sub-file">
+                    <div class="ytc-sub-file-picker" id="ytc-sub-dropzone" role="button" tabindex="0" title="${t('sub_file_hint')}">
                         ${UPLOAD_FILE_SVG}
-                        <div class="ytc-sub-drop-text">
-                            <span class="ytc-sub-drop-title" id="ytc-sub-drop-title" data-i18n="sub_file_drop">${t('sub_file_drop')}</span>
-                            <span class="ytc-sub-drop-sub" id="ytc-sub-drop-sub" data-i18n="sub_file_hint">${t('sub_file_hint')}</span>
-                        </div>
+                        <span class="ytc-sub-file-name" id="ytc-sub-drop-title" data-i18n="sub_file_drop">${t('sub_file_drop')}</span>
                     </div>
-                    <div class="ytc-sub-drop-actions">
-                        <button type="button" class="ytc-sub-file-btn ytc-hidden" id="ytc-sub-file-replay" title="${t('sub_file_replay')}">▶</button>
-                        <button type="button" class="ytc-sub-file-btn ytc-hidden" id="ytc-sub-file-clear" title="${t('sub_btn_stop')}">✕</button>
+                    <div class="ytc-mode-group ytc-sub-file-toggle" id="ytc-sub-file-toggle">
+                        <button type="button" class="ytc-sub-file-toggle-btn is-on" id="ytc-sub-file-on" data-i18n="sub_file_on">${t('sub_file_on')}</button>
+                        <button type="button" class="ytc-sub-file-toggle-btn is-off" id="ytc-sub-file-off" data-i18n="sub_btn_stop">${t('sub_btn_stop')}</button>
                     </div>
                     <input type="file" class="ytc-sub-file-input" id="ytc-sub-file-input" accept="${SUPPORTED_SUBTITLE_EXTENSIONS.join(',')}">
                 </div>
@@ -1052,10 +1056,11 @@ export function createSettingsPanel() {
         });
 
         // Kéo-thả / chọn file phụ đề ngoài
+        const subFileRow = panel.querySelector('#ytc-row-sub-file');
         const subDropzone = panel.querySelector('#ytc-sub-dropzone');
         const subFileInput = panel.querySelector('#ytc-sub-file-input');
-        const subFileReplay = panel.querySelector('#ytc-sub-file-replay');
-        const subFileClear = panel.querySelector('#ytc-sub-file-clear');
+        const subFileOn = panel.querySelector('#ytc-sub-file-on');
+        const subFileOff = panel.querySelector('#ytc-sub-file-off');
 
         const handleExternalSubtitleFile = async (file) => {
             if (!file) return;
@@ -1091,16 +1096,15 @@ export function createSettingsPanel() {
 
         if (subDropzone && subFileInput) {
             subDropzone.addEventListener('click', (e) => {
-                if (e.target?.closest?.('.ytc-sub-file-btn') || e.target === subFileInput) return;
                 e.stopPropagation();
-                if (subDropzone.classList.contains('ytc-disabled')) return;
+                if (subFileRow?.classList.contains('ytc-disabled')) return;
                 subFileInput.click();
             });
             subDropzone.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (!subDropzone.classList.contains('ytc-disabled')) subFileInput.click();
+                    if (!subFileRow?.classList.contains('ytc-disabled')) subFileInput.click();
                 }
             });
             subFileInput.addEventListener('change', (e) => {
@@ -1111,12 +1115,12 @@ export function createSettingsPanel() {
             subDropzone.addEventListener('dragenter', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (!subDropzone.classList.contains('ytc-disabled')) subDropzone.classList.add('is-dragover');
+                if (!subFileRow?.classList.contains('ytc-disabled')) subDropzone.classList.add('is-dragover');
             });
             subDropzone.addEventListener('dragover', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (!subDropzone.classList.contains('ytc-disabled')) subDropzone.classList.add('is-dragover');
+                if (!subFileRow?.classList.contains('ytc-disabled')) subDropzone.classList.add('is-dragover');
             });
             subDropzone.addEventListener('dragleave', (e) => {
                 e.stopPropagation();
@@ -1128,25 +1132,23 @@ export function createSettingsPanel() {
                 e.preventDefault();
                 e.stopPropagation();
                 subDropzone.classList.remove('is-dragover');
-                if (subDropzone.classList.contains('ytc-disabled')) return;
+                if (subFileRow?.classList.contains('ytc-disabled')) return;
                 const file = e.dataTransfer?.files?.[0];
                 if (file) handleExternalSubtitleFile(file);
             });
         }
-        if (subFileReplay) {
-            subFileReplay.addEventListener('click', (e) => {
+        if (subFileOn) {
+            subFileOn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (replayExternalSubtitleFile()) {
                     syncSubtitlesTabUI(panel);
                 }
             });
         }
-        if (subFileClear) {
-            subFileClear.addEventListener('click', (e) => {
+        if (subFileOff) {
+            subFileOff.addEventListener('click', (e) => {
                 e.stopPropagation();
-                selectedSubSourceKey = '';
-                subFileDropError = '';
-                clearExternalSubtitleFile();
+                stopSubtitleTranslation();
                 syncSubtitlesTabUI(panel);
             });
         }

@@ -544,12 +544,14 @@ test('external subtitle file loads immediately, renders with exact YouTube rgba(
         assert.equal(getSubtitleStatus().externalFile, null);
         assert.equal(getSubtitleStatus().isActive, false);
 
-        // Check all 20 languages have sub_file_drop
+        // Check all 20 languages have sub_file_drop & sub_file_on
         for (const lang of SUPPORTED_LANGUAGES) {
             if (lang.code === 'auto') continue;
             currentConfig.language = lang.code;
             const dropTxt = t('sub_file_drop');
+            const onTxt = t('sub_file_on');
             assert.equal(Boolean(dropTxt) && dropTxt !== 'sub_file_drop', true, `Missing sub_file_drop in ${lang.code}`);
+            assert.equal(Boolean(onTxt) && onTxt !== 'sub_file_on', true, `Missing sub_file_on in ${lang.code}`);
         }
     } finally {
         clearExternalSubtitleFile();
