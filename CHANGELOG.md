@@ -1,3 +1,7 @@
+## v3.9.61 — 07/12/2026 14:31
+
+- **[64683a3](https://github.com/huyvu2512/youtube-customizer/commit/64683a3e7e77ae7f1a19b0a407abc65300540f83)** Thêm giọng đọc Google Tiếng Việt miễn phí và lọc chặt giọng theo ngôn ngữ đang chọn.
+
 ## v3.9.60 — 07/12/2026 14:15
 
 - **[4545c3f](https://github.com/huyvu2512/youtube-customizer/commit/4545c3f70b1567d00eb35a7e7f7d3864ccb7dbe0)** Gộp trạng thái vào nút Dịch, rút gọn `Tự động` và cân đối cỡ chữ Song ngữ.
