@@ -1,3 +1,7 @@
+## v3.9.76 — 07/12/2026 17:40
+
+- **[0910c0b](https://github.com/huyvu2512/youtube-customizer/commit/0910c0bcb6a05be40c7fe967062751fcaee7c0a5)** Làm mờ Kiểu hiển thị & Lồng tiếng, lọc giọng theo CC.
+
 ## v3.9.75 — 07/12/2026 17:34
 
 - **[a717238](https://github.com/huyvu2512/youtube-customizer/commit/a71723827a7c61116df2ee30c428c458a341a538)** Hiện nút Nghe & Dịch trực tiếp, tự ẩn lỗi sau 3s.
