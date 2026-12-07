@@ -1,3 +1,7 @@
+## v3.9.71 — 07/12/2026 16:47
+
+- **[00fe77b](https://github.com/huyvu2512/youtube-customizer/commit/00fe77b7f57fcf7dbd78bf5d961e74801efdea41)** Nạp trước TTS cuốn chiếu 10 câu, giữ một giọng đồng nhất.
+
 ## v3.9.70 — 07/12/2026 16:16
 
 - **[bbeaef5](https://github.com/huyvu2512/youtube-customizer/commit/bbeaef5c2e27c230ce32027823fff471170db9e9)** Sửa trễ lồng tiếng TTS (gộp prefetch 5 câu, đọc sớm 250ms, tự bắt kịp & tua tức thì) và luôn dịch trọn từ `00:00`.
