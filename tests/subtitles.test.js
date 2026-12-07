@@ -7,10 +7,6 @@ import {
     findCueAtTime,
     buildTranslationBatches,
     getAvailableCaptionTracks,
-    getVoicesForLanguage,
-    computeTimelineAdaptiveRate,
-    computeRollingPrefetchRange,
-    splitTtsChunks,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
     getSubtitleStatus,
@@ -18,8 +14,6 @@ import {
     getLiveSpeechCapability,
     hasNativeCaptions,
     getSubtitleCapabilityState,
-    getActiveNativeCaptionInfo,
-    getTtsUiContext,
     extractSpeechClauseToCommit
 } from '../src/subtitles/subtitleEngine.js';
 import { t, SUPPORTED_LANGUAGES } from '../src/core/i18n.js';
@@ -37,106 +31,7 @@ test('resolveDefaultTargetLang prefers explicit target, then script language, th
     assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'auto' }, {}), 'vi');
 });
 
-test('getVoicesForLanguage strictly filters by target language, uses genuine Vietnamese Google voice + OS Neural voices, and never leaks foreign voices', () => {
-    const prevWin = globalThis.window;
-    globalThis.window = {
-        speechSynthesis: {
-            getVoices: () => [
-                { name: 'Google Nederlands', lang: 'nl-NL', voiceURI: 'Google Nederlands' },
-                { name: 'Google US English', lang: 'en-US', voiceURI: 'Google US English' },
-                { name: 'Microsoft HoaiMy Online (Natural)', lang: 'vi-VN', voiceURI: 'hoaimy' },
-                { name: 'Microsoft NamMinh Online (Natural)', lang: 'vi-VN', voiceURI: 'namminh' }
-            ]
-        }
-    };
-    try {
-        const viVoices = getVoicesForLanguage('vi');
-        assert.equal(viVoices.some(v => v.id === 'edge:vi-VN-HoaiMyNeural' && v.engine === 'edge'), true);
-        assert.equal(viVoices.some(v => v.id === 'edge:vi-VN-NamMinhNeural' && v.engine === 'edge'), true);
-        assert.equal(viVoices.some(v => v.id === 'google:vi' && v.engine === 'google'), true);
-        assert.equal(viVoices.some(v => v.lang === 'nl-NL' || v.lang === 'en-US'), false);
-
-        const jaVoices = getVoicesForLanguage('ja');
-        assert.equal(jaVoices.length, 3);
-        assert.equal(jaVoices[0].id, 'edge:ja-JP-NanamiNeural');
-
-        const longText = 'Đây là một câu tiếng Việt khá dài để kiểm tra bộ tách đoạn giọng đọc sao cho không bao giờ bị cắt giữa từ hay vượt quá giới hạn ký tự khi phát âm thanh liên tục.';
-        const chunks = splitTtsChunks(longText, 90);
-        assert.equal(chunks.length >= 2, true);
-        assert.equal(chunks.every(c => c.length <= 90), true);
-    } finally {
-        globalThis.window = prevWin;
-    }
-});
-
-test('computeTimelineAdaptiveRate adapts speed to fast/slow subtitles (+0.5 next cue limit) and multiplies by user setting (0.85x-1.5x)', () => {
-    assert.equal(DEFAULT_CONFIG.subtitleTtsDuckVolume, 50);
-    assert.equal(DEFAULT_CONFIG.subtitleTtsRate, 1);
-
-    // 1s tight cue with 1.5s audio & 1s next cue -> speeds up cleanly so it finishes before next cue / +0.5 next cue
-    const tightRate = computeTimelineAdaptiveRate({
-        cueDurationMs: 1000,
-        availableWindowMs: 1000,
-        nextCueDurationMs: 1000,
-        actualAudioSec: 1.5,
-        videoPlaybackRate: 1,
-        baseRate: 1
-    });
-    assert.equal(tightRate >= 1.5 && tightRate <= 1.8, true);
-
-    // Same fast sub + user picks fastest setting (1.5x) -> multiplies on top of adaptive speed for super-fast reading
-    const superFastRate = computeTimelineAdaptiveRate({
-        cueDurationMs: 1000,
-        availableWindowMs: 1000,
-        nextCueDurationMs: 1000,
-        actualAudioSec: 1.5,
-        videoPlaybackRate: 1,
-        baseRate: 1.5
-    });
-    assert.equal(superFastRate > 2.2 && superFastRate > tightRate, true);
-
-    // Wide 5s gap -> normal 1.0x speed (never slows down or drags out)
-    const wideRate = computeTimelineAdaptiveRate({
-        cueDurationMs: 1000,
-        availableWindowMs: 5000,
-        actualAudioSec: 1.5,
-        videoPlaybackRate: 1,
-        baseRate: 1
-    });
-    assert.equal(wideRate, 1);
-
-    // Slow YouTube playback (0.75x) with normal gap -> stays at 1.0x baseline
-    const slowYtRate = computeTimelineAdaptiveRate({
-        cueDurationMs: 1000,
-        availableWindowMs: 5000,
-        actualAudioSec: 1.5,
-        videoPlaybackRate: 0.75,
-        baseRate: 1
-    });
-    assert.equal(slowYtRate, 1);
-
-    // User setting 0.85x scales proportionally from baseline
-    const slowerSettingRate = computeTimelineAdaptiveRate({
-        cueDurationMs: 1000,
-        availableWindowMs: 5000,
-        actualAudioSec: 1.5,
-        videoPlaybackRate: 1,
-        baseRate: 0.85
-    });
-    assert.equal(slowerSettingRate, 0.85);
-
-    // YouTube playback speed 1.5x -> baseline follows 1.5x automatically
-    const fastYtRate = computeTimelineAdaptiveRate({
-        cueDurationMs: 1000,
-        availableWindowMs: 5000,
-        actualAudioSec: 1.5,
-        videoPlaybackRate: 1.5,
-        baseRate: 1
-    });
-    assert.equal(fastYtRate, 1.5);
-});
-
-test('cleanCaptionNoise strips YouTube ASR artifacts and AI client unlocks AI voices when configured', () => {
+test('cleanCaptionNoise strips YouTube ASR artifacts and AI client configuration toggles cleanly', () => {
     assert.equal(cleanCaptionNoise('>> [Music] Hello << world ___ ♪'), 'Hello world');
     assert.equal(cleanCaptionNoise('[âm nhạc] >>> Xin chào __ các bạn'), 'Xin chào các bạn');
 
@@ -152,30 +47,14 @@ test('cleanCaptionNoise strips YouTube ASR artifacts and AI client unlocks AI vo
         currentConfig.aiProvider = 'off';
         currentConfig.aiApiKey = '';
         assert.equal(isAiConfigured(currentConfig), false);
-        assert.equal(getVoicesForLanguage('vi').some(v => v.engine === 'ai'), false);
 
         currentConfig.aiProvider = 'openai';
         currentConfig.aiApiKey = 'sk-test-123';
         assert.equal(isAiConfigured(currentConfig), true);
-        const openaiVoices = getVoicesForLanguage('vi');
-        assert.equal(openaiVoices[0].engine, 'ai');
-        assert.equal(openaiVoices[0].id, 'ai:openai:coral');
 
         currentConfig.aiProvider = 'gemini';
         currentConfig.aiApiKey = 'AIza-test-123';
-        const geminiVoices = getVoicesForLanguage('vi');
-        assert.equal(geminiVoices[0].engine, 'ai');
-        assert.equal(geminiVoices[0].id, 'ai:gemini:Aoede');
-
-        // Kiểm chứng bộ đệm cuốn chiếu 30 câu (nạp 0..29, tới câu 10 nạp sẵn tiếp 30..59)
-        const b1 = computeRollingPrefetchRange(0, 100, -1);
-        assert.deepEqual(b1, { start: 0, end: 29, nextBatchEnd: 30 });
-        assert.equal(computeRollingPrefetchRange(5, 100, 30), null);
-        assert.equal(computeRollingPrefetchRange(9, 100, 30), null);
-        const b2 = computeRollingPrefetchRange(10, 100, 30);
-        assert.deepEqual(b2, { start: 30, end: 59, nextBatchEnd: 60 });
-        const jump = computeRollingPrefetchRange(65, 100, 60);
-        assert.deepEqual(jump, { start: 65, end: 94, nextBatchEnd: 95 });
+        assert.equal(isAiConfigured(currentConfig), true);
     } finally {
         currentConfig.aiProvider = prevProv;
         currentConfig.aiApiKey = prevKey;
@@ -216,7 +95,6 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
     const prevWin = globalThis.window;
     const prevFetch = globalThis.fetch;
     const prevMode = currentConfig.subtitleDisplayMode;
-    const prevTts = currentConfig.subtitleTts;
 
     let translateCalls = 0;
     const classes = new Set();
@@ -313,7 +191,6 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
     try {
         stopSubtitleTranslation();
         currentConfig.subtitleDisplayMode = 'dual';
-        currentConfig.subtitleTts = false;
 
         // Channel-uploaded manual track ('en:') must rank before YouTube auto-generated ('en:asr')
         const orderedTracks = getAvailableCaptionTracks();
@@ -342,7 +219,6 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
     } finally {
         stopSubtitleTranslation();
         currentConfig.subtitleDisplayMode = prevMode;
-        currentConfig.subtitleTts = prevTts;
         globalThis.fetch = prevFetch;
         globalThis.location = prevLoc;
         globalThis.document = prevDoc;
@@ -489,110 +365,5 @@ test('subtitle error state auto-resets back to idle after brief display timeout'
     } finally {
         stopSubtitleTranslation();
         globalThis.location = prevLoc;
-    }
-});
-
-test('getTtsUiContext requires active translation for Display Mode and allows TTS only when native CC is on (matching CC lang) or translation is active', async () => {
-    const prevFetch = globalThis.fetch;
-    const prevLoc = globalThis.location;
-    const prevDoc = globalThis.document;
-    const prevWin = globalThis.window;
-
-    let ccPressed = 'false';
-    let ccTrack = {};
-    const ccBtn = {
-        disabled: false,
-        style: { display: '' },
-        getAttribute: (name) => (name === 'aria-pressed' ? ccPressed : null)
-    };
-    const mockPlayer = {
-        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-        getOption: (mod, opt) => (mod === 'captions' && opt === 'track' ? ccTrack : null),
-        getPlayerResponse: () => ({
-            videoDetails: { videoId: 'ttsCtxVid01' },
-            captions: {
-                playerCaptionsTracklistRenderer: {
-                    captionTracks: [
-                        { languageCode: 'en', kind: 'asr', name: { simpleText: 'English (auto)' }, baseUrl: 'https://www.youtube.com/api/timedtext?v=ttsCtxVid01&lang=en&kind=asr' }
-                    ]
-                }
-            }
-        }),
-        querySelector: (sel) => (sel.includes('.ytp-subtitles-button') ? ccBtn : null)
-    };
-
-    const makeEl = (tag) => ({
-        tagName: tag.toUpperCase(),
-        style: {},
-        className: '',
-        children: [],
-        attributes: {},
-        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-        setAttribute(k, v) { this.attributes[k] = v; },
-        getAttribute(k) { return this.attributes[k]; },
-        appendChild(c) { this.children.push(c); return c; },
-        replaceChildren(...nodes) { this.children = nodes; },
-        querySelector: () => null,
-        querySelectorAll: () => [],
-        remove() {}
-    });
-
-    globalThis.location = { href: 'https://www.youtube.com/watch?v=ttsCtxVid01', pathname: '/watch', search: '?v=ttsCtxVid01' };
-    globalThis.window = { location: globalThis.location };
-    globalThis.document = {
-        createElement: makeEl,
-        querySelector: (sel) => (sel.includes('#movie_player') ? mockPlayer : null),
-        querySelectorAll: () => []
-    };
-    globalThis.fetch = async (url) => {
-        if (String(url).includes('/api/timedtext')) {
-            return {
-                ok: true,
-                text: async () => JSON.stringify({
-                    events: [{ tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: 'Hello world' }] }]
-                })
-            };
-        }
-        if (String(url).includes('translate.googleapis.com')) {
-            return {
-                ok: true,
-                json: async () => [[['Xin chào thế giới']]]
-            };
-        }
-        throw new Error('Unexpected fetch');
-    };
-
-    try {
-        stopSubtitleTranslation();
-
-        // Neither native CC enabled nor translated -> TTS disabled, Display Mode disabled
-        assert.equal(getSubtitleStatus().isActive, false);
-        assert.deepEqual(getActiveNativeCaptionInfo(), { active: false, lang: '' });
-        assert.deepEqual(getTtsUiContext(), { enabled: false, mode: 'none', lang: '' });
-
-        // Case 1: Native CC toggled ON in English -> TTS enabled with English voices, Display Mode still inactive
-        ccPressed = 'true';
-        ccTrack = { languageCode: 'en' };
-        assert.equal(getSubtitleStatus().isActive, false);
-        assert.deepEqual(getTtsUiContext(), { enabled: true, mode: 'native_cc', lang: 'en' });
-        assert.equal(getVoicesForLanguage('en').every(v => v.lang === 'en' || String(v.lang).startsWith('en-')), true);
-
-        // Case 1 with YouTube's built-in auto-translate to Japanese -> follows Japanese voices
-        ccTrack = { languageCode: 'en', translationLanguage: { languageCode: 'ja' } };
-        assert.deepEqual(getTtsUiContext(), { enabled: true, mode: 'native_cc', lang: 'ja' });
-
-        // Case 2: After full translation to Vietnamese -> both Display Mode and TTS enabled in Vietnamese
-        ccPressed = 'false';
-        ccTrack = {};
-        const ok = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
-        assert.equal(ok, true);
-        assert.equal(getSubtitleStatus().isActive, true);
-        assert.deepEqual(getTtsUiContext(), { enabled: true, mode: 'translated', lang: 'vi' });
-    } finally {
-        stopSubtitleTranslation();
-        globalThis.fetch = prevFetch;
-        globalThis.location = prevLoc;
-        globalThis.document = prevDoc;
-        globalThis.window = prevWin;
     }
 });

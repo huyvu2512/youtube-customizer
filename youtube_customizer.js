@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.77
-// @description  YouTube Customizer v3.9.77 — Tốc độ đọc thích ứng theo nhịp phụ đề (không trễ quá +0.5 câu tiếp theo, câu chậm giữ bình thường 1.0x) và nhân theo hệ số cài đặt 0.85x–1.5x.
+// @version      3.9.78
+// @description  YouTube Customizer v3.9.78 — Gỡ bỏ hoàn toàn tính năng lồng tiếng phụ đề (TTS) và Edge Worker, giữ nguyên dịch toàn bộ, dịch trực tiếp Chrome 135+ và dịch ngữ cảnh AI.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.78 — Gỡ bỏ hoàn toàn tính năng lồng tiếng (TTS) & Cloudflare Worker, giữ nguyên dịch phụ đề.
  * v3.9.77 — Tốc độ đọc thích ứng (tối đa +0.5 câu sau) nhân hệ số cài đặt 0.85x–1.5x.
  * v3.9.76 — Làm mờ Kiểu hiển thị & Lồng tiếng khi chưa có sub/CC, lọc giọng theo CC đang bật.
  * v3.9.75 — Hiện rõ nút Nghe & Dịch trực tiếp khi thiếu CC và tự ẩn lỗi dịch sau 3 giây.
@@ -23,7 +24,6 @@
  * v3.9.71 — Nạp cuốn chiếu 10 câu (tới câu 7 nạp tiếp), cố định 1 giọng Google nhanh ~400ms & retry Edge.
  * v3.9.70 — Sửa trễ lồng tiếng TTS (dedupe prefetch 5 câu, lookahead 250ms, bắt kịp mốc thực) và luôn dịch trọn từ 00:00.
  * v3.9.69 — Thêm icon cho dòng Ngôn ngữ và đổi tiêu đề Cấu hình API (đủ 20 ngôn ngữ).
- * v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS (Hoài My, Nam Minh & 15 ngôn ngữ) mặc định.
  * ============================================================================
  */
 (() => {
@@ -43,10 +43,10 @@
   };
 
   // src/core/constants.js
-  var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, TTS_SVG, KEY_SVG;
+  var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.77";
+      APP_VERSION = "3.9.78";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -90,7 +90,6 @@
       SHOPPING_SVG = `<svg viewBox="0 0 24 24"><path d="M19 6h-2c0-2.76-2.24-5-5-5S7 3.24 7 6H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-7-3c1.66 0 3 1.34 3 3H9c0-1.66 1.34-3 3-3zm7 17H5V8h14v12zm-7-8c-1.66 0-3-1.34-3-3H7c0 2.76 2.24 5 5 5s5-2.24 5-5h-2c0 1.66-1.34 3-3 3z"/></svg>`;
       GLOBE_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>`;
       SUBTITLES_TAB_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v2H6v-2zm0 4h8v2H6v-2zm10 0h2v2h-2v-2zm-6-4h8v2h-8v-2z"/></svg>`;
-      TTS_SVG = `<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>`;
       KEY_SVG = `<svg viewBox="0 0 24 24"><path d="M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>`;
     }
   });
@@ -103,15 +102,6 @@
         const parsed = JSON.parse(stored);
         const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
         cfg.chatOverlay = "off";
-        cfg.subtitleTts = false;
-        const rawRate = Number(cfg.subtitleTtsRate);
-        if (rawRate === 1.15) cfg.subtitleTtsRate = 1;
-        else if (rawRate === 1.35) cfg.subtitleTtsRate = 1.25;
-        else if (rawRate === 1.6) cfg.subtitleTtsRate = 1.5;
-        else if (![0.85, 1, 1.25, 1.5].includes(rawRate)) cfg.subtitleTtsRate = 1;
-        if (![0, 15, 30, 50].includes(Number(cfg.subtitleTtsDuckVolume))) {
-          cfg.subtitleTtsDuckVolume = 50;
-        }
         return cfg;
       }
     } catch (e) {
@@ -120,7 +110,7 @@
   }
   function saveConfig(cfg) {
     try {
-      const toSave = Object.assign({}, cfg, { chatOverlay: "off", subtitleTts: false });
+      const toSave = Object.assign({}, cfg, { chatOverlay: "off" });
       const json = JSON.stringify(toSave);
       localStorage.setItem(CONFIG_KEY, json);
       localStorage.setItem("ytc_config_v2", json);
@@ -273,14 +263,6 @@
         // Ngôn ngữ dịch phụ đề ('auto' theo language script hoặc ngôn ngữ trình duyệt)
         subtitleDisplayMode: "replace",
         // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
-        subtitleTts: false,
-        // Lồng tiếng phụ đề (mặc định tự động theo timeline, không trễ quá 0.5 câu sau)
-        subtitleTtsVoice: "",
-        // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
-        subtitleTtsRate: 1,
-        // Hệ số tốc độ đọc nhân thêm trên mức tự động (0.85x, 1.0x, 1.25x, 1.5x)
-        subtitleTtsDuckVolume: 50,
-        // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
         aiProvider: "off",
         // 'off' | 'gemini' | 'openai' | 'custom'
         aiApiKey: "",
@@ -3344,11 +3326,6 @@
           sub_display_mode: "Kiểu hiển thị",
           sub_mode_replace: "Đè bản gốc",
           sub_mode_dual: "Song ngữ",
-          sub_tts_enable: "Lồng tiếng phụ đề (TTS)",
-          sub_tts_voice: "Giọng đọc",
-          sub_tts_voice_auto: "Tự động (tự nhiên nhất)",
-          sub_tts_rate: "Tốc độ đọc",
-          sub_tts_duck: "Âm thanh gốc",
           sub_status_idle: "Chọn ngôn ngữ gốc và bấm Dịch toàn bộ (1 lần dùng cả video, vượt giới hạn 6h).",
           sub_status_fetching: "Đang nạp toàn bộ phụ đề gốc...",
           sub_status_translating: "Đang dịch toàn bộ: ",
@@ -3442,11 +3419,6 @@
           sub_display_mode: "Display Mode",
           sub_mode_replace: "Replace",
           sub_mode_dual: "Dual",
-          sub_tts_enable: "Voice Dubbing (TTS)",
-          sub_tts_voice: "Voice",
-          sub_tts_voice_auto: "Auto (most natural)",
-          sub_tts_rate: "Speech Speed",
-          sub_tts_duck: "Original Audio",
           sub_status_idle: "Pick source track & click Translate Full (translates once, bypasses 6h limit).",
           sub_status_fetching: "Loading full original captions...",
           sub_status_translating: "Translating full track: ",
@@ -4729,11 +4701,6 @@
           sub_display_mode: "Kiểu hiển thị",
           sub_mode_replace: "Đè bản gốc",
           sub_mode_dual: "Song ngữ",
-          sub_tts_enable: "Lồng tiếng phụ đề (TTS)",
-          sub_tts_voice: "Giọng đọc",
-          sub_tts_voice_auto: "Tự động",
-          sub_tts_rate: "Tốc độ đọc",
-          sub_tts_duck: "Âm thanh gốc",
           sub_status_fetching: "Đang nạp phụ đề...",
           sub_status_translating: "Đang dịch: ",
           sub_status_ready: "Đã dịch xong",
@@ -4761,11 +4728,6 @@
           sub_display_mode: "Display Mode",
           sub_mode_replace: "Replace",
           sub_mode_dual: "Bilingual",
-          sub_tts_enable: "Subtitle Dubbing (TTS)",
-          sub_tts_voice: "Voice",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Speech Speed",
-          sub_tts_duck: "Original Audio",
           sub_status_fetching: "Loading captions...",
           sub_status_translating: "Translating: ",
           sub_status_ready: "Translated",
@@ -4793,11 +4755,6 @@
           sub_display_mode: "表示モード",
           sub_mode_replace: "置換",
           sub_mode_dual: "二言語",
-          sub_tts_enable: "字幕読み上げ (TTS)",
-          sub_tts_voice: "音声",
-          sub_tts_voice_auto: "自動",
-          sub_tts_rate: "読み上げ速度",
-          sub_tts_duck: "元の音声",
           sub_status_fetching: "字幕を取得中...",
           sub_status_translating: "翻訳中: ",
           sub_status_ready: "翻訳完了",
@@ -4825,11 +4782,6 @@
           sub_display_mode: "표시 모드",
           sub_mode_replace: "대체",
           sub_mode_dual: "이중 자막",
-          sub_tts_enable: "자막 더빙 (TTS)",
-          sub_tts_voice: "음성",
-          sub_tts_voice_auto: "자동",
-          sub_tts_rate: "읽기 속도",
-          sub_tts_duck: "원본 음량",
           sub_status_fetching: "자막 불러오는 중...",
           sub_status_translating: "번역 중: ",
           sub_status_ready: "번역 완료",
@@ -4857,11 +4809,6 @@
           sub_display_mode: "显示模式",
           sub_mode_replace: "替换原字幕",
           sub_mode_dual: "双语",
-          sub_tts_enable: "字幕配音 (TTS)",
-          sub_tts_voice: "语音",
-          sub_tts_voice_auto: "自动",
-          sub_tts_rate: "朗读速度",
-          sub_tts_duck: "原声音量",
           sub_status_fetching: "加载字幕中...",
           sub_status_translating: "翻译中: ",
           sub_status_ready: "翻译完成",
@@ -4889,11 +4836,6 @@
           sub_display_mode: "顯示模式",
           sub_mode_replace: "取代原字幕",
           sub_mode_dual: "雙語",
-          sub_tts_enable: "字幕配音 (TTS)",
-          sub_tts_voice: "語音",
-          sub_tts_voice_auto: "自動",
-          sub_tts_rate: "朗讀速度",
-          sub_tts_duck: "原聲音量",
           sub_status_fetching: "載入字幕中...",
           sub_status_translating: "翻譯中: ",
           sub_status_ready: "翻譯完成",
@@ -4921,11 +4863,6 @@
           sub_display_mode: "Modo de vista",
           sub_mode_replace: "Reemplazar",
           sub_mode_dual: "Bilingüe",
-          sub_tts_enable: "Doblaje (TTS)",
-          sub_tts_voice: "Voz",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Velocidad",
-          sub_tts_duck: "Audio original",
           sub_status_fetching: "Cargando...",
           sub_status_translating: "Traduciendo: ",
           sub_status_ready: "Traducido",
@@ -4953,11 +4890,6 @@
           sub_display_mode: "Affichage",
           sub_mode_replace: "Remplacer",
           sub_mode_dual: "Bilingue",
-          sub_tts_enable: "Doublage (TTS)",
-          sub_tts_voice: "Voix",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Vitesse vocale",
-          sub_tts_duck: "Audio original",
           sub_status_fetching: "Chargement...",
           sub_status_translating: "Traduction : ",
           sub_status_ready: "Traduit",
@@ -4985,11 +4917,6 @@
           sub_display_mode: "Anzeigemodus",
           sub_mode_replace: "Ersetzen",
           sub_mode_dual: "Zweisprachig",
-          sub_tts_enable: "Synchronisation (TTS)",
-          sub_tts_voice: "Stimme",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Sprechtempo",
-          sub_tts_duck: "Originalton",
           sub_status_fetching: "Wird geladen...",
           sub_status_translating: "Übersetze: ",
           sub_status_ready: "Übersetzt",
@@ -5017,11 +4944,6 @@
           sub_display_mode: "Режим показа",
           sub_mode_replace: "Заменить",
           sub_mode_dual: "Двуязычный",
-          sub_tts_enable: "Озвучка (TTS)",
-          sub_tts_voice: "Голос",
-          sub_tts_voice_auto: "Авто",
-          sub_tts_rate: "Скорость речи",
-          sub_tts_duck: "Оригинал",
           sub_status_fetching: "Загрузка...",
           sub_status_translating: "Перевод: ",
           sub_status_ready: "Переведено",
@@ -5049,11 +4971,6 @@
           sub_display_mode: "Exibição",
           sub_mode_replace: "Substituir",
           sub_mode_dual: "Bilíngue",
-          sub_tts_enable: "Dublagem (TTS)",
-          sub_tts_voice: "Voz",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Velocidade",
-          sub_tts_duck: "Áudio original",
           sub_status_fetching: "Carregando...",
           sub_status_translating: "Traduzindo: ",
           sub_status_ready: "Traduzido",
@@ -5081,11 +4998,6 @@
           sub_display_mode: "Modalità",
           sub_mode_replace: "Sostituisci",
           sub_mode_dual: "Bilingue",
-          sub_tts_enable: "Doppiaggio (TTS)",
-          sub_tts_voice: "Voce",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Velocità",
-          sub_tts_duck: "Audio originale",
           sub_status_fetching: "Caricamento...",
           sub_status_translating: "Traduzione: ",
           sub_status_ready: "Tradotto",
@@ -5113,11 +5025,6 @@
           sub_display_mode: "Mode Tampilan",
           sub_mode_replace: "Ganti",
           sub_mode_dual: "Dwibahasa",
-          sub_tts_enable: "Sulih Suara (TTS)",
-          sub_tts_voice: "Suara",
-          sub_tts_voice_auto: "Otomatis",
-          sub_tts_rate: "Kecepatan",
-          sub_tts_duck: "Audio Asli",
           sub_status_fetching: "Memuat...",
           sub_status_translating: "Menerjemahkan: ",
           sub_status_ready: "Selesai",
@@ -5145,11 +5052,6 @@
           sub_display_mode: "การแสดงผล",
           sub_mode_replace: "แทนที่",
           sub_mode_dual: "สองภาษา",
-          sub_tts_enable: "พากย์เสียง (TTS)",
-          sub_tts_voice: "เสียงพากย์",
-          sub_tts_voice_auto: "อัตโนมัติ",
-          sub_tts_rate: "ความเร็วพูด",
-          sub_tts_duck: "เสียงต้นฉบับ",
           sub_status_fetching: "กำลังโหลด...",
           sub_status_translating: "กำลังแปล: ",
           sub_status_ready: "แปลเสร็จแล้ว",
@@ -5177,11 +5079,6 @@
           sub_display_mode: "प्रदर्शन मोड",
           sub_mode_replace: "बदलें",
           sub_mode_dual: "द्विभाषी",
-          sub_tts_enable: "डबिंग (TTS)",
-          sub_tts_voice: "आवाज़",
-          sub_tts_voice_auto: "ऑटो",
-          sub_tts_rate: "बोलने की गति",
-          sub_tts_duck: "मूल ऑडियो",
           sub_status_fetching: "लोड हो रहा है...",
           sub_status_translating: "अनुवाद: ",
           sub_status_ready: "अनुवाद पूर्ण",
@@ -5209,11 +5106,6 @@
           sub_display_mode: "وضع العرض",
           sub_mode_replace: "استبدال",
           sub_mode_dual: "ثنائي اللغة",
-          sub_tts_enable: "دبلجة (TTS)",
-          sub_tts_voice: "الصوت",
-          sub_tts_voice_auto: "تلقائي",
-          sub_tts_rate: "سرعة القراءة",
-          sub_tts_duck: "الصوت الأصلي",
           sub_status_fetching: "جاري التحميل...",
           sub_status_translating: "جاري الترجمة: ",
           sub_status_ready: "تمت الترجمة",
@@ -5241,11 +5133,6 @@
           sub_display_mode: "Görünüm",
           sub_mode_replace: "Değiştir",
           sub_mode_dual: "Çift Dil",
-          sub_tts_enable: "Seslendirme (TTS)",
-          sub_tts_voice: "Ses",
-          sub_tts_voice_auto: "Otomatik",
-          sub_tts_rate: "Konuşma Hızı",
-          sub_tts_duck: "Orijinal Ses",
           sub_status_fetching: "Yükleniyor...",
           sub_status_translating: "Çevriliyor: ",
           sub_status_ready: "Çevrildi",
@@ -5273,11 +5160,6 @@
           sub_display_mode: "Tryb wyświetlania",
           sub_mode_replace: "Zastąp",
           sub_mode_dual: "Dwujęzyczny",
-          sub_tts_enable: "Lektor (TTS)",
-          sub_tts_voice: "Głos",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Prędkość mowy",
-          sub_tts_duck: "Oryginalny dźwięk",
           sub_status_fetching: "Ładowanie...",
           sub_status_translating: "Tłumaczenie: ",
           sub_status_ready: "Przetłumaczono",
@@ -5305,11 +5187,6 @@
           sub_display_mode: "Weergave",
           sub_mode_replace: "Vervangen",
           sub_mode_dual: "Tweetalig",
-          sub_tts_enable: "Nasynchronisatie (TTS)",
-          sub_tts_voice: "Stem",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Spreeksnelheid",
-          sub_tts_duck: "Origineel geluid",
           sub_status_fetching: "Laden...",
           sub_status_translating: "Vertalen: ",
           sub_status_ready: "Vertaald",
@@ -5337,11 +5214,6 @@
           sub_display_mode: "Display Mode",
           sub_mode_replace: "Palitan",
           sub_mode_dual: "Dalawang Wika",
-          sub_tts_enable: "Dubbing (TTS)",
-          sub_tts_voice: "Boses",
-          sub_tts_voice_auto: "Auto",
-          sub_tts_rate: "Bilis ng Boses",
-          sub_tts_duck: "Orihinal na Audio",
           sub_status_fetching: "Naglo-load...",
           sub_status_translating: "Isinasalin: ",
           sub_status_ready: "Naisalin na",
@@ -6590,86 +6462,6 @@ ${ctxParts.join("\n")}
     }
     return parsed;
   }
-  function pcmBase64ToWavBlob(b64, sampleRate = 24e3, numChannels = 1, bitsPerSample = 16) {
-    const bin = atob(b64);
-    const dataLen = bin.length;
-    const buffer = new ArrayBuffer(44 + dataLen);
-    const view = new DataView(buffer);
-    const writeStr = (offset, s) => {
-      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
-    };
-    writeStr(0, "RIFF");
-    view.setUint32(4, 36 + dataLen, true);
-    writeStr(8, "WAVE");
-    writeStr(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, numChannels, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * numChannels * (bitsPerSample / 8), true);
-    view.setUint16(32, numChannels * (bitsPerSample / 8), true);
-    view.setUint16(34, bitsPerSample, true);
-    writeStr(36, "data");
-    view.setUint32(40, dataLen, true);
-    const out = new Uint8Array(buffer, 44);
-    for (let i = 0; i < dataLen; i++) out[i] = bin.charCodeAt(i);
-    return new Blob([buffer], { type: "audio/wav" });
-  }
-  async function fetchAiTtsBlob({ text, voice, provider, config = currentConfig }) {
-    if (!isAiConfigured(config)) return null;
-    const activeProvider = provider || config.aiProvider;
-    const apiKey = String(config.aiApiKey || "").trim();
-    if (activeProvider === "openai" || activeProvider === "custom") {
-      const baseUrl = activeProvider === "custom" ? normalizeCustomBaseUrl(config.aiCustomBaseUrl) : OPENAI_API_BASE;
-      const headers = { "content-type": "application/json" };
-      if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-      const res = await fetch(`${baseUrl}/audio/speech`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model: activeProvider === "openai" ? OPENAI_TTS_MODEL : "tts-1",
-          input: text,
-          voice: voice || "coral",
-          response_format: "mp3"
-        })
-      });
-      if (!res.ok) return null;
-      return await res.blob();
-    }
-    if (activeProvider === "gemini") {
-      const url = `${GEMINI_API_BASE}/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: voice || "Aoede" }
-              }
-            }
-          }
-        })
-      });
-      if (!res.ok) return null;
-      const json = await res.json();
-      const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) return null;
-      const mime = String(inline.mimeType || "").toLowerCase();
-      if (mime.includes("l16") || mime.includes("pcm")) {
-        const rateMatch = mime.match(/rate=(\d+)/);
-        const rate = rateMatch ? parseInt(rateMatch[1], 10) : 24e3;
-        return pcmBase64ToWavBlob(inline.data, rate);
-      }
-      const bin = atob(inline.data);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new Blob([bytes], { type: inline.mimeType || "audio/mpeg" });
-    }
-    return null;
-  }
   async function testAiConnection(config = currentConfig) {
     if (!isAiConfigured(config)) {
       return { ok: false, error: "Chưa nhập API Key" };
@@ -6710,35 +6502,14 @@ ${ctxParts.join("\n")}
       return { ok: false, error: err?.message || "Lỗi kết nối" };
     }
   }
-  var GEMINI_API_BASE, GEMINI_CHAT_MODEL, GEMINI_TTS_MODEL, OPENAI_API_BASE, OPENAI_CHAT_MODEL, OPENAI_TTS_MODEL, AI_PROVIDER_VOICES, LANG_NAME_MAP;
+  var GEMINI_API_BASE, GEMINI_CHAT_MODEL, OPENAI_API_BASE, OPENAI_CHAT_MODEL, LANG_NAME_MAP;
   var init_aiClient = __esm({
     "src/subtitles/aiClient.js"() {
       init_config();
       GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
       GEMINI_CHAT_MODEL = "gemini-2.5-flash";
-      GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
       OPENAI_API_BASE = "https://api.openai.com/v1";
       OPENAI_CHAT_MODEL = "gpt-4o-mini";
-      OPENAI_TTS_MODEL = "gpt-4o-mini-tts";
-      AI_PROVIDER_VOICES = {
-        openai: [
-          { id: "ai:openai:coral", voice: "coral", name: "OpenAI Coral (Nữ AI)", engine: "ai", provider: "openai" },
-          { id: "ai:openai:marin", voice: "marin", name: "OpenAI Marin (Nữ AI)", engine: "ai", provider: "openai" },
-          { id: "ai:openai:nova", voice: "nova", name: "OpenAI Nova (Nữ AI)", engine: "ai", provider: "openai" },
-          { id: "ai:openai:cedar", voice: "cedar", name: "OpenAI Cedar (Nam AI)", engine: "ai", provider: "openai" },
-          { id: "ai:openai:onyx", voice: "onyx", name: "OpenAI Onyx (Nam AI)", engine: "ai", provider: "openai" }
-        ],
-        gemini: [
-          { id: "ai:gemini:Aoede", voice: "Aoede", name: "Gemini Aoede (Nữ AI)", engine: "ai", provider: "gemini" },
-          { id: "ai:gemini:Kore", voice: "Kore", name: "Gemini Kore (Nữ AI)", engine: "ai", provider: "gemini" },
-          { id: "ai:gemini:Puck", voice: "Puck", name: "Gemini Puck (Nam AI)", engine: "ai", provider: "gemini" },
-          { id: "ai:gemini:Charon", voice: "Charon", name: "Gemini Charon (Nam AI)", engine: "ai", provider: "gemini" }
-        ],
-        custom: [
-          { id: "ai:custom:alloy", voice: "alloy", name: "Custom AI (Alloy)", engine: "ai", provider: "custom" },
-          { id: "ai:custom:nova", voice: "nova", name: "Custom AI (Nova)", engine: "ai", provider: "custom" }
-        ]
-      };
       LANG_NAME_MAP = {
         vi: "Vietnamese",
         en: "English",
@@ -7148,99 +6919,9 @@ ${ctxParts.join("\n")}
     }
     return false;
   }
-  function disconnectNativeCcWatcher() {
-    if (nativeCcBtnObserver) {
-      try {
-        nativeCcBtnObserver.disconnect();
-      } catch (e) {
-      }
-      nativeCcBtnObserver = null;
-    }
-    watchedCcButton = null;
-  }
-  function ensureNativeCcStateWatcher() {
-    if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
-    const player = getWatchPlayer();
-    const ccBtn = player?.querySelector?.(".ytp-subtitles-button");
-    if (!ccBtn || watchedCcButton === ccBtn) return;
-    disconnectNativeCcWatcher();
-    watchedCcButton = ccBtn;
-    nativeCcBtnObserver = new MutationObserver(() => {
-      const status = getSubtitleStatus();
-      if (!status.isActive) {
-        const info = getActiveNativeCaptionInfo();
-        if (!info.active && currentConfig.subtitleTts) {
-          currentConfig.subtitleTts = false;
-          stopTtsPlayback();
-        }
-      }
-      notifyStatus();
-    });
-    nativeCcBtnObserver.observe(ccBtn, {
-      attributes: true,
-      attributeFilter: ["aria-pressed", "aria-disabled"]
-    });
-  }
-  function getActiveNativeCaptionInfo() {
-    if (typeof location === "undefined" || !location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) {
-      return { active: false, lang: "" };
-    }
-    const player = getWatchPlayer();
-    if (!player) return { active: false, lang: "" };
-    ensureNativeCcStateWatcher();
-    const ccBtn = player.querySelector?.(".ytp-subtitles-button");
-    const isPressed = ccBtn?.getAttribute?.("aria-pressed") === "true";
-    const ccExplicitlyOff = ccBtn && ccBtn.getAttribute?.("aria-pressed") === "false";
-    let trackLang = "";
-    if (typeof player.getOption === "function") {
-      try {
-        const track = player.getOption("captions", "track");
-        trackLang = normalizeLangCode(track?.translationLanguage?.languageCode || track?.languageCode);
-      } catch (e) {
-      }
-    }
-    if (ccExplicitlyOff || !isPressed && !trackLang) {
-      return { active: false, lang: "" };
-    }
-    if (!trackLang) {
-      const tracks = getAvailableCaptionTracks();
-      trackLang = normalizeLangCode(tracks[0]?.languageCode || "");
-    }
-    if (!trackLang && !hasNativeCaptions()) {
-      return { active: false, lang: "" };
-    }
-    return {
-      active: Boolean(trackLang || isPressed && hasNativeCaptions()),
-      lang: trackLang || resolveDefaultTargetLang()
-    };
-  }
-  function getTtsUiContext() {
-    const status = getSubtitleStatus();
-    if (status.isActive) {
-      return {
-        enabled: true,
-        mode: "translated",
-        lang: normalizeLangCode(status.targetLang) || resolveDefaultTargetLang()
-      };
-    }
-    const nativeInfo = getActiveNativeCaptionInfo();
-    if (nativeInfo.active && nativeInfo.lang) {
-      return {
-        enabled: true,
-        mode: "native_cc",
-        lang: nativeInfo.lang
-      };
-    }
-    return {
-      enabled: false,
-      mode: "none",
-      lang: ""
-    };
-  }
   function getSubtitleCapabilityState({ win, nav } = {}) {
     if (typeof location === "undefined") return "unavailable";
     if (!location.pathname.startsWith("/watch") && !location.pathname.startsWith("/live")) return "unavailable";
-    ensureNativeCcStateWatcher();
     if (hasNativeCaptions()) return "native";
     const speechCap = getLiveSpeechCapability({ win, nav });
     return speechCap.supported ? "speech" : "browser_unsupported";
@@ -7578,995 +7259,6 @@ ${ctxParts.join("\n")}
       captionsText.appendChild(makeLine(transText || origText, "ytc-sub-trans-line"));
     }
   }
-  function splitTtsChunks(text, maxLen = 175) {
-    const clean = String(text || "").replace(/\s+/g, " ").trim();
-    if (!clean) return [];
-    if (clean.length <= maxLen) return [clean];
-    const chunks = [];
-    let rest = clean;
-    while (rest.length > maxLen) {
-      let cut = -1;
-      for (const sep of [". ", "? ", "! ", "; ", ", ", " "]) {
-        const idx = rest.lastIndexOf(sep, maxLen);
-        if (idx > Math.floor(maxLen * 0.45)) {
-          cut = idx + sep.length;
-          break;
-        }
-      }
-      if (cut <= 0) cut = maxLen;
-      chunks.push(rest.slice(0, cut).trim());
-      rest = rest.slice(cut).trim();
-    }
-    if (rest) chunks.push(rest);
-    return chunks.filter(Boolean);
-  }
-  function getAvailableTtsVoices(targetLang) {
-    if (typeof window === "undefined" || !window.speechSynthesis) return [];
-    const voices = window.speechSynthesis.getVoices() || [];
-    if (!targetLang) return voices;
-    const norm = normalizeLangCode(targetLang).toLowerCase();
-    return voices.filter((v) => {
-      const vLang = (v.lang || "").toLowerCase().replace("_", "-");
-      if (norm === "zh-cn") return vLang.startsWith("zh-cn") || vLang.startsWith("zh-hans") || vLang === "zh";
-      if (norm === "zh-tw") return vLang.startsWith("zh-tw") || vLang.startsWith("zh-hant") || vLang.startsWith("zh-hk");
-      return vLang === norm || vLang.startsWith(`${norm}-`);
-    });
-  }
-  function getVoicesForLanguage(targetLang) {
-    const norm = normalizeLangCode(targetLang) || "vi";
-    const list = [];
-    if (isAiConfigured(currentConfig)) {
-      const aiVoices = AI_PROVIDER_VOICES[currentConfig.aiProvider] || [];
-      for (const v of aiVoices) {
-        list.push({ ...v, lang: norm });
-      }
-    }
-    const builtins = BUILTIN_TTS_VOICES[norm] || [];
-    for (const b of builtins) {
-      list.push({ ...b });
-    }
-    const nativeVoices = getAvailableTtsVoices(norm);
-    const sortedNative = [...nativeVoices].sort((a, b) => {
-      const aNat = /natural|online|hoaimy|namminh/i.test(a.name) ? 0 : 1;
-      const bNat = /natural|online|hoaimy|namminh/i.test(b.name) ? 0 : 1;
-      return aNat - bNat;
-    });
-    for (const v of sortedNative) {
-      let prettyName = v.name;
-      if (/hoaimy/i.test(v.name) && !/\(nữ\)/i.test(v.name)) prettyName = "Microsoft Hoài My (Nữ)";
-      else if (/namminh/i.test(v.name) && !/\(nam\)/i.test(v.name)) prettyName = "Microsoft Nam Minh (Nam)";
-      else if (/microsoft an\b/i.test(v.name) && !/\(nam\)/i.test(v.name)) prettyName = "Microsoft An (Nam)";
-      list.push({
-        id: v.voiceURI || v.name,
-        name: prettyName,
-        lang: v.lang,
-        engine: "speech",
-        voiceObj: v
-      });
-    }
-    return list;
-  }
-  function selectVoiceEntry(targetLang) {
-    const list = getVoicesForLanguage(targetLang);
-    if (list.length === 0) return null;
-    if (currentConfig.subtitleTtsVoice) {
-      const exact = list.find((v) => v.id === currentConfig.subtitleTtsVoice || v.name === currentConfig.subtitleTtsVoice);
-      if (exact) return exact;
-    }
-    const aiVoice = list.find((v) => v.engine === "ai");
-    if (aiVoice) return aiVoice;
-    const naturalNative = list.find((v) => v.engine === "speech" && /natural|online|hoaimy|namminh/i.test(v.voiceObj?.name || v.name));
-    if (naturalNative) return naturalNative;
-    const googleVoice = list.find((v) => v.engine === "google");
-    return googleVoice || list[0];
-  }
-  function flushStaleEdgeQueue() {
-    for (let i = edgeWaitQueue.length - 1; i >= 0; i--) {
-      if (edgeWaitQueue[i].epoch !== ttsQueueEpoch) {
-        const [stale] = edgeWaitQueue.splice(i, 1);
-        try {
-          stale.resolve(null);
-        } catch (e) {
-        }
-      }
-    }
-  }
-  function drainEdgeWaitQueue() {
-    flushStaleEdgeQueue();
-    while (edgeActiveRequests < EDGE_TTS_CONCURRENCY && edgeWaitQueue.length > 0) {
-      const nextItem = edgeWaitQueue.shift();
-      if (!nextItem) continue;
-      if (nextItem.epoch !== ttsQueueEpoch) {
-        try {
-          nextItem.resolve(null);
-        } catch (e) {
-        }
-        continue;
-      }
-      nextItem.exec();
-    }
-  }
-  function runWithEdgeSlot(taskFn, { urgent = false, epoch = ttsQueueEpoch } = {}) {
-    return new Promise((resolve, reject) => {
-      if (epoch !== ttsQueueEpoch) {
-        resolve(null);
-        return;
-      }
-      const exec = () => {
-        if (epoch !== ttsQueueEpoch) {
-          resolve(null);
-          drainEdgeWaitQueue();
-          return;
-        }
-        edgeActiveRequests++;
-        Promise.resolve().then(taskFn).then(resolve, reject).finally(() => {
-          edgeActiveRequests--;
-          drainEdgeWaitQueue();
-        });
-      };
-      if (edgeActiveRequests < EDGE_TTS_CONCURRENCY) {
-        exec();
-      } else {
-        const entry = { exec, resolve, epoch };
-        if (urgent) {
-          edgeWaitQueue.unshift(entry);
-        } else {
-          edgeWaitQueue.push(entry);
-        }
-      }
-    });
-  }
-  async function fetchEdgeWorkerBlobCached(text, voiceCode, { urgent = false } = {}) {
-    const cacheKey = `${voiceCode}:${text}`;
-    if (edgeTtsBlobCache.has(cacheKey)) {
-      return edgeTtsBlobCache.get(cacheKey);
-    }
-    if (edgeTtsInFlight.has(cacheKey)) {
-      return edgeTtsInFlight.get(cacheKey);
-    }
-    const myEpoch = ttsQueueEpoch;
-    const promise = runWithEdgeSlot(async () => {
-      try {
-        const params = new URLSearchParams({ voice: voiceCode, text });
-        for (let attempt = 0; attempt < 3; attempt++) {
-          if (myEpoch !== ttsQueueEpoch) return null;
-          if (attempt > 0) {
-            await new Promise((r) => nativeSetTimeout(r, 120 * attempt));
-            if (myEpoch !== ttsQueueEpoch) return null;
-          }
-          try {
-            const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(4500) : void 0;
-            const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`, signal ? { signal } : void 0);
-            if (!res.ok) continue;
-            const blob = await res.blob();
-            if (blob && blob.size > 0) {
-              if (edgeTtsBlobCache.size > 240) {
-                const first = edgeTtsBlobCache.keys().next().value;
-                edgeTtsBlobCache.delete(first);
-              }
-              edgeTtsBlobCache.set(cacheKey, blob);
-              return blob;
-            }
-          } catch (e) {
-          }
-        }
-        return null;
-      } finally {
-        edgeTtsInFlight.delete(cacheKey);
-      }
-    }, { urgent, epoch: myEpoch });
-    edgeTtsInFlight.set(cacheKey, promise);
-    return promise;
-  }
-  function buildGoogleTtsUrl(text, langCode) {
-    const tl = normalizeLangCode(langCode) || "vi";
-    const params = new URLSearchParams({
-      ie: "UTF-8",
-      client: "gtx",
-      tl,
-      q: text
-    });
-    return `${GOOGLE_TTS_URL}?${params.toString()}`;
-  }
-  function getNoReferrerTtsDoc() {
-    if (typeof document === "undefined") return null;
-    try {
-      if (!noRefTtsIframe || !noRefTtsIframe.isConnected) {
-        const iframe = document.createElement("iframe");
-        iframe.id = "ytc-tts-noref-frame";
-        iframe.setAttribute("aria-hidden", "true");
-        iframe.tabIndex = -1;
-        iframe.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9999px;top:-9999px;";
-        (document.body || document.documentElement).appendChild(iframe);
-        noRefTtsIframe = iframe;
-      }
-      const doc = noRefTtsIframe.contentDocument;
-      if (doc && doc.head && !doc.head.querySelector('meta[name="referrer"]')) {
-        const meta = doc.createElement("meta");
-        meta.name = "referrer";
-        meta.content = "no-referrer";
-        doc.head.appendChild(meta);
-      }
-      return doc || null;
-    } catch (e) {
-      return null;
-    }
-  }
-  function createNoReferrerAudioElement(url) {
-    const doc = getNoReferrerTtsDoc();
-    if (doc) {
-      try {
-        const audio = doc.createElement("audio");
-        audio.preload = "auto";
-        audio.src = url;
-        if (doc.body && !audio.isConnected) {
-          doc.body.appendChild(audio);
-        }
-        try {
-          audio.load();
-        } catch (e) {
-        }
-        return audio;
-      } catch (e) {
-      }
-    }
-    if (typeof Audio !== "undefined") {
-      const audio = new Audio(url);
-      audio.preload = "auto";
-      return audio;
-    }
-    return null;
-  }
-  function getOrPreloadGoogleAudio(text, langCode) {
-    const tl = normalizeLangCode(langCode) || "vi";
-    const key = `${tl}:${text}`;
-    const existing = googlePreloadedAudioCache.get(key);
-    if (existing) {
-      return existing;
-    }
-    const audio = createNoReferrerAudioElement(buildGoogleTtsUrl(text, tl));
-    if (audio) {
-      if (googlePreloadedAudioCache.size >= 100) {
-        const firstKey = googlePreloadedAudioCache.keys().next().value;
-        const old = googlePreloadedAudioCache.get(firstKey);
-        googlePreloadedAudioCache.delete(firstKey);
-        if (old && old !== activeTtsAudio) {
-          try {
-            old.pause();
-            old.src = "";
-            old.remove?.();
-          } catch (e) {
-          }
-        }
-      }
-      googlePreloadedAudioCache.set(key, audio);
-    }
-    return audio;
-  }
-  async function fetchSoundOfTextUrl(text, langCode) {
-    const norm = normalizeLangCode(langCode) || "vi";
-    const voice = SOUNDOFTEXT_VOICE_MAP[norm] || "vi-VN";
-    const cacheKey = `${voice}:${text}`;
-    if (soundOfTextUrlCache.has(cacheKey)) {
-      return soundOfTextUrlCache.get(cacheKey);
-    }
-    const postRes = await fetch(SOUNDOFTEXT_API_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ engine: "Google", data: { text, voice } })
-    });
-    if (!postRes.ok) return "";
-    const postJson = await postRes.json();
-    const id = postJson?.success && postJson?.id ? postJson.id : "";
-    if (!id) return "";
-    for (let attempt = 0; attempt < 5; attempt++) {
-      if (attempt > 0) {
-        await new Promise((r) => nativeSetTimeout(r, 220));
-      }
-      const getRes = await fetch(`${SOUNDOFTEXT_API_URL}/${id}`);
-      if (!getRes.ok) continue;
-      const getJson = await getRes.json();
-      if (getJson?.status === "Done" && getJson?.location) {
-        if (soundOfTextUrlCache.size > 120) {
-          const first = soundOfTextUrlCache.keys().next().value;
-          soundOfTextUrlCache.delete(first);
-        }
-        soundOfTextUrlCache.set(cacheKey, getJson.location);
-        return getJson.location;
-      }
-      if (getJson?.status === "Error") return "";
-    }
-    return "";
-  }
-  async function fetchAiTtsBlobCached(text, voice, provider) {
-    const cacheKey = `${provider}:${voice}:${text}`;
-    if (aiTtsBlobCache.has(cacheKey)) {
-      return aiTtsBlobCache.get(cacheKey);
-    }
-    const blob = await fetchAiTtsBlob({ text, voice, provider, config: currentConfig });
-    if (blob) {
-      if (aiTtsBlobCache.size > 80) {
-        const first = aiTtsBlobCache.keys().next().value;
-        aiTtsBlobCache.delete(first);
-      }
-      aiTtsBlobCache.set(cacheKey, blob);
-    }
-    return blob;
-  }
-  function computeRollingPrefetchRange(fromIdx, totalCues, batchEndIdx, batchSize = TTS_PREFETCH_BATCH_SIZE, refillThreshold = TTS_PREFETCH_REFILL_THRESHOLD) {
-    if (!Number.isFinite(fromIdx) || fromIdx < 0 || !Number.isFinite(totalCues) || totalCues <= 0 || fromIdx >= totalCues) {
-      return null;
-    }
-    if (batchEndIdx < 0 || fromIdx >= batchEndIdx || fromIdx < batchEndIdx - batchSize) {
-      const end = Math.min(totalCues - 1, fromIdx + batchSize - 1);
-      return { start: fromIdx, end, nextBatchEnd: end + 1 };
-    }
-    if (batchEndIdx < totalCues && batchEndIdx - fromIdx <= refillThreshold) {
-      const start = batchEndIdx;
-      const end = Math.min(totalCues - 1, start + batchSize - 1);
-      return { start, end, nextBatchEnd: end + 1 };
-    }
-    return null;
-  }
-  function preloadCueIntoEngine(cueText, chosen, targetLang) {
-    const cleaned = cleanTextForTts(cueText);
-    if (!cleaned) return;
-    const chunks = splitTtsChunks(cleaned, chosen.engine === "google" ? 170 : 220);
-    for (const chunk of chunks) {
-      if (chosen.engine === "google") {
-        getOrPreloadGoogleAudio(chunk, chosen.voice || targetLang);
-      } else if (chosen.engine === "edge") {
-        fetchEdgeWorkerBlobCached(chunk, chosen.voice).catch(() => {
-        });
-      } else if (chosen.engine === "ai") {
-        fetchAiTtsBlobCached(chunk, chosen.voice, chosen.provider).catch(() => {
-        });
-      }
-    }
-  }
-  function prefetchUpcomingTtsCues(cues, fromIdx, targetLang) {
-    if (!currentConfig.subtitleTts || !Array.isArray(cues) || cues.length === 0) return;
-    const chosen = selectVoiceEntry(targetLang);
-    if (!chosen || chosen.engine === "speech") return;
-    const ctxKey = `${activeVideoId || ""}:${targetLang}:${chosen.id}`;
-    if (ctxKey !== ttsPrefetchContextKey) {
-      ttsPrefetchContextKey = ctxKey;
-      ttsPrefetchBatchEnd = -1;
-    }
-    const range = computeRollingPrefetchRange(fromIdx, cues.length, ttsPrefetchBatchEnd);
-    if (!range) return;
-    ttsPrefetchBatchEnd = range.nextBatchEnd;
-    for (let idx = range.start; idx <= range.end; idx++) {
-      const cue = cues[idx];
-      if (cue?.transText) {
-        preloadCueIntoEngine(cue.transText, chosen, targetLang);
-      }
-    }
-  }
-  function cleanTextForTts(text) {
-    return String(text || "").replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ").replace(/♪+/g, " ").replace(/\s+/g, " ").trim();
-  }
-  function releaseActiveTtsAudio() {
-    if (activeTtsAudio) {
-      try {
-        activeTtsAudio.onplay = null;
-        activeTtsAudio.onloadedmetadata = null;
-        activeTtsAudio.onended = null;
-        activeTtsAudio.onerror = null;
-        activeTtsAudio.pause();
-        if (activeTtsIsPooledAudio) {
-          activeTtsAudio.currentTime = 0;
-        } else {
-          activeTtsAudio.src = "";
-        }
-      } catch (e) {
-      }
-      activeTtsAudio = null;
-    }
-    activeTtsIsPooledAudio = false;
-    if (activeTtsBlobUrl && activeTtsBlobUrl.startsWith("blob:")) {
-      try {
-        URL.revokeObjectURL(activeTtsBlobUrl);
-      } catch (e) {
-      }
-    }
-    activeTtsBlobUrl = "";
-    activeTtsJobMeta = null;
-  }
-  function getEffectiveDubVolume() {
-    const video = getWatchVideo2();
-    if (video && video.muted) return 0;
-    if (savedPlayerVolume !== null) return Math.max(0, Math.min(1, savedPlayerVolume / 100));
-    if (savedVideoVolume !== null) return Math.max(0, Math.min(1, savedVideoVolume));
-    const player = getWatchPlayer();
-    if (player && typeof player.getVolume === "function") {
-      try {
-        return Math.max(0, Math.min(1, player.getVolume() / 100));
-      } catch (e) {
-      }
-    }
-    return video ? Math.max(0, Math.min(1, video.volume ?? 1)) : 1;
-  }
-  function syncActiveTtsPlaybackRate() {
-    if (!currentConfig.subtitleTts || !activeTtsAudio || !activeTtsJobMeta) return;
-    const video = getWatchVideo2();
-    const vRate = video?.playbackRate || 1;
-    const rawDuration = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
-    const playedSec = Number.isFinite(activeTtsAudio.currentTime) && activeTtsAudio.currentTime > 0 ? activeTtsAudio.currentTime : 0;
-    const actualSec = rawDuration > 0 ? Math.max(0.25, rawDuration - playedSec) : 0;
-    const curNowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
-    const liveWindowMs = activeTtsJobMeta.nextCueStartMs && curNowMs > 0 ? Math.max(350, activeTtsJobMeta.nextCueStartMs - curNowMs) : activeTtsJobMeta.availableWindowMs;
-    const nextRate = computeTimelineAdaptiveRate({
-      text: activeTtsJobMeta.text,
-      cueDurationMs: activeTtsJobMeta.cueDurationMs,
-      availableWindowMs: liveWindowMs,
-      nextCueDurationMs: activeTtsJobMeta.nextCueDurationMs || 0,
-      actualAudioSec: actualSec,
-      videoPlaybackRate: vRate,
-      baseRate: currentConfig.subtitleTtsRate
-    });
-    try {
-      activeTtsAudio.playbackRate = nextRate;
-    } catch (e) {
-    }
-  }
-  function onVideoRateChange() {
-    syncActiveTtsPlaybackRate();
-  }
-  function onVideoVolumeChange() {
-    if (!currentConfig.subtitleTts || !isDucked || isApplyingDucking) return;
-    const video = getWatchVideo2();
-    const player = getWatchPlayer();
-    if (!video) return;
-    if (video.muted) {
-      if (activeTtsAudio) {
-        try {
-          activeTtsAudio.volume = 0;
-        } catch (e) {
-        }
-      }
-      return;
-    }
-    let curPlayerVol = Math.round((video.volume ?? 1) * 100);
-    if (player && typeof player.getVolume === "function") {
-      try {
-        curPlayerVol = Math.round(player.getVolume());
-      } catch (e) {
-      }
-    }
-    const diffFromDuck = lastAppliedDuckPlayerVol !== null ? Math.abs(curPlayerVol - lastAppliedDuckPlayerVol) : 100;
-    if (diffFromDuck < 2) return;
-    savedPlayerVolume = Math.max(0, Math.min(100, curPlayerVol));
-    savedVideoVolume = savedPlayerVolume / 100;
-    if (activeTtsAudio) {
-      try {
-        activeTtsAudio.volume = getEffectiveDubVolume();
-      } catch (e) {
-      }
-    }
-    applyAudioDucking(true);
-  }
-  function onVideoSeeked() {
-    if (!currentConfig.subtitleTts) return;
-    ttsPlaybackGen++;
-    isTtsSpeaking = false;
-    pendingTtsJob = null;
-    activeTtsCueEndMs = 0;
-    activeTtsMaxEndMs = 0;
-    releaseActiveTtsAudio();
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {
-      }
-    }
-    lastSpokenCueKey = "";
-    lastRenderedCueIdx = -1;
-    if (activeTranslatedCues?.length) {
-      onSubtitlePlaybackTick();
-    }
-  }
-  function bindVideoSyncListeners() {
-    const video = getWatchVideo2();
-    if (!video || boundSyncVideo === video) return;
-    unbindVideoSyncListeners();
-    boundSyncVideo = video;
-    video.addEventListener("ratechange", onVideoRateChange);
-    video.addEventListener("volumechange", onVideoVolumeChange);
-    video.addEventListener("seeked", onVideoSeeked);
-  }
-  function unbindVideoSyncListeners() {
-    if (boundSyncVideo) {
-      try {
-        boundSyncVideo.removeEventListener("ratechange", onVideoRateChange);
-        boundSyncVideo.removeEventListener("volumechange", onVideoVolumeChange);
-        boundSyncVideo.removeEventListener("seeked", onVideoSeeked);
-      } catch (e) {
-      }
-      boundSyncVideo = null;
-    }
-  }
-  function applyAudioDucking(enable) {
-    const player = getWatchPlayer();
-    const video = getWatchVideo2();
-    if (!player && !video) return;
-    const duckPercent = typeof currentConfig.subtitleTtsDuckVolume === "number" ? Math.max(0, Math.min(100, currentConfig.subtitleTtsDuckVolume)) : 50;
-    if (enable) {
-      if (!isDucked) {
-        if (player && typeof player.getVolume === "function") {
-          try {
-            savedPlayerVolume = player.getVolume();
-          } catch (e) {
-          }
-        }
-        if (video) {
-          savedVideoVolume = video.volume;
-        }
-        isDucked = true;
-      }
-      bindVideoSyncListeners();
-      const basePlayerVol = savedPlayerVolume !== null ? savedPlayerVolume : 100;
-      const baseVideoVol = savedVideoVolume !== null ? savedVideoVolume : 1;
-      const rawTargetPlayerVol = Math.round(basePlayerVol * (duckPercent / 100));
-      const rawTargetVideoVol = Math.max(0, Math.min(1, baseVideoVol * (duckPercent / 100)));
-      const targetPlayerVol = liveSpeechState.active && duckPercent === 0 ? Math.max(2, rawTargetPlayerVol) : rawTargetPlayerVol;
-      const targetVideoVol = liveSpeechState.active ? Math.max(0.02, rawTargetVideoVol) : rawTargetVideoVol;
-      isApplyingDucking = true;
-      lastAppliedDuckPlayerVol = targetPlayerVol;
-      lastAppliedDuckVideoVol = targetVideoVol;
-      try {
-        if (player && typeof player.setVolume === "function") {
-          try {
-            player.setVolume(targetPlayerVol);
-          } catch (e) {
-          }
-        }
-        if (video) {
-          try {
-            video.volume = targetVideoVol;
-          } catch (e) {
-          }
-        }
-      } finally {
-        nativeSetTimeout(() => {
-          isApplyingDucking = false;
-        }, 60);
-      }
-      if (activeTtsAudio) {
-        try {
-          activeTtsAudio.volume = getEffectiveDubVolume();
-        } catch (e) {
-        }
-      }
-    } else if (isDucked) {
-      unbindVideoSyncListeners();
-      isDucked = false;
-      const restorePlayer = savedPlayerVolume;
-      const restoreVideo = savedVideoVolume;
-      savedPlayerVolume = null;
-      savedVideoVolume = null;
-      lastAppliedDuckPlayerVol = null;
-      lastAppliedDuckVideoVol = null;
-      isApplyingDucking = true;
-      try {
-        if (player && restorePlayer !== null && typeof player.setVolume === "function") {
-          try {
-            player.setVolume(restorePlayer);
-          } catch (e) {
-          }
-        }
-        if (video && restoreVideo !== null) {
-          try {
-            video.volume = restoreVideo;
-          } catch (e) {
-          }
-        }
-      } finally {
-        nativeSetTimeout(() => {
-          isApplyingDucking = false;
-        }, 60);
-      }
-    }
-  }
-  function stopTtsPlayback() {
-    ttsPlaybackGen++;
-    ttsQueueEpoch++;
-    isTtsSpeaking = false;
-    pendingTtsJob = null;
-    activeTtsCueEndMs = 0;
-    activeTtsMaxEndMs = 0;
-    ttsPrefetchBatchEnd = -1;
-    ttsPrefetchContextKey = "";
-    if (speechWatchdogTimer) {
-      nativeClearTimeout(speechWatchdogTimer);
-      speechWatchdogTimer = null;
-    }
-    flushStaleEdgeQueue();
-    releaseActiveTtsAudio();
-    unbindVideoSyncListeners();
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {
-      }
-    }
-    applyAudioDucking(false);
-    lastSpokenCueKey = "";
-  }
-  function computeTimelineAdaptiveRate({
-    text = "",
-    cueDurationMs = 2500,
-    availableWindowMs = 0,
-    nextCueDurationMs = 0,
-    actualAudioSec = 0,
-    videoPlaybackRate = 1,
-    baseRate = null
-  } = {}) {
-    const vRate = Math.max(0.5, Math.min(2.5, Number(videoPlaybackRate) || 1));
-    const configuredMul = baseRate !== null && baseRate !== void 0 ? Number(baseRate) : Number(currentConfig?.subtitleTtsRate);
-    const userMul = Math.max(0.75, Math.min(2, Number.isFinite(configuredMul) && configuredMul > 0 ? configuredMul : 1));
-    const naturalAutoRate = Math.max(1, vRate);
-    const baseSpanMs = Math.max(450, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
-    const nextDurMs = Number(nextCueDurationMs) > 0 ? Number(nextCueDurationMs) : 0;
-    const maxDeadlineMs = baseSpanMs + Math.round(nextDurMs * 0.5);
-    const wallBaseSec = Math.max(0.35, baseSpanMs / 1e3 / vRate);
-    const wallDeadlineSec = Math.max(0.4, maxDeadlineMs / 1e3 / vRate);
-    let speechSec = Number(actualAudioSec) || 0;
-    if (!Number.isFinite(speechSec) || speechSec <= 0) {
-      const words = String(text || "").split(/\s+/).filter(Boolean).length;
-      speechSec = Math.max(0.65, words / 2.4);
-    }
-    let autoRate = naturalAutoRate;
-    if (speechSec / naturalAutoRate > wallBaseSec * 0.96) {
-      const rateForBase = speechSec / (wallBaseSec * 0.95);
-      const rateForHalfNext = speechSec / (wallDeadlineSec * 0.95);
-      const targetAuto = rateForBase <= 1.75 ? rateForBase : Math.max(rateForHalfNext, Math.min(rateForBase, 2.2));
-      autoRate = Math.max(naturalAutoRate, Math.min(2.8, targetAuto));
-    }
-    const finalRate = autoRate * userMul;
-    return Number(Math.max(0.7, Math.min(3.5, finalRate)).toFixed(2));
-  }
-  function getAvailableWindowMs(cues, idx, nowMs = null) {
-    const cue = cues?.[idx];
-    if (!cue) return 3e3;
-    const nextCue = cues[idx + 1];
-    const targetEndMs = nextCue && typeof nextCue.startMs === "number" && nextCue.startMs > cue.startMs ? Math.max(cue.endMs || 0, nextCue.startMs) : (cue.endMs || 0) + 1200;
-    const baseMs = typeof nowMs === "number" && nowMs > cue.startMs ? nowMs : cue.startMs;
-    return Math.max(400, targetEndMs - baseMs);
-  }
-  function getCueHardDeadlineMs(cues, idx) {
-    const cue = cues?.[idx];
-    if (!cue) return 0;
-    const nextCue = cues[idx + 1];
-    if (nextCue && typeof nextCue.startMs === "number") {
-      const nextDur = Math.max(400, (nextCue.endMs || 0) - nextCue.startMs);
-      const anchorMs = Math.max(cue.endMs || 0, nextCue.startMs);
-      return anchorMs + Math.round(nextDur * 0.5);
-    }
-    const cueDur = Math.max(600, (cue.endMs || 0) - (cue.startMs || 0));
-    return (cue.endMs || 0) + Math.round(cueDur * 0.5);
-  }
-  function finishCurrentTtsJob(myGen) {
-    if (myGen !== ttsPlaybackGen) return;
-    if (speechWatchdogTimer) {
-      nativeClearTimeout(speechWatchdogTimer);
-      speechWatchdogTimer = null;
-    }
-    isTtsSpeaking = false;
-    activeTtsCueEndMs = 0;
-    activeTtsMaxEndMs = 0;
-    releaseActiveTtsAudio();
-    if (pendingTtsJob && currentConfig.subtitleTts) {
-      const nextJob = pendingTtsJob;
-      pendingTtsJob = null;
-      const video = getWatchVideo2();
-      const nowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
-      if (nextJob.maxAllowedEndMs > 0 && nowMs > nextJob.maxAllowedEndMs) {
-        onSubtitlePlaybackTick();
-        return;
-      }
-      runTtsJob(nextJob);
-    }
-  }
-  function speakWithBrowserSpeech(text, targetLang, cueDurationMs, availableWindowMs, voiceObj, myGen) {
-    if (typeof window === "undefined" || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
-      finishCurrentTtsJob(myGen);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const video = getWatchVideo2();
-      const utter = new SpeechSynthesisUtterance(text);
-      if (voiceObj) {
-        utter.voice = voiceObj;
-        utter.lang = voiceObj.lang;
-      } else {
-        utter.lang = normalizeLangCode(targetLang) || "vi";
-      }
-      utter.volume = getEffectiveDubVolume();
-      utter.rate = Math.min(2.5, computeTimelineAdaptiveRate({
-        text,
-        cueDurationMs,
-        availableWindowMs,
-        nextCueDurationMs: Number(utter._nextCueDurMs) || 0,
-        videoPlaybackRate: video?.playbackRate || 1
-      }));
-      utter.onend = () => finishCurrentTtsJob(myGen);
-      utter.onerror = () => finishCurrentTtsJob(myGen);
-      if (speechWatchdogTimer) nativeClearTimeout(speechWatchdogTimer);
-      const maxWaitMs = Math.max(4500, Math.min(18e3, Math.round(text.length * 140 / Math.max(0.8, utter.rate))));
-      speechWatchdogTimer = nativeSetTimeout(() => finishCurrentTtsJob(myGen), maxWaitMs);
-      window.speechSynthesis.speak(utter);
-    } catch (e) {
-      finishCurrentTtsJob(myGen);
-    }
-  }
-  async function runTtsJob(job) {
-    if (!currentConfig.subtitleTts || !job?.text) return;
-    const video = getWatchVideo2();
-    if (video && video.paused) return;
-    const cleaned = cleanTextForTts(job.text);
-    if (!cleaned) return;
-    const chosen = selectVoiceEntry(job.targetLang);
-    if (!chosen) return;
-    const myGen = ++ttsPlaybackGen;
-    isTtsSpeaking = true;
-    activeTtsCueEndMs = job.cueEndMs || 0;
-    activeTtsMaxEndMs = job.maxAllowedEndMs || 0;
-    applyAudioDucking(true);
-    const cueDur = job.durationMs || 2500;
-    const nextCueDur = job.nextCueDurationMs || 0;
-    const liveNowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
-    const availWindow = job.nextCueStartMs && liveNowMs > 0 ? Math.max(350, job.nextCueStartMs - liveNowMs) : job.availableWindowMs || cueDur;
-    if (chosen.engine === "speech") {
-      speakWithBrowserSpeech(cleaned, job.targetLang, cueDur, availWindow, chosen.voiceObj, myGen);
-      return;
-    }
-    if (typeof Audio === "undefined") {
-      speakWithBrowserSpeech(cleaned, job.targetLang, cueDur, availWindow, null, myGen);
-      return;
-    }
-    const chunks = splitTtsChunks(cleaned, chosen.engine === "google" ? 170 : 190);
-    const totalLen = Math.max(1, cleaned.length);
-    const attachAudioAndPlay = async (audio, chunkText, chunkWindowMs, onNext, onFail, isPooled = false) => {
-      activeTtsAudio = audio;
-      activeTtsIsPooledAudio = isPooled;
-      const chunkNextDur = chunks.length === 1 ? nextCueDur : Math.round(nextCueDur * (chunkText.length / totalLen));
-      activeTtsJobMeta = {
-        text: chunkText,
-        cueDurationMs: cueDur,
-        availableWindowMs: chunkWindowMs,
-        nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0,
-        nextCueDurationMs: chunkNextDur
-      };
-      audio.volume = getEffectiveDubVolume();
-      const applyRate = () => {
-        const v = getWatchVideo2();
-        const rawDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
-        const playedSec = Number.isFinite(audio.currentTime) && audio.currentTime > 0 ? audio.currentTime : 0;
-        const actualSec = rawDuration > 0 ? Math.max(0.25, rawDuration - playedSec) : 0;
-        const curNowMs = v ? Math.floor((v.currentTime || 0) * 1e3) : 0;
-        const liveWindowMs = job.nextCueStartMs && curNowMs > 0 && chunks.length === 1 ? Math.max(350, job.nextCueStartMs - curNowMs) : chunkWindowMs;
-        const r = computeTimelineAdaptiveRate({
-          text: chunkText,
-          cueDurationMs: cueDur,
-          availableWindowMs: liveWindowMs,
-          nextCueDurationMs: chunkNextDur,
-          actualAudioSec: actualSec,
-          videoPlaybackRate: v?.playbackRate || 1
-        });
-        try {
-          audio.playbackRate = r;
-        } catch (e) {
-        }
-      };
-      applyRate();
-      audio.onloadedmetadata = applyRate;
-      audio.onended = onNext;
-      audio.onerror = onFail;
-      await audio.play();
-    };
-    const playChunk = async (idx) => {
-      if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
-      const v = getWatchVideo2();
-      if (v && v.paused) {
-        isTtsSpeaking = false;
-        releaseActiveTtsAudio();
-        return;
-      }
-      if (idx >= chunks.length) {
-        finishCurrentTtsJob(myGen);
-        return;
-      }
-      const chunkText = chunks[idx];
-      const chunkWindowMs = Math.max(900, Math.round(availWindow * (chunkText.length / totalLen)));
-      try {
-        const playGoogleFallbackChunk = async () => {
-          releaseActiveTtsAudio();
-          const gAudio = getOrPreloadGoogleAudio(chunkText, job.targetLang);
-          if (!gAudio) {
-            speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
-            return;
-          }
-          try {
-            gAudio.currentTime = 0;
-          } catch (e) {
-          }
-          let retriedSoundOfText = false;
-          const handleGoogleFail = async () => {
-            if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
-            if (!retriedSoundOfText) {
-              retriedSoundOfText = true;
-              try {
-                const sotUrl = await fetchSoundOfTextUrl(chunkText, job.targetLang);
-                if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
-                if (sotUrl) {
-                  releaseActiveTtsAudio();
-                  const fallbackAudio = new Audio(sotUrl);
-                  await attachAudioAndPlay(
-                    fallbackAudio,
-                    chunkText,
-                    chunkWindowMs,
-                    () => playChunk(idx + 1),
-                    () => playChunk(idx + 1),
-                    false
-                  );
-                  return;
-                }
-              } catch (e) {
-              }
-            }
-            playChunk(idx + 1);
-          };
-          await attachAudioAndPlay(gAudio, chunkText, chunkWindowMs, () => playChunk(idx + 1), handleGoogleFail, true);
-        };
-        if (chosen.engine === "ai") {
-          const blob = await fetchAiTtsBlobCached(chunkText, chosen.voice, chosen.provider).catch(() => null);
-          if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
-          if (!blob || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-            await playGoogleFallbackChunk();
-            return;
-          }
-          releaseActiveTtsAudio();
-          const blobUrl2 = URL.createObjectURL(blob);
-          activeTtsBlobUrl = blobUrl2;
-          const audio2 = new Audio(blobUrl2);
-          await attachAudioAndPlay(audio2, chunkText, chunkWindowMs, () => playChunk(idx + 1), playGoogleFallbackChunk);
-          return;
-        }
-        if (chosen.engine === "google") {
-          await playGoogleFallbackChunk();
-          return;
-        }
-        const edgeBlob = await fetchEdgeWorkerBlobCached(chunkText, chosen.voice, { urgent: true }).catch(() => null);
-        if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
-        if (!edgeBlob || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-          await playGoogleFallbackChunk();
-          return;
-        }
-        releaseActiveTtsAudio();
-        const blobUrl = URL.createObjectURL(edgeBlob);
-        activeTtsBlobUrl = blobUrl;
-        const audio = new Audio(blobUrl);
-        await attachAudioAndPlay(audio, chunkText, chunkWindowMs, () => playChunk(idx + 1), playGoogleFallbackChunk);
-      } catch (e) {
-        if (myGen === ttsPlaybackGen) {
-          speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
-        }
-      }
-    };
-    playChunk(0);
-  }
-  function speakCueText(text, targetLang, durationMs = 3e3, availableWindowMs = 0, meta = null) {
-    if (!currentConfig.subtitleTts || !text) return;
-    const video = getWatchVideo2();
-    if (video && video.paused) return;
-    const job = {
-      text,
-      targetLang,
-      durationMs,
-      availableWindowMs: availableWindowMs || durationMs,
-      cueEndMs: meta?.cueEndMs || 0,
-      nextCueStartMs: meta?.nextCueStartMs || 0,
-      nextCueDurationMs: meta?.nextCueDurationMs || 0,
-      maxAllowedEndMs: meta?.maxAllowedEndMs || 0
-    };
-    if (isTtsSpeaking) {
-      const nowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
-      const isPlayingAudio = Boolean(activeTtsAudio && !activeTtsAudio.paused && activeTtsAudio.readyState >= 2);
-      const deadlineMs = activeTtsMaxEndMs > 0 ? activeTtsMaxEndMs : activeTtsCueEndMs > 0 ? activeTtsCueEndMs + (isPlayingAudio ? 600 : 1800) : 0;
-      if (deadlineMs > 0 && nowMs > deadlineMs) {
-        pendingTtsJob = null;
-        runTtsJob(job);
-        return;
-      }
-      pendingTtsJob = job;
-      return;
-    }
-    runTtsJob(job);
-  }
-  function detectActiveNativeCaptionLang() {
-    return getActiveNativeCaptionInfo().lang || resolveDefaultTargetLang();
-  }
-  function syncNativeCaptionTtsMode() {
-    if (nativeTtsObserver) {
-      nativeTtsObserver.disconnect();
-      nativeTtsObserver = null;
-    }
-    if (nativeTtsDebounceTimer) {
-      nativeClearTimeout(nativeTtsDebounceTimer);
-      nativeTtsDebounceTimer = null;
-    }
-    lastNativeTtsText = "";
-    if (!currentConfig.subtitleTts) {
-      stopTtsPlayback();
-      return;
-    }
-    applyAudioDucking(true);
-    if (activeTranslatedCues?.length) {
-      ttsPrefetchBatchEnd = -1;
-      ttsPrefetchContextKey = "";
-      lastSpokenCueKey = "";
-      const video = getWatchVideo2();
-      const nowMs = video ? Math.max(0, Math.floor((video.currentTime || 0) * 1e3)) : 0;
-      let idx = findCueAtTime(activeTranslatedCues, nowMs);
-      if (idx < 0) {
-        idx = activeTranslatedCues.findIndex((c) => c.endMs >= nowMs);
-        if (idx < 0) idx = 0;
-      }
-      if (video && !video.paused) {
-        const cue = activeTranslatedCues[idx];
-        if (cue && nowMs >= cue.startMs - 250 && nowMs <= cue.endMs + 450) {
-          lastSpokenCueKey = `${idx}:${cue.transText}`;
-          const nextCue = activeTranslatedCues[idx + 1];
-          const nextStart = nextCue?.startMs || cue.endMs + 1200;
-          const nextDur = nextCue ? Math.max(400, (nextCue.endMs || 0) - nextCue.startMs) : 0;
-          speakCueText(
-            cue.transText,
-            activeTargetLang,
-            cue.endMs - cue.startMs,
-            getAvailableWindowMs(activeTranslatedCues, idx, nowMs),
-            {
-              cueEndMs: cue.endMs,
-              nextCueStartMs: nextStart,
-              nextCueDurationMs: nextDur,
-              maxAllowedEndMs: getCueHardDeadlineMs(activeTranslatedCues, idx)
-            }
-          );
-        }
-      }
-      prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
-      return;
-    }
-    if (activeStatus === "live") {
-      if (lastLiveSpokenEntry?.text) {
-        lastSpokenCueKey = "";
-        speakCueText(lastLiveSpokenEntry.text, activeTargetLang || lastLiveSpokenEntry.targetLang, 2800);
-      }
-      return;
-    }
-    if (typeof document === "undefined") return;
-    const player = getWatchPlayer();
-    if (!player) return;
-    const handleNativeCaption = () => {
-      if (!currentConfig.subtitleTts || activeTranslatedCues?.length || activeStatus === "live") return;
-      const container = player.querySelector?.(".ytp-caption-window-container:not(.ytc-sub-overlay)");
-      if (!container) return;
-      const segs = Array.from(container.querySelectorAll(".ytp-caption-segment"));
-      const text = segs.map((s) => (s.textContent || "").trim()).filter(Boolean).join(" ").replace(/\s{2,}/g, " ").trim();
-      if (!text || text === lastNativeTtsText) return;
-      if (nativeTtsDebounceTimer) nativeClearTimeout(nativeTtsDebounceTimer);
-      nativeTtsDebounceTimer = nativeSetTimeout(() => {
-        if (!currentConfig.subtitleTts || activeTranslatedCues?.length || activeStatus === "live") return;
-        lastNativeTtsText = text;
-        const lang = detectActiveNativeCaptionLang();
-        speakCueText(text, lang, 3200, 3800);
-      }, 160);
-    };
-    nativeTtsObserver = new MutationObserver(handleNativeCaption);
-    nativeTtsObserver.observe(player, { childList: true, subtree: true, characterData: true });
-    handleNativeCaption();
-  }
   function onSubtitlePlaybackTick() {
     if (!activeTranslatedCues || activeTranslatedCues.length === 0) return;
     const video = getWatchVideo2();
@@ -8580,52 +7272,6 @@ ${ctxParts.join("\n")}
       } else {
         const cue = activeTranslatedCues[idx];
         renderCueInYouTubeStyle(cue.origText, cue.transText);
-      }
-    }
-    if (video.paused) {
-      if (savedVideoVolume !== null && isTtsSpeaking) {
-        stopTtsPlayback();
-      }
-      return;
-    }
-    if (!currentConfig.subtitleTts) return;
-    if (isTtsSpeaking && activeTtsMaxEndMs > 0 && nowMs > activeTtsMaxEndMs) {
-      pendingTtsJob = null;
-      ttsPlaybackGen++;
-      isTtsSpeaking = false;
-      activeTtsCueEndMs = 0;
-      activeTtsMaxEndMs = 0;
-      releaseActiveTtsAudio();
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch (e) {
-        }
-      }
-      lastSpokenCueKey = "";
-    }
-    const ttsIdx = findCueAtTime(activeTranslatedCues, nowMs + 250);
-    if (ttsIdx >= 0) {
-      const ttsCue = activeTranslatedCues[ttsIdx];
-      const speakKey = `${ttsIdx}:${ttsCue.transText}`;
-      if (speakKey !== lastSpokenCueKey) {
-        lastSpokenCueKey = speakKey;
-        const nextCue = activeTranslatedCues[ttsIdx + 1];
-        const nextStart = nextCue?.startMs || ttsCue.endMs + 1200;
-        const nextDur = nextCue ? Math.max(400, (nextCue.endMs || 0) - nextCue.startMs) : 0;
-        speakCueText(
-          ttsCue.transText,
-          activeTargetLang,
-          ttsCue.endMs - ttsCue.startMs,
-          getAvailableWindowMs(activeTranslatedCues, ttsIdx, nowMs),
-          {
-            cueEndMs: ttsCue.endMs,
-            nextCueStartMs: nextStart,
-            nextCueDurationMs: nextDur,
-            maxAllowedEndMs: getCueHardDeadlineMs(activeTranslatedCues, ttsIdx)
-          }
-        );
-        prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
       }
     }
   }
@@ -8654,11 +7300,6 @@ ${ctxParts.join("\n")}
       if (livePhraseCache.has(cacheKey)) {
         const trans = livePhraseCache.get(cacheKey);
         renderCueInYouTubeStyle(rawText, trans);
-        lastLiveSpokenEntry = { text: trans, targetLang };
-        if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
-          lastSpokenCueKey = cacheKey;
-          speakCueText(trans, targetLang, 3e3);
-        }
         return;
       }
       if (liveDebounceTimer) nativeClearTimeout(liveDebounceTimer);
@@ -8691,11 +7332,6 @@ ${ctxParts.join("\n")}
             livePhraseCache.set(cacheKey, trans);
             if (activeStatus === "live") {
               renderCueInYouTubeStyle(rawText, trans);
-              lastLiveSpokenEntry = { text: trans, targetLang };
-              if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
-                lastSpokenCueKey = cacheKey;
-                speakCueText(trans, targetLang, 3e3);
-              }
             }
           }
         } catch (e) {
@@ -8953,14 +7589,6 @@ ${ctxParts.join("\n")}
         }
         if (!trans || myGen !== liveSpeechState.gen || activeStatus !== "live") return;
         renderCueInYouTubeStyle(cleaned, trans);
-        lastLiveSpokenEntry = { text: trans, targetLang };
-        if (currentConfig.subtitleTts) {
-          const speakKey = `${cacheKey}:${lastCommitAt}`;
-          if (speakKey !== lastSpokenCueKey) {
-            lastSpokenCueKey = speakKey;
-            speakCueText(trans, targetLang, 2800);
-          }
-        }
       }).catch(() => {
       });
     };
@@ -9124,8 +7752,6 @@ ${ctxParts.join("\n")}
     }
     stopLiveDomTranslation();
     stopLiveSpeechTranslation();
-    currentConfig.subtitleTts = false;
-    stopTtsPlayback();
     removeCustomCaptionWindow();
     activeTranslatedCues = null;
     lastRenderedCueIdx = -1;
@@ -9186,7 +7812,6 @@ ${ctxParts.join("\n")}
       activeProgress = 100;
       notifyStatus();
       startPlaybackSyncLoop();
-      if (currentConfig.subtitleTts) syncNativeCaptionTtsMode();
       return true;
     }
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
@@ -9215,7 +7840,6 @@ ${ctxParts.join("\n")}
         activeProgress = 100;
         notifyStatus();
         startPlaybackSyncLoop();
-        if (currentConfig.subtitleTts) syncNativeCaptionTtsMode();
         return true;
       }
       activeStatus = "translating";
@@ -9287,7 +7911,6 @@ ${ctxParts.join("\n")}
       activeProgress = 100;
       notifyStatus();
       startPlaybackSyncLoop();
-      if (currentConfig.subtitleTts) syncNativeCaptionTtsMode();
       return true;
     } catch (err) {
       if (ctrl?.signal?.aborted) return false;
@@ -9302,19 +7925,12 @@ ${ctxParts.join("\n")}
   function resetSubtitleStateOnNavigate() {
     const newVid = getCurrentWatchVideoId2();
     if (newVid !== activeVideoId) {
-      currentConfig.subtitleTts = false;
-      if (nativeTtsObserver) {
-        nativeTtsObserver.disconnect();
-        nativeTtsObserver = null;
-      }
-      disconnectNativeCcWatcher();
       stopSubtitleTranslation();
-      lastLiveSpokenEntry = null;
       activeVideoId = newVid;
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsQueueEpoch, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, speechWatchdogTimer, errorResetTimer, lastLiveSpokenEntry, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, activeTtsMaxEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, nativeCcBtnObserver, watchedCcButton, liveSpeechState, EDGE_TTS_CONCURRENCY, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
+  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, errorResetTimer, liveSpeechState;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -9355,111 +7971,8 @@ ${ctxParts.join("\n")}
         { key: "speech:hi-IN", lang: "hi-IN", label: "हिन्दी (hi-IN)" }
       ];
       GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single";
-      GOOGLE_TTS_URL = "https://translate.googleapis.com/translate_tts";
-      SOUNDOFTEXT_API_URL = "https://api.soundoftext.com/sounds";
-      EDGE_TTS_WORKER_URL = "https://youtube-customizer.quanghuy25121995.workers.dev";
       MAX_BATCH_CHARS = 3200;
       MAX_CONCURRENCY = 3;
-      SOUNDOFTEXT_VOICE_MAP = {
-        vi: "vi-VN",
-        en: "en-US",
-        ja: "ja-JP",
-        ko: "ko-KR",
-        "zh-CN": "zh-CN",
-        "zh-TW": "zh-TW",
-        es: "es-ES",
-        fr: "fr-FR",
-        de: "de-DE",
-        pt: "pt-BR",
-        ru: "ru-RU",
-        th: "th-TH",
-        id: "id-ID",
-        hi: "hi-IN",
-        it: "it-IT"
-      };
-      BUILTIN_TTS_VOICES = {
-        vi: [
-          { id: "edge:vi-VN-HoaiMyNeural", voice: "vi-VN-HoaiMyNeural", name: "Hoài My (Nữ)", lang: "vi", engine: "edge" },
-          { id: "edge:vi-VN-NamMinhNeural", voice: "vi-VN-NamMinhNeural", name: "Nam Minh (Nam)", lang: "vi", engine: "edge" },
-          { id: "google:vi", voice: "vi", name: "Google Tiếng Việt (Nữ)", lang: "vi", engine: "google" }
-        ],
-        en: [
-          { id: "edge:en-US-EmmaMultilingualNeural", voice: "en-US-EmmaMultilingualNeural", name: "Emma (Female US)", lang: "en", engine: "edge" },
-          { id: "edge:en-US-AndrewMultilingualNeural", voice: "en-US-AndrewMultilingualNeural", name: "Andrew (Male US)", lang: "en", engine: "edge" },
-          { id: "edge:en-US-AvaMultilingualNeural", voice: "en-US-AvaMultilingualNeural", name: "Ava (Female US)", lang: "en", engine: "edge" },
-          { id: "edge:en-US-BrianMultilingualNeural", voice: "en-US-BrianMultilingualNeural", name: "Brian (Male US)", lang: "en", engine: "edge" },
-          { id: "edge:en-GB-SoniaNeural", voice: "en-GB-SoniaNeural", name: "Sonia (Female UK)", lang: "en", engine: "edge" },
-          { id: "edge:en-GB-RyanNeural", voice: "en-GB-RyanNeural", name: "Ryan (Male UK)", lang: "en", engine: "edge" },
-          { id: "google:en", voice: "en", name: "Google English", lang: "en", engine: "google" }
-        ],
-        ja: [
-          { id: "edge:ja-JP-NanamiNeural", voice: "ja-JP-NanamiNeural", name: "Nanami (女性)", lang: "ja", engine: "edge" },
-          { id: "edge:ja-JP-KeitaNeural", voice: "ja-JP-KeitaNeural", name: "Keita (男性)", lang: "ja", engine: "edge" },
-          { id: "google:ja", voice: "ja", name: "Google 日本語", lang: "ja", engine: "google" }
-        ],
-        ko: [
-          { id: "edge:ko-KR-SunHiNeural", voice: "ko-KR-SunHiNeural", name: "SunHi (여성)", lang: "ko", engine: "edge" },
-          { id: "edge:ko-KR-InJoonNeural", voice: "ko-KR-InJoonNeural", name: "InJoon (남성)", lang: "ko", engine: "edge" },
-          { id: "google:ko", voice: "ko", name: "Google 한국어", lang: "ko", engine: "google" }
-        ],
-        "zh-CN": [
-          { id: "edge:zh-CN-XiaoxiaoNeural", voice: "zh-CN-XiaoxiaoNeural", name: "Xiaoxiao (女)", lang: "zh-CN", engine: "edge" },
-          { id: "edge:zh-CN-YunxiNeural", voice: "zh-CN-YunxiNeural", name: "Yunxi (男)", lang: "zh-CN", engine: "edge" },
-          { id: "edge:zh-CN-YunjianNeural", voice: "zh-CN-YunjianNeural", name: "Yunjian (男 2)", lang: "zh-CN", engine: "edge" },
-          { id: "google:zh-CN", voice: "zh-CN", name: "Google 中文 简体", lang: "zh-CN", engine: "google" }
-        ],
-        "zh-TW": [
-          { id: "edge:zh-TW-HsiaoChenNeural", voice: "zh-TW-HsiaoChenNeural", name: "HsiaoChen (女)", lang: "zh-TW", engine: "edge" },
-          { id: "edge:zh-TW-YunJheNeural", voice: "zh-TW-YunJheNeural", name: "YunJhe (男)", lang: "zh-TW", engine: "edge" },
-          { id: "google:zh-TW", voice: "zh-TW", name: "Google 中文 繁體", lang: "zh-TW", engine: "google" }
-        ],
-        es: [
-          { id: "edge:es-ES-ElviraNeural", voice: "es-ES-ElviraNeural", name: "Elvira (F)", lang: "es", engine: "edge" },
-          { id: "edge:es-ES-AlvaroNeural", voice: "es-ES-AlvaroNeural", name: "Alvaro (M)", lang: "es", engine: "edge" },
-          { id: "edge:es-MX-DaliaNeural", voice: "es-MX-DaliaNeural", name: "Dalia (F MX)", lang: "es", engine: "edge" },
-          { id: "google:es", voice: "es", name: "Google Español", lang: "es", engine: "google" }
-        ],
-        fr: [
-          { id: "edge:fr-FR-DeniseNeural", voice: "fr-FR-DeniseNeural", name: "Denise (F)", lang: "fr", engine: "edge" },
-          { id: "edge:fr-FR-HenriNeural", voice: "fr-FR-HenriNeural", name: "Henri (M)", lang: "fr", engine: "edge" },
-          { id: "google:fr", voice: "fr", name: "Google Français", lang: "fr", engine: "google" }
-        ],
-        de: [
-          { id: "edge:de-DE-KatjaNeural", voice: "de-DE-KatjaNeural", name: "Katja (F)", lang: "de", engine: "edge" },
-          { id: "edge:de-DE-ConradNeural", voice: "de-DE-ConradNeural", name: "Conrad (M)", lang: "de", engine: "edge" },
-          { id: "google:de", voice: "de", name: "Google Deutsch", lang: "de", engine: "google" }
-        ],
-        pt: [
-          { id: "edge:pt-BR-FranciscaNeural", voice: "pt-BR-FranciscaNeural", name: "Francisca (F BR)", lang: "pt", engine: "edge" },
-          { id: "edge:pt-BR-AntonioNeural", voice: "pt-BR-AntonioNeural", name: "Antonio (M BR)", lang: "pt", engine: "edge" },
-          { id: "google:pt", voice: "pt", name: "Google Português", lang: "pt", engine: "google" }
-        ],
-        ru: [
-          { id: "edge:ru-RU-SvetlanaNeural", voice: "ru-RU-SvetlanaNeural", name: "Svetlana (Ж)", lang: "ru", engine: "edge" },
-          { id: "edge:ru-RU-DmitryNeural", voice: "ru-RU-DmitryNeural", name: "Dmitry (М)", lang: "ru", engine: "edge" },
-          { id: "google:ru", voice: "ru", name: "Google Русский", lang: "ru", engine: "google" }
-        ],
-        th: [
-          { id: "edge:th-TH-PremwadeeNeural", voice: "th-TH-PremwadeeNeural", name: "Premwadee (หญิง)", lang: "th", engine: "edge" },
-          { id: "edge:th-TH-NiwatNeural", voice: "th-TH-NiwatNeural", name: "Niwat (ชาย)", lang: "th", engine: "edge" },
-          { id: "google:th", voice: "th", name: "Google ไทย", lang: "th", engine: "google" }
-        ],
-        id: [
-          { id: "edge:id-ID-GadisNeural", voice: "id-ID-GadisNeural", name: "Gadis (P)", lang: "id", engine: "edge" },
-          { id: "edge:id-ID-ArdiNeural", voice: "id-ID-ArdiNeural", name: "Ardi (L)", lang: "id", engine: "edge" },
-          { id: "google:id", voice: "id", name: "Google Indonesia", lang: "id", engine: "google" }
-        ],
-        hi: [
-          { id: "edge:hi-IN-SwaraNeural", voice: "hi-IN-SwaraNeural", name: "Swara (F)", lang: "hi", engine: "edge" },
-          { id: "edge:hi-IN-MadhurNeural", voice: "hi-IN-MadhurNeural", name: "Madhur (M)", lang: "hi", engine: "edge" },
-          { id: "google:hi", voice: "hi", name: "Google हिन्दी", lang: "hi", engine: "google" }
-        ],
-        it: [
-          { id: "edge:it-IT-ElsaNeural", voice: "it-IT-ElsaNeural", name: "Elsa (F)", lang: "it", engine: "edge" },
-          { id: "edge:it-IT-DiegoNeural", voice: "it-IT-DiegoNeural", name: "Diego (M)", lang: "it", engine: "edge" },
-          { id: "google:it", voice: "it", name: "Google Italiano", lang: "it", engine: "google" }
-        ]
-      };
       capturedPotByVideo = /* @__PURE__ */ new Map();
       capturedTimedtextUrlByVideo = /* @__PURE__ */ new Map();
       capturedCuesByKey = /* @__PURE__ */ new Map();
@@ -9477,47 +7990,12 @@ ${ctxParts.join("\n")}
       statusListeners = /* @__PURE__ */ new Set();
       playbackTimer = null;
       lastRenderedCueIdx = -1;
-      lastSpokenCueKey = "";
       activeAbortController2 = null;
       liveDomObserver = null;
       liveDebounceTimer = null;
       lastLiveRawText = "";
       capturedSegmentStyle = "";
-      savedVideoVolume = null;
-      savedPlayerVolume = null;
-      isDucked = false;
-      isApplyingDucking = false;
-      lastAppliedDuckPlayerVol = null;
-      lastAppliedDuckVideoVol = null;
-      activeTtsAudio = null;
-      activeTtsBlobUrl = "";
-      activeTtsJobMeta = null;
-      isTtsSpeaking = false;
-      pendingTtsJob = null;
-      ttsPlaybackGen = 0;
-      ttsQueueEpoch = 0;
-      edgeTtsBlobCache = /* @__PURE__ */ new Map();
-      edgeTtsInFlight = /* @__PURE__ */ new Map();
-      edgeActiveRequests = 0;
-      edgeWaitQueue = [];
-      speechWatchdogTimer = null;
       errorResetTimer = null;
-      lastLiveSpokenEntry = null;
-      googlePreloadedAudioCache = /* @__PURE__ */ new Map();
-      aiTtsBlobCache = /* @__PURE__ */ new Map();
-      soundOfTextUrlCache = /* @__PURE__ */ new Map();
-      activeTtsIsPooledAudio = false;
-      activeTtsCueEndMs = 0;
-      activeTtsMaxEndMs = 0;
-      ttsPrefetchBatchEnd = -1;
-      ttsPrefetchContextKey = "";
-      noRefTtsIframe = null;
-      boundSyncVideo = null;
-      nativeTtsObserver = null;
-      nativeTtsDebounceTimer = null;
-      lastNativeTtsText = "";
-      nativeCcBtnObserver = null;
-      watchedCcButton = null;
       liveSpeechState = {
         active: false,
         gen: 0,
@@ -9530,9 +8008,6 @@ ${ctxParts.join("\n")}
         useLocal: false,
         lang: "en-US"
       };
-      EDGE_TTS_CONCURRENCY = 3;
-      TTS_PREFETCH_BATCH_SIZE = 30;
-      TTS_PREFETCH_REFILL_THRESHOLD = 20;
     }
   });
 
@@ -9703,20 +8178,13 @@ ${ctxParts.join("\n")}
     const sourceLabel = panel.querySelector("#ytc-sub-source-label");
     const targetTrigger = panel.querySelector("#ytc-sub-target-trigger");
     const targetLabel = panel.querySelector("#ytc-sub-target-label");
-    const voiceTrigger = panel.querySelector("#ytc-sub-voice-trigger");
-    const voiceLabel = panel.querySelector("#ytc-sub-voice-label");
     const translateBtn = panel.querySelector("#ytc-sub-translate-btn");
     const stopBtn = panel.querySelector("#ytc-sub-stop-btn");
     const status = getSubtitleStatus();
     const capState = getSubtitleCapabilityState();
     const subSupported = capState === "native" || capState === "speech";
-    const ttsCtx = getTtsUiContext();
     const displayModeEnabled = Boolean(status.isActive);
-    const ttsEnabled = Boolean(ttsCtx.enabled);
     const modeRow = panel.querySelector("#ytc-row-sub-mode");
-    const ttsRow = panel.querySelector("#ytc-row-sub-tts");
-    const ttsBox = panel.querySelector("#ytc-sub-tts-box");
-    const ttsCheckbox = panel.querySelector("#ytc-chk-sub-tts");
     if (mainCard) {
       mainCard.classList.toggle("ytc-disabled", !subSupported);
     }
@@ -9725,16 +8193,6 @@ ${ctxParts.join("\n")}
       modeRow.querySelectorAll(".ytc-sub-mode-btn").forEach((btn) => {
         btn.disabled = !displayModeEnabled;
       });
-    }
-    if (ttsRow) {
-      ttsRow.classList.toggle("ytc-disabled", !ttsEnabled);
-    }
-    if (ttsBox) {
-      ttsBox.classList.toggle("ytc-disabled", !ttsEnabled);
-    }
-    if (ttsCheckbox) {
-      ttsCheckbox.disabled = !ttsEnabled;
-      ttsCheckbox.checked = Boolean(ttsEnabled && currentConfig.subtitleTts);
     }
     const tracks = getAvailableCaptionTracks();
     const sourceMenu = ensureFloatingSubMenu("ytc-sub-source-menu");
@@ -9827,51 +8285,6 @@ ${ctxParts.join("\n")}
       targetTrigger.disabled = !subSupported;
       targetTrigger.classList.remove("ytc-dropdown-single");
     }
-    const voiceLang = ttsCtx.lang || resolvedTarget;
-    const langVoices = ttsEnabled ? getVoicesForLanguage(voiceLang) : [];
-    const selectedVoice = currentConfig.subtitleTtsVoice || "";
-    const voiceMenu = ensureFloatingSubMenu("ytc-sub-voice-menu");
-    voiceMenu.replaceChildren();
-    if (!ttsEnabled || langVoices.length <= 1) {
-      const only = ttsEnabled ? langVoices[0] : null;
-      if (voiceLabel) voiceLabel.textContent = only ? only.name : t("sub_tts_voice_auto");
-      if (voiceTrigger) {
-        voiceTrigger.disabled = true;
-        voiceTrigger.classList.add("ytc-dropdown-single");
-      }
-    } else {
-      let voiceDisplayText = t("sub_tts_voice_auto");
-      const addVoiceItem = (val, label) => {
-        const isActive = val === selectedVoice;
-        if (isActive) voiceDisplayText = label;
-        const item = document.createElement("div");
-        item.className = `ytc-dropdown-item${isActive ? " active" : ""}`;
-        item.setAttribute("data-value", val);
-        item.textContent = label;
-        item.addEventListener("click", (e) => {
-          e.stopPropagation();
-          currentConfig.subtitleTtsVoice = val;
-          saveConfig(currentConfig);
-          closeAllFloatingMenus();
-          syncSubtitlesTabUI(panel);
-          if (currentConfig.subtitleTts) {
-            stopTtsPlayback();
-            syncNativeCaptionTtsMode();
-          }
-        });
-        voiceMenu.appendChild(item);
-      };
-      addVoiceItem("", t("sub_tts_voice_auto"));
-      for (const v of langVoices.slice(0, 25)) {
-        addVoiceItem(v.id, v.name);
-      }
-      const hasSelected = selectedVoice && langVoices.some((v) => v.id === selectedVoice);
-      if (voiceLabel) voiceLabel.textContent = hasSelected ? voiceDisplayText : t("sub_tts_voice_auto");
-      if (voiceTrigger) {
-        voiceTrigger.disabled = false;
-        voiceTrigger.classList.remove("ytc-dropdown-single");
-      }
-    }
     const isBusy = status.status === "fetching" || status.status === "translating";
     const currentEffectiveTarget = resolvedTarget;
     const isSameSelectionAsTranslated = status.status === "ready" && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || status.sourceKey === selectedSubSourceKey) || status.status === "live" && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || !status.sourceKey || status.sourceKey === selectedSubSourceKey);
@@ -9904,16 +8317,6 @@ ${ctxParts.join("\n")}
     const curMode = currentConfig.subtitleDisplayMode || "replace";
     panel.querySelectorAll(".ytc-sub-mode-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-sub-mode") === curMode);
-    });
-    const rawRate = Number(currentConfig.subtitleTtsRate);
-    const curRate = [0.85, 1, 1.25, 1.5].includes(rawRate) ? rawRate : 1;
-    panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.getAttribute("data-rate")) === curRate);
-    });
-    const rawDuck = Number(currentConfig.subtitleTtsDuckVolume);
-    const curDuck = [0, 15, 30, 50].includes(rawDuck) ? rawDuck : 50;
-    panel.querySelectorAll(".ytc-sub-duck-btn").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.getAttribute("data-duck")) === curDuck);
     });
   }
   function bindGlobalMenuDismiss() {
@@ -10403,45 +8806,6 @@ ${ctxParts.join("\n")}
                         <button class="ytc-sub-mode-btn ${currentConfig.subtitleDisplayMode === "dual" ? "active" : ""}" data-sub-mode="dual" data-i18n="sub_mode_dual">Song ngữ</button>
                     </div>
                 </div>
-
-                <div class="ytc-item" id="ytc-row-sub-tts" data-toggle="subtitleTts" data-i18n-title="sub_tts_enable">
-                    <div class="ytc-item-left">
-                        ${TTS_SVG}
-                        <span data-i18n="sub_tts_enable">Lồng tiếng phụ đề (TTS)</span>
-                    </div>
-                    <label class="ytc-switch" for="ytc-chk-sub-tts">
-                        <input type="checkbox" id="ytc-chk-sub-tts" name="subtitleTts" aria-label="Lồng tiếng phụ đề" ${currentConfig.subtitleTts ? "checked" : ""}>
-                        <span class="ytc-slider"></span>
-                    </label>
-                </div>
-
-                <div class="ytc-sub-card ytc-sub-tts-box" id="ytc-sub-tts-box">
-                    <div class="ytc-sub-field">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_voice">Giọng đọc</span>
-                        <button type="button" class="ytc-dropdown-trigger ytc-sub-dropdown-trigger" id="ytc-sub-voice-trigger" aria-haspopup="listbox" aria-expanded="false">
-                            <span class="ytc-sub-dropdown-label" id="ytc-sub-voice-label">${t("sub_tts_voice_auto")}</span>
-                            <span class="ytc-dropdown-arrow">▼</span>
-                        </button>
-                    </div>
-                    <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
-                        <div class="ytc-mode-group">
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.85 ? "active" : ""}" data-rate="0.85">0.85x</button>
-                            <button class="ytc-sub-rate-btn ${![0.85, 1.25, 1.5].includes(Number(currentConfig.subtitleTtsRate)) ? "active" : ""}" data-rate="1">1.0x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.25 ? "active" : ""}" data-rate="1.25">1.25x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.5 ? "active" : ""}" data-rate="1.5">1.5x</button>
-                        </div>
-                    </div>
-                    <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
-                        <div class="ytc-mode-group">
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? "active" : ""}" data-duck="0">0%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 15 ? "active" : ""}" data-duck="15">15%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 30 ? "active" : ""}" data-duck="30">30%</button>
-                            <button class="ytc-sub-duck-btn ${![0, 15, 30].includes(Number(currentConfig.subtitleTtsDuckVolume)) ? "active" : ""}" data-duck="50">50%</button>
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
@@ -10577,7 +8941,6 @@ ${ctxParts.join("\n")}
       };
       bindSubDropdown("ytc-sub-source-trigger", "ytc-sub-source-menu");
       bindSubDropdown("ytc-sub-target-trigger", "ytc-sub-target-menu");
-      bindSubDropdown("ytc-sub-voice-trigger", "ytc-sub-voice-menu");
       const subTranslateBtn = panel.querySelector("#ytc-sub-translate-btn");
       const subStopBtn = panel.querySelector("#ytc-sub-stop-btn");
       if (subTranslateBtn) {
@@ -10606,39 +8969,9 @@ ${ctxParts.join("\n")}
         });
       });
       panel.addEventListener("scroll", () => closeAllFloatingMenus(), { passive: true });
-      panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const rate = parseFloat(btn.getAttribute("data-rate"));
-          currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1;
-          saveConfig(currentConfig);
-          panel.querySelectorAll(".ytc-sub-rate-btn").forEach((b) => b.classList.toggle("active", b === btn));
-          if (currentConfig.subtitleTts) {
-            syncActiveTtsPlaybackRate();
-          }
-        });
-      });
-      panel.querySelectorAll(".ytc-sub-duck-btn").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const duck = parseInt(btn.getAttribute("data-duck"), 10);
-          currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 50;
-          saveConfig(currentConfig);
-          panel.querySelectorAll(".ytc-sub-duck-btn").forEach((b) => b.classList.toggle("active", b === btn));
-          if (currentConfig.subtitleTts) {
-            applyAudioDucking(true);
-          }
-        });
-      });
       onSubtitleStatusChange(() => {
         syncSubtitlesTabUI(panel);
       });
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        try {
-          window.speechSynthesis.addEventListener?.("voiceschanged", () => syncSubtitlesTabUI(panel));
-        } catch (e) {
-        }
-      }
       const aiProviderTrigger = panel.querySelector("#ytc-ai-provider-trigger");
       const aiProviderLabel = panel.querySelector("#ytc-ai-provider-label");
       const aiKeyRow = panel.querySelector("#ytc-ai-key-row");
@@ -10684,7 +9017,6 @@ ${ctxParts.join("\n")}
           item.addEventListener("click", (e) => {
             e.stopPropagation();
             currentConfig.aiProvider = p.id;
-            currentConfig.subtitleTtsVoice = "";
             saveConfig(currentConfig);
             closeAllFloatingMenus();
             if (aiTestBtn) aiTestBtn.classList.remove("is-ok", "is-err");
@@ -10925,9 +9257,6 @@ ${ctxParts.join("\n")}
               }
             }).catch(() => {
             });
-          }
-          if (key === "subtitleTts") {
-            syncNativeCaptionTtsMode();
           }
           if (key === "chatMemoryGc" && checkbox.checked) {
             Promise.resolve().then(() => (init_chatMemoryGc(), chatMemoryGc_exports)).then((m) => {
@@ -11187,7 +9516,6 @@ ${ctxParts.join("\n")}
         "ytc-lang-menu",
         "ytc-sub-source-menu",
         "ytc-sub-target-menu",
-        "ytc-sub-voice-menu",
         "ytc-ai-provider-menu"
       ];
       menuDismissBound = false;
@@ -13142,7 +11470,7 @@ ${ctxParts.join("\n")}
   });
 
   // src/styles.css
-  var styles_default = '/* ==========================================================================\n   YOUTUBE CUSTOMIZER - TẬP HỢP TOÀN BỘ ĐỊNH KIỂU CSS\n   ========================================================================== */\n\n/* --------------------------------------------------------------------------\n   1. LƯỚI VIDEO TRANG CHỦ & FEED: ÉP 3/4/5 CỘT CHUẨN XÁC\n   (Chỉ kích hoạt trên trang Feed / Kênh để không ảnh hưởng trang xem video)\n   -------------------------------------------------------------------------- */\n@media (min-width: 900px) {\n    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 3 !important;\n        --ytd-rich-grid-posts-per-row: 3 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 4 !important;\n        --ytd-rich-grid-posts-per-row: 4 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 5 !important;\n        --ytd-rich-grid-posts-per-row: 5 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    /* Làm phẳng cấu trúc dòng ytd-rich-grid-row và bảo đảm lưới phẳng #contents căn trái chuẩn */\n    html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents {\n        display: flex !important;\n        flex-wrap: wrap !important;\n        justify-content: flex-start !important;\n    }\n\n    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row,\n    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row > #contents {\n        display: flex !important;\n        flex-wrap: wrap !important;\n        justify-content: flex-start !important;\n        width: 100% !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n}\n\n/* --------------------------------------------------------------------------\n   2. KHUNG XEM TRƯỚC INLINE TRÊN FEED (CHỈ ÁP DỤNG TRÊN FEED ĐANG MỞ)\n   -------------------------------------------------------------------------- */\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row {\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row:hover {\n    z-index: 10 !important;\n    position: relative !important;\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer {\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer:hover,\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[is-hovered],\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[has-preview] {\n    z-index: 20 !important;\n    position: relative !important;\n    overflow: visible !important;\n}\n\n/* z-index vừa đủ để preview nổi lên trên thẻ video khi hover, KHÔNG dùng pointer-events: auto toàn cục */\nhtml.ytc-feed-page #preview,\nhtml.ytc-feed-page ytd-rich-grid-renderer #preview,\nhtml.ytc-feed-page ytd-video-preview,\nhtml.ytc-feed-page #video-preview {\n    z-index: 60 !important;\n    overflow: visible !important;\n}\nhtml.ytc-feed-page ytd-video-preview #media-container,\nhtml.ytc-feed-page ytd-video-preview #player-container,\nhtml.ytc-feed-page ytd-moving-thumbnail-renderer,\nhtml.ytc-feed-page #inline-preview-player {\n    z-index: 60 !important;\n}\n\n/* --------------------------------------------------------------------------\n   3. BỘ LỌC NỘI DUNG: SHORTS, CHƠI GAME, HỘI VIÊN, KHÁM PHÁ, CỘNG ĐỒNG, CLEAN SEARCH\n   (Dùng class đánh dấu trực tiếp, tránh style invalidation storm trên DOM lớn)\n   -------------------------------------------------------------------------- */\n.ytc-hide-shorts ytd-rich-section-renderer.ytc-shelf-shorts,\n.ytc-hide-shorts ytd-rich-shelf-renderer[is-shorts],\n.ytc-hide-shorts ytd-reel-shelf-renderer,\n.ytc-hide-shorts ytd-guide-entry-renderer.ytc-guide-shorts,\n.ytc-hide-shorts ytd-mini-guide-entry-renderer.ytc-guide-shorts,\n.ytc-hide-shorts ytd-guide-entry-renderer a[title="Shorts"],\n.ytc-hide-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],\n.ytc-hide-shorts #endpoint[title="Shorts"],\n.ytc-hide-shorts ytd-mealbar-promo-renderer,\n.ytc-hide-shorts ytd-upsell-dialog-renderer {\n    display: none !important;\n}\n\n.ytc-hide-playables ytd-rich-section-renderer.ytc-shelf-playables,\n.ytc-hide-playables ytd-rich-item-renderer.ytc-item-playables,\n.ytc-hide-playables ytd-rich-shelf-renderer[is-mini-game-card-shelf],\n.ytc-hide-playables ytd-guide-entry-renderer.ytc-guide-playables,\n.ytc-hide-playables ytd-mini-guide-entry-renderer.ytc-guide-playables,\n.ytc-hide-playables ytd-guide-entry-renderer a[title*="Chơi game"],\n.ytc-hide-playables ytd-guide-entry-renderer a[title*="Playables"],\n.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Chơi game"],\n.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Playables"],\n.ytc-hide-playables #endpoint[title*="Chơi game"],\n.ytc-hide-playables #endpoint[title*="Playables"] {\n    display: none !important;\n}\n\n.ytc-hide-members ytd-rich-section-renderer.ytc-shelf-members,\n.ytc-hide-members ytd-rich-item-renderer.ytc-item-members,\n.ytc-hide-members ytd-video-renderer.ytc-item-members,\n.ytc-hide-members ytd-compact-video-renderer.ytc-item-members,\n.ytc-hide-members yt-lockup-view-model.ytc-item-members {\n    display: none !important;\n}\n\n/* Ẩn Danh sách kết hợp (Mixes / Radio) và Danh sách phát (Playlists) trên Feed, Tìm kiếm, Gợi ý và Watch page */\n.ytc-hide-mixes ytd-playlist-renderer,\n.ytc-hide-mixes ytd-compact-playlist-renderer,\n.ytc-hide-mixes ytd-radio-renderer,\n.ytc-hide-mixes ytd-compact-radio-renderer,\n.ytc-hide-mixes ytd-grid-radio-renderer,\n.ytc-hide-mixes ytd-rich-item-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-video-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-compact-video-renderer.ytc-item-mix,\n.ytc-hide-mixes yt-lockup-view-model.ytc-item-mix,\n.ytc-hide-mixes #related ytd-compact-radio-renderer,\n.ytc-hide-mixes #related ytd-compact-playlist-renderer,\n.ytc-hide-mixes #playlist.ytc-item-mix,\n.ytc-hide-mixes ytd-playlist-panel-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-rich-section-renderer.ytc-shelf-mix,\n.ytc-hide-mixes ytd-shelf-renderer.ytc-shelf-mix,\n.ytc-hide-mixes yt-chip-cloud-chip-renderer.ytc-chip-mix,\n.ytc-hide-mixes .ytc-item-mix {\n    display: none !important;\n}\n\n.ytc-hide-explore ytd-rich-section-renderer.ytc-shelf-explore {\n    display: none !important;\n}\n\n.ytc-clean-search ytd-ad-slot-renderer,\n.ytc-clean-search ytd-rich-item-renderer.ytc-item-ad,\n.ytc-clean-search ytd-rich-section-renderer.ytc-shelf-ad,\n.ytc-clean-search ytd-video-renderer.ytc-item-ad {\n    display: none !important;\n}\n\n.ytc-hide-community ytd-rich-section-renderer.ytc-shelf-community,\n.ytc-hide-community ytd-rich-item-renderer.ytc-item-community,\n.ytc-hide-community ytd-post-renderer,\n.ytc-hide-community ytd-backstage-post-renderer,\n.ytc-hide-community ytd-backstage-post-thread-renderer,\nhtml.ytc-feed-page ytd-rich-section-renderer.ytc-shelf-empty {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   4. TRÌNH PHÁT VIDEO: THẺ KẾT THÚC, BANNER & LOGO PREMIUM\n   -------------------------------------------------------------------------- */\n/* Tự động tắt ánh sáng gốc của YouTube khi BẬT Ánh sáng phòng (Ambilight) để chống trùng lặp */\nhtml.ytc-ambient-lighting #cinematics,\nhtml.ytc-ambient-lighting ytd-cinematics-renderer,\nhtml.ytc-ambient-lighting .ytp-ambient-mode-rendering-container {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n.ytc-hide-endscreen .ytp-ce-element,\n.ytc-hide-endscreen .ytp-ce-covering-overlay,\n.ytc-hide-endscreen .ytp-ce-element-show,\n.ytc-hide-endscreen .ytp-ce-video,\n.ytc-hide-endscreen .ytp-ce-playlist,\n.ytc-hide-endscreen .ytp-ce-channel,\n.ytc-hide-endscreen .ytp-ce-subscribe,\n.ytc-hide-endscreen .ytp-cards-button,\n.ytc-hide-endscreen .ytp-cards-teaser,\n.ytc-hide-endscreen .ytp-cards-teaser-box,\n.ytc-hide-endscreen .ytp-card {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n/* Ẩn logo hình mờ kênh ở góc dưới bên phải video */\n.ytc-hide-watermark .annotation-type-custom.iv-branding,\n.ytc-hide-watermark .iv-branding,\n.ytc-hide-watermark .ytp-iv-video-content .iv-branding,\n.ytc-hide-watermark .ytp-branding-logo,\n.ytc-hide-watermark .ytp-featured-channel,\n.ytc-hide-watermark .ytp-branding-element {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* Ẩn sản phẩm gắn thẻ (YouTube Shopping / Shopee affiliate / Merch shelf) */\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-shopping-panel"],\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="shopping"],\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="product"],\n.ytc-hide-shopping ytd-merch-shelf-renderer,\n.ytc-hide-shopping ytd-products-shelf-renderer,\n.ytc-hide-shopping ytd-product-shelf-renderer,\n.ytc-hide-shopping .ytp-shopping-button,\n.ytc-hide-shopping .ytp-featured-product-banner,\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="sản phẩm" i],\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="product" i],\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="shopping" i] {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,\n.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,\n.ytc-auto-dismiss ytd-mealbar-promo-renderer,\n.ytc-auto-dismiss yt-mealbar-promo-renderer,\n.ytc-auto-dismiss ytd-upsell-dialog-renderer,\n.ytc-auto-dismiss ytd-single-option-survey-renderer,\n.ytc-auto-dismiss ytd-in-feed-survey-renderer,\n.ytc-auto-dismiss yt-bubble-hint-renderer,\n.ytc-auto-dismiss .ytc-dismissed-toast {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n:root.ytc-premium-logo #start.ytd-masthead ytd-topbar-logo-renderer,\n:root.ytc-premium-logo ytd-topbar-logo-renderer#logo {\n    margin-left: 0 !important;\n    display: flex !important;\n    align-items: center !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo {\n    padding: 18px 4px 18px 16px !important;\n    display: inline-flex !important;\n    align-items: center !important;\n    box-sizing: content-box !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer,\n:root.ytc-premium-logo ytd-yoodle-renderer ytd-logo,\n:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer * {\n    display: none !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo:not(.ytd-yoodle-renderer),\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo[hidden]:not(.ytd-yoodle-renderer),\n:root.ytc-premium-logo ytd-topbar-logo-renderer > #logo > div > ytd-logo {\n    width: 101px !important;\n    min-width: 101px !important;\n    max-width: 101px !important;\n    height: 20px !important;\n    display: flex !important;\n    align-items: center !important;\n    overflow: visible !important;\n    visibility: visible !important;\n    opacity: 1 !important;\n}\n:root.ytc-premium-logo ytd-logo:not(.ytd-yoodle-renderer) > *:not(.custom-premium-logo) {\n    display: none !important;\n}\nytd-logo, ytd-topbar-logo-renderer {\n    overflow: visible !important;\n}\n:root:not(.ytc-premium-logo) .custom-premium-logo {\n    display: none !important;\n}\n:root.ytc-premium-logo .custom-premium-logo {\n    display: flex !important;\n    align-items: center !important;\n    width: 101px !important;\n    height: 20px !important;\n    color: var(--yt-spec-wordmark-text, var(--yt-spec-text-primary, #0f0f0f)) !important;\n    pointer-events: none;\n    visibility: visible !important;\n    opacity: 1 !important;\n}\nhtml:not([dark]).ytc-premium-logo .custom-premium-logo,\nhtml:not([dark]) .custom-premium-logo,\n:root:not([dark]).ytc-premium-logo .custom-premium-logo {\n    color: var(--yt-spec-wordmark-text, #0f0f0f) !important;\n}\nhtml[dark].ytc-premium-logo .custom-premium-logo,\nhtml[dark] .custom-premium-logo,\n:root[dark].ytc-premium-logo .custom-premium-logo {\n    color: var(--yt-spec-wordmark-text, #f1f1f1) !important;\n}\n.custom-premium-logo svg {\n    width: 101px !important;\n    height: 20px !important;\n    fill: currentColor !important;\n}\n.custom-premium-logo svg #youtube-paths_yt19,\n.custom-premium-logo svg #youtube-paths_yt19 path {\n    fill: currentColor !important;\n}\n\n:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code {\n    display: inline-block !important;\n    font-size: 10px !important;\n    font-weight: 400 !important;\n    font-family: "Roboto", "Arial", sans-serif !important;\n    line-height: 10px !important;\n    color: var(--yt-spec-text-secondary, #909090) !important;\n    margin-top: 14px !important;\n    margin-left: 4px !important;\n    margin-right: 0 !important;\n    margin-bottom: 0 !important;\n    align-self: flex-start !important;\n    vertical-align: top !important;\n    position: relative !important;\n    top: 0 !important;\n    left: 0 !important;\n}\nhtml:not([dark]).ytc-premium-logo ytd-topbar-logo-renderer #country-code,\nhtml:not([dark]) ytd-topbar-logo-renderer #country-code {\n    color: var(--yt-spec-text-secondary, #606060) !important;\n}\nhtml[dark].ytc-premium-logo ytd-topbar-logo-renderer #country-code,\nhtml[dark] ytd-topbar-logo-renderer #country-code {\n    color: var(--yt-spec-text-secondary, #909090) !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code:empty {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   5. GIAO DIỆN CÀI ĐẶT: NÚT BÁNH RĂNG & MENU 4 TAB\n   -------------------------------------------------------------------------- */\n#ytc-settings-btn {\n    order: -1 !important;\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    width: 40px;\n    height: 40px;\n    border-radius: 50%;\n    border: none;\n    background: transparent;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    cursor: pointer;\n    margin-right: 8px;\n    flex-shrink: 0;\n    transition: background-color 0.15s, color 0.15s;\n    position: relative;\n}\n#ytc-settings-btn:hover {\n    background-color: rgba(255, 255, 255, 0.1);\n}\n#ytc-settings-btn svg {\n    width: 24px;\n    height: 24px;\n    stroke: currentColor;\n    display: block;\n}\nhtml:not([dark]) #ytc-settings-btn {\n    color: #0f0f0f !important;\n}\nhtml:not([dark]) #ytc-settings-btn svg {\n    stroke: #0f0f0f !important;\n    color: #0f0f0f !important;\n}\nhtml:not([dark]) #ytc-settings-btn:hover {\n    background-color: rgba(0, 0, 0, 0.08);\n}\nhtml[dark] #ytc-settings-btn {\n    color: #f1f1f1 !important;\n}\nhtml[dark] #ytc-settings-btn svg {\n    stroke: #f1f1f1 !important;\n    color: #f1f1f1 !important;\n}\n\n#ytc-settings-panel {\n    position: fixed;\n    width: 380px;\n    max-height: calc(100vh - 80px);\n    overflow-y: auto;\n    background: var(--yt-spec-brand-background-primary, #282828);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    border-radius: 12px;\n    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.4);\n    padding: 12px;\n    z-index: 9999;\n    font-family: "Roboto", "Arial", sans-serif;\n    font-size: 14px;\n    display: none;\n    flex-direction: column;\n    gap: 6px;\n    user-select: none;\n    border: 1px solid rgba(255, 255, 255, 0.1);\n}\n#ytc-settings-panel::-webkit-scrollbar {\n    width: 4px;\n}\n#ytc-settings-panel::-webkit-scrollbar-thumb {\n    background: rgba(255, 255, 255, 0.2);\n    border-radius: 2px;\n}\n#ytc-settings-panel.open {\n    display: flex;\n}\n\n.ytc-header {\n    font-weight: 600;\n    font-size: 15px;\n    padding: 4px 6px 8px 6px;\n    border-bottom: 1px solid rgba(255, 255, 255, 0.1);\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n}\n.ytc-header-badge {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #ff4e45;\n    background: rgba(255, 78, 69, 0.12);\n    border: 1px solid rgba(255, 78, 69, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    flex-shrink: 0;\n}\nhtml:not([dark]) .ytc-header-badge {\n    color: #cc0000;\n    background: rgba(204, 0, 0, 0.08);\n    border-color: rgba(204, 0, 0, 0.25);\n}\n\n.ytc-tabs {\n    display: flex;\n    align-items: center;\n    gap: 3px;\n    background: rgba(255, 255, 255, 0.06);\n    border-radius: 8px;\n    padding: 3px;\n    margin: 4px 0 6px 0;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-tab-btn {\n    flex: 1 1 0px;\n    width: 0;\n    display: inline-flex;\n    flex-direction: column;\n    align-items: center;\n    justify-content: center;\n    gap: 2px;\n    padding: 5px 1px;\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 10px;\n    font-weight: 500;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: background 0.15s ease, color 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n    overflow: hidden;\n}\n.ytc-tab-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-tab-btn.active {\n    background: #f1f1f1;\n    color: #0f0f0f;\n    font-weight: 500;\n}\n.ytc-tab-btn svg {\n    width: 13px;\n    height: 13px;\n    fill: currentColor;\n    flex-shrink: 0;\n}\n.ytc-tab-pane {\n    display: none;\n    flex-direction: column;\n    gap: 4px;\n}\n.ytc-tab-pane.active {\n    display: flex;\n}\n\n.ytc-item {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    padding: 8px 8px;\n    border-radius: 8px;\n    cursor: pointer;\n    transition: background 0.15s;\n}\n.ytc-item:hover {\n    background: rgba(255, 255, 255, 0.08);\n}\n\n.ytc-item-left {\n    display: flex;\n    align-items: center;\n    gap: 12px;\n}\n.ytc-item-left svg {\n    width: 20px;\n    height: 20px;\n    fill: currentColor;\n    opacity: 0.9;\n    flex-shrink: 0;\n}\n.ytc-item-left svg[fill="none"] {\n    fill: none;\n}\n\n.ytc-switch {\n    position: relative;\n    display: inline-block;\n    width: 36px;\n    height: 20px;\n}\n.ytc-switch input {\n    opacity: 0;\n    width: 0;\n    height: 0;\n}\n.ytc-slider {\n    position: absolute;\n    cursor: pointer;\n    top: 0;\n    left: 0;\n    right: 0;\n    bottom: 0;\n    background-color: #606060;\n    border-radius: 20px;\n    transition: background-color 0.2s;\n}\n.ytc-slider:before {\n    position: absolute;\n    content: "";\n    height: 14px;\n    width: 14px;\n    left: 3px;\n    bottom: 3px;\n    background-color: white;\n    border-radius: 50%;\n    transition: transform 0.2s;\n}\n.ytc-switch input:checked + .ytc-slider {\n    background-color: #3ea6ff;\n}\n.ytc-switch input:checked + .ytc-slider:before {\n    transform: translateX(16px);\n}\n\n.ytc-link-badge {\n    display: inline-flex;\n    align-items: center;\n    gap: 4px;\n    padding: 3px 8px;\n    border-radius: 6px;\n    background: rgba(62, 166, 255, 0.12);\n    color: #3ea6ff;\n    font-size: 11.5px;\n    font-weight: 500;\n    transition: all 0.2s ease;\n    border: 1px solid rgba(62, 166, 255, 0.25);\n    user-select: none;\n    flex-shrink: 0;\n}\n.ytc-link-badge svg {\n    flex-shrink: 0;\n}\n.ytc-item:hover .ytc-link-badge {\n    background: #3ea6ff;\n    color: #0f0f0f;\n    border-color: #3ea6ff;\n}\n\n.ytc-cols-group {\n    display: flex;\n    align-items: center;\n    gap: 4px;\n    background: rgba(255, 255, 255, 0.06);\n    padding: 3px;\n    border-radius: 8px;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-col-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 12px;\n    font-weight: 500;\n    padding: 5px 10px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    min-width: 28px;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-col-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-col-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\n.ytc-shortcut-hint {\n    font-size: 12px;\n    color: var(--yt-spec-text-secondary, #aaa);\n    background: rgba(255, 255, 255, 0.04);\n    padding: 8px 10px;\n    border-radius: 6px;\n    line-height: 1.6;\n    margin-top: 4px;\n    border: 1px solid rgba(255, 255, 255, 0.06);\n}\n.ytc-shortcut-hint kbd {\n    background: rgba(255, 255, 255, 0.15);\n    color: var(--yt-spec-text-primary, #fff);\n    padding: 2px 5px;\n    border-radius: 3px;\n    font-family: monospace;\n    font-size: 11px;\n    font-weight: bold;\n}\n\nhtml:not([dark]) #ytc-settings-panel {\n    background: #ffffff;\n    color: #0f0f0f;\n    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.15);\n    border: 1px solid rgba(0, 0, 0, 0.1);\n}\nhtml:not([dark]) .ytc-header {\n    border-bottom: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-tabs {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-tab-btn {\n    color: #606060;\n}\nhtml:not([dark]) .ytc-tab-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-tab-btn.active {\n    background: #0f0f0f;\n    color: #ffffff;\n    font-weight: 500;\n}\nhtml:not([dark]) .ytc-shortcut-hint {\n    background: rgba(0, 0, 0, 0.04);\n    color: #606060;\n    border-color: rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-shortcut-hint kbd {\n    background: rgba(0, 0, 0, 0.1);\n    color: #0f0f0f;\n}\n\n.ytc-divider {\n    height: 1px;\n    background: rgba(255, 255, 255, 0.1);\n    margin: 4px 0;\n}\n\n.ytc-mode-group {\n    display: flex;\n    align-items: center;\n    gap: 4px;\n    background: rgba(255, 255, 255, 0.06);\n    padding: 3px;\n    border-radius: 8px;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-mode-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 12px;\n    font-weight: 500;\n    padding: 5px 9px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-mode-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-mode-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\n/* Định kiểu tường minh cho chế độ Tối (Dark mode) */\nhtml[dark] .ytc-cols-group,\nhtml[dark] .ytc-mode-group {\n    background: rgba(255, 255, 255, 0.06);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\nhtml[dark] .ytc-col-btn,\nhtml[dark] .ytc-mode-btn {\n    color: #aaa;\n    background: transparent;\n}\nhtml[dark] .ytc-col-btn:hover,\nhtml[dark] .ytc-mode-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\nhtml[dark] .ytc-col-btn.active,\nhtml[dark] .ytc-mode-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n}\n\n/* Định kiểu đồng bộ chuẩn xác cho chế độ Sáng (Light mode) */\nhtml:not([dark]) .ytc-cols-group {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-col-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-col-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-col-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\nhtml:not([dark]) .ytc-mode-group {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-mode-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-mode-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-mode-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\n/* Kiểu dáng mục phân giải video (2 tầng & segmented control) */\n.ytc-item-vertical {\n    flex-direction: column !important;\n    align-items: stretch !important;\n    gap: 8px !important;\n}\n.ytc-item-header {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    width: 100%;\n}\n.ytc-quality-badge {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #3ea6ff;\n    background: rgba(62, 166, 255, 0.12);\n    border: 1px solid rgba(62, 166, 255, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    flex-shrink: 0;\n}\nhtml:not([dark]) .ytc-quality-badge {\n    color: #065fd4;\n    background: rgba(6, 95, 212, 0.08);\n    border-color: rgba(6, 95, 212, 0.25);\n}\n.ytc-quality-group {\n    display: flex;\n    width: 100%;\n    gap: 3px;\n    box-sizing: border-box;\n}\n.ytc-quality-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 11px;\n    font-weight: 500;\n    padding: 5px 2px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n    flex: 1;\n    min-width: 0;\n}\n.ytc-quality-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-quality-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\nhtml[dark] .ytc-quality-btn {\n    color: #aaa;\n    background: transparent;\n}\nhtml[dark] .ytc-quality-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\nhtml[dark] .ytc-quality-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n}\n\nhtml:not([dark]) .ytc-quality-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-quality-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-quality-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\n/* Trạng thái vô hiệu hóa của Live Chat row khi video không hỗ trợ chat */\n#ytc-row-chatoverlay.ytc-disabled {\n    opacity: 0.35 !important;\n    pointer-events: none !important;\n    cursor: not-allowed !important;\n}\n/* --------------------------------------------------------------------------\n   FLOATING DROPDOWN MENU (NGÔN NGỮ GIAO DIỆN NỔI TỰ DO NGOÀI KHUNG)\n   -------------------------------------------------------------------------- */\n.ytc-item-lang {\n    position: relative;\n}\n\n.ytc-dropdown {\n    position: relative;\n    user-select: none;\n}\n\n.ytc-dropdown-trigger {\n    display: inline-flex;\n    align-items: center;\n    gap: 6px;\n    padding: 5px 10px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    border-radius: 8px;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 12px;\n    font-weight: 500;\n    font-family: inherit;\n    cursor: pointer;\n    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n    max-width: 175px;\n    outline: none;\n    user-select: none;\n}\n.ytc-dropdown-trigger:hover {\n    background: rgba(255, 255, 255, 0.12);\n    border-color: rgba(255, 255, 255, 0.25);\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);\n}\n.ytc-dropdown-trigger[aria-expanded="true"] {\n    border-color: #3ea6ff;\n    box-shadow: 0 0 0 2px rgba(62, 166, 255, 0.25);\n}\n#ytc-lang-current-label {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n    max-width: 120px;\n}\n.ytc-dropdown-arrow {\n    font-size: 9px;\n    opacity: 0.7;\n    transition: transform 0.2s ease;\n    user-select: none;\n}\n.ytc-dropdown-trigger[aria-expanded="true"] .ytc-dropdown-arrow {\n    transform: rotate(180deg);\n}\n\n/* Floating Menu gắn trực tiếp vào body/documentElement, không bị overflow-y cắt */\n#ytc-lang-menu,\n.ytc-floating-dropdown-menu {\n    position: fixed;\n    display: none;\n    flex-direction: column;\n    min-width: 140px;\n    max-width: 280px;\n    max-height: 240px;\n    overflow-y: auto;\n    background: rgba(36, 36, 36, 0.98);\n    backdrop-filter: blur(20px);\n    -webkit-backdrop-filter: blur(20px);\n    border: 1px solid rgba(255, 255, 255, 0.16);\n    border-radius: 10px;\n    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7);\n    padding: 6px;\n    gap: 2px;\n    z-index: 10000000;\n    user-select: none;\n}\n#ytc-lang-menu.open,\n.ytc-floating-dropdown-menu.open {\n    display: flex;\n    animation: ytc-lang-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);\n}\n@keyframes ytc-lang-pop {\n    0% {\n        opacity: 0;\n        transform: translateY(-4px) scale(0.97);\n    }\n    100% {\n        opacity: 1;\n        transform: translateY(0) scale(1);\n    }\n}\n\n#ytc-lang-menu::-webkit-scrollbar,\n.ytc-floating-dropdown-menu::-webkit-scrollbar {\n    width: 4px;\n}\n#ytc-lang-menu::-webkit-scrollbar-thumb,\n.ytc-floating-dropdown-menu::-webkit-scrollbar-thumb {\n    background: rgba(255, 255, 255, 0.22);\n    border-radius: 2px;\n}\n\n#ytc-lang-menu .ytc-dropdown-item,\n.ytc-floating-dropdown-menu .ytc-dropdown-item {\n    display: flex;\n    align-items: center;\n    flex-shrink: 0;\n    min-height: 28px;\n    padding: 6px 10px;\n    box-sizing: border-box;\n    border-radius: 6px;\n    font-size: 12px;\n    font-weight: 500;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    cursor: pointer;\n    transition: background 0.15s ease, color 0.15s ease;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\n#ytc-lang-menu .ytc-dropdown-item:hover,\n.ytc-floating-dropdown-menu .ytc-dropdown-item:hover {\n    background: rgba(255, 255, 255, 0.08);\n}\n#ytc-lang-menu .ytc-dropdown-item.active,\n.ytc-floating-dropdown-menu .ytc-dropdown-item.active {\n    background: rgba(62, 166, 255, 0.16);\n    color: #3ea6ff;\n    font-weight: 600;\n}\n\n/* Light theme */\nhtml:not([dark]) .ytc-dropdown-trigger {\n    background: #ffffff;\n    border-color: rgba(0, 0, 0, 0.15);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-dropdown-trigger:hover {\n    background: #f8f8f8;\n    border-color: rgba(0, 0, 0, 0.25);\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) #ytc-lang-menu,\nhtml:not([dark]) .ytc-floating-dropdown-menu {\n    background: rgba(255, 255, 255, 0.98);\n    border-color: rgba(0, 0, 0, 0.14);\n    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);\n}\nhtml:not([dark]) #ytc-lang-menu::-webkit-scrollbar-thumb,\nhtml:not([dark]) .ytc-floating-dropdown-menu::-webkit-scrollbar-thumb {\n    background: rgba(0, 0, 0, 0.2);\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item,\nhtml:not([dark]) .ytc-floating-dropdown-menu .ytc-dropdown-item {\n    color: #0f0f0f;\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item:hover,\nhtml:not([dark]) .ytc-floating-dropdown-menu .ytc-dropdown-item:hover {\n    background: rgba(0, 0, 0, 0.05);\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item.active,\nhtml:not([dark]) .ytc-floating-dropdown-menu .ytc-dropdown-item.active {\n    background: rgba(6, 95, 212, 0.08);\n    color: #065fd4;\n}\n\n\n#ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {\n    background: rgba(255, 255, 255, 0.12) !important;\n    color: rgba(255, 255, 255, 0.45) !important;\n    box-shadow: none !important;\n}\nhtml:not([dark]) #ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {\n    background: rgba(0, 0, 0, 0.08) !important;\n    color: rgba(0, 0, 0, 0.38) !important;\n    box-shadow: none !important;\n}\n\nhtml:not([dark]) .ytc-item:hover {\n    background: rgba(0, 0, 0, 0.05);\n}\nhtml:not([dark]) .ytc-divider {\n    background: rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-slider {\n    background-color: #b0b0b0;\n}\nhtml:not([dark]) .ytc-slider:before {\n    background-color: #ffffff;\n}\nhtml:not([dark]) .ytc-switch input:checked + .ytc-slider {\n    background-color: #065fd4;\n}\n\n/* --------------------------------------------------------------------------\n   CHAT OVERLAY TRÊN VIDEO (DANMAKU & STREAMER BOX)\n   -------------------------------------------------------------------------- */\n#ytc-danmaku-container {\n    position: absolute;\n    inset: 0;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none;\n    overflow: hidden;\n    z-index: 35 !important;\n    container-type: inline-size;\n    transition: opacity 0.3s ease;\n    display: none;\n}\n\n.ytc-danmaku-item {\n    position: absolute;\n    left: 100%;\n    white-space: nowrap;\n    font-family: "YouTube Noto", Roboto, Arial, sans-serif !important;\n    font-weight: 700;\n    font-size: 18px;\n    line-height: 1.3;\n    color: #ffffff;\n    text-shadow:\n        1px 1px 2px #000,\n        -1px -1px 2px #000,\n        1px -1px 2px #000,\n        -1px 1px 2px #000,\n        0 0 4px #000;\n    will-change: transform;\n    animation: ytc-danmaku-slide 8.5s linear forwards;\n    display: flex;\n    align-items: center;\n    gap: 6px;\n    pointer-events: none;\n}\n\n@keyframes ytc-danmaku-slide {\n    from {\n        transform: translateX(0);\n    }\n    to {\n        transform: translateX(calc(-100% - 100cqi));\n    }\n}\n\n@supports not (container-type: inline-size) {\n    @keyframes ytc-danmaku-slide {\n        from {\n            transform: translateX(0);\n        }\n        to {\n            transform: translateX(calc(-100% - 100vw));\n        }\n    }\n}\n\n.ytc-chat-author {\n    color: #9ab4c7;\n    font-weight: 600;\n    flex-shrink: 0;\n}\n.ytc-chat-author.mod,\n.ytc-chat-text.mod {\n    color: #3ea6ff !important;\n}\n.ytc-chat-author.member,\n.ytc-chat-text.member {\n    color: #2ba640 !important;\n}\n.ytc-chat-author.owner,\n.ytc-chat-text.owner {\n    color: #ffd600 !important;\n}\n\n.ytc-chat-text {\n    color: #ffffff !important;\n    font-weight: 500;\n}\n\n.ytc-danmaku-item img,\n.ytc-danmaku-item .ytc-chat-text img,\n.ytc-danmaku-item img.emoji,\n.ytc-danmaku-item img.yt-emoji,\n.ytc-danmaku-item .emoji {\n    max-height: 22px !important;\n    max-width: 28px !important;\n    width: auto !important;\n    height: auto !important;\n    vertical-align: -3px !important;\n    margin: 0 2px !important;\n    display: inline-block !important;\n    object-fit: contain !important;\n}\n\n/* ĐIỀU KHIỂN HIỂN THỊ THEO TRẠNG THÁI CONFIG */\nhtml[data-ytc-chat="danmaku"] #ytc-danmaku-container,\nbody[data-ytc-chat="danmaku"] #ytc-danmaku-container {\n    display: block !important;\n}\n\nhtml[data-ytc-chat="streamer"] #ytc-streamer-box,\nbody[data-ytc-chat="streamer"] #ytc-streamer-box {\n    display: flex !important;\n}\n\nhtml[data-ytc-chat="off"] #ytc-danmaku-container,\nbody[data-ytc-chat="off"] #ytc-danmaku-container,\nhtml[data-ytc-chat="streamer"] #ytc-danmaku-container,\nbody[data-ytc-chat="streamer"] #ytc-danmaku-container {\n    display: none !important;\n}\n\nhtml[data-ytc-chat="off"] #ytc-streamer-box,\nbody[data-ytc-chat="off"] #ytc-streamer-box,\nhtml[data-ytc-chat="danmaku"] #ytc-streamer-box,\nbody[data-ytc-chat="danmaku"] #ytc-streamer-box {\n    display: none !important;\n}\n\n/* ==========================================================================\n   TAB PHỤ ĐỀ (DỊCH FULL VIDEO, LIVE & LỒNG TIẾNG)\n   ========================================================================== */\n.ytc-sub-card {\n    display: flex;\n    flex-direction: column;\n    gap: 8px;\n    padding: 10px;\n    border-radius: 10px;\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    margin: 2px 0 4px;\n}\nhtml:not([dark]) .ytc-sub-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.08);\n}\n.ytc-sub-field {\n    display: flex;\n    flex-direction: column;\n    gap: 4px;\n}\n.ytc-sub-label {\n    font-size: 11.5px;\n    color: #aaa;\n    font-weight: 500;\n}\nhtml:not([dark]) .ytc-sub-label {\n    color: #606060;\n}\n.ytc-sub-select {\n    width: 100%;\n    padding: 6px 8px;\n    border-radius: 7px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.12);\n    color: #f1f1f1;\n    font-size: 12px;\n    outline: none;\n    cursor: pointer;\n}\n.ytc-sub-select option {\n    background: #212121;\n    color: #f1f1f1;\n}\nhtml:not([dark]) .ytc-sub-select {\n    background: #fff;\n    border-color: rgba(0, 0, 0, 0.16);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-sub-select option {\n    background: #fff;\n    color: #0f0f0f;\n}\n.ytc-sub-actions {\n    display: flex;\n    gap: 6px;\n}\n.ytc-sub-primary-btn {\n    flex: 1;\n    padding: 7px 10px;\n    border-radius: 7px;\n    border: none;\n    background: #3ea6ff;\n    color: #0f0f0f;\n    font-size: 12px;\n    font-weight: 600;\n    cursor: pointer;\n    transition: opacity 0.15s ease;\n}\n.ytc-sub-primary-btn:hover {\n    opacity: 0.9;\n}\n.ytc-sub-primary-btn:disabled {\n    opacity: 0.55;\n    cursor: not-allowed;\n}\n.ytc-sub-primary-btn.is-ready {\n    background: #2ea043;\n    color: #fff;\n}\n.ytc-sub-primary-btn.is-error {\n    background: #e53935;\n    color: #fff;\n}\n.ytc-sub-stop-btn {\n    padding: 7px 12px;\n    border-radius: 7px;\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    background: rgba(255, 255, 255, 0.06);\n    color: #f1f1f1;\n    font-size: 12px;\n    font-weight: 500;\n    cursor: pointer;\n}\nhtml:not([dark]) .ytc-sub-stop-btn {\n    background: rgba(0, 0, 0, 0.05);\n    border-color: rgba(0, 0, 0, 0.15);\n    color: #0f0f0f;\n}\n.ytc-sub-status {\n    font-size: 11px;\n    color: #aaa;\n    line-height: 1.4;\n}\n.ytc-sub-status.is-ready {\n    color: #3fb950;\n}\n.ytc-sub-status.is-error {\n    color: #ff6b6b;\n}\n.ytc-sub-inline-row {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 8px;\n}\n.ytc-sub-mode-btn,\n.ytc-sub-rate-btn,\n.ytc-sub-duck-btn {\n    padding: 4px 7px;\n    border: none;\n    border-radius: 5px;\n    background: transparent;\n    color: #aaa;\n    font-size: 11px;\n    font-weight: 500;\n    cursor: pointer;\n}\n.ytc-sub-mode-btn.active,\n.ytc-sub-rate-btn.active,\n.ytc-sub-duck-btn.active {\n    background: #3ea6ff;\n    color: #0f0f0f;\n    font-weight: 600;\n}\n\n.ytc-sub-card.ytc-disabled,\n#ytc-row-sub-mode.ytc-disabled,\n#ytc-row-sub-tts.ytc-disabled {\n    opacity: 0.42 !important;\n    pointer-events: none !important;\n    user-select: none;\n}\n.ytc-sub-dropdown-trigger {\n    width: 100%;\n    max-width: none !important;\n    justify-content: space-between !important;\n    padding: 6px 10px !important;\n}\n.ytc-sub-dropdown-label {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n}\n.ytc-dropdown-trigger.ytc-dropdown-single {\n    cursor: default !important;\n    opacity: 0.85;\n    pointer-events: none;\n}\n.ytc-dropdown-trigger.ytc-dropdown-single .ytc-dropdown-arrow {\n    display: none !important;\n}\n.ytc-sub-status:empty {\n    display: none;\n}\n.ytc-sub-overlay {\n    position: absolute !important;\n    inset: 0 !important;\n    pointer-events: none !important;\n    z-index: 35 !important;\n}\n.ytc-sub-overlay .ytc-sub-window {\n    position: absolute !important;\n    left: 50% !important;\n    bottom: 9% !important;\n    transform: translateX(-50%) !important;\n    width: max-content !important;\n    max-width: 86% !important;\n    text-align: center !important;\n    pointer-events: none !important;\n    overflow: visible !important;\n    margin: 0 !important;\n}\n.ytc-sub-overlay .ytc-sub-seg {\n    padding: 0.1em 0.38em !important;\n    border-radius: 4px !important;\n    line-height: 1.35 !important;\n}\n.ytc-sub-overlay .ytc-sub-orig-line {\n    margin-bottom: 4px !important;\n}\n\n/* Khi đang hiển thị phụ đề dịch chuẩn YouTube: ẩn dòng gốc YouTube, giữ nguyên overlay phụ đề dịch trong #movie_player */\n#movie_player.ytc-sub-override-native .ytp-caption-window-container:not(.ytc-sub-overlay),\n#movie_player .ytp-caption-window-container.ytc-sub-override-native:not(.ytc-sub-overlay) .caption-window:not(.ytc-sub-window) {\n    display: none !important;\n}\n\n/* ==========================================================================\n   QUẢN LÝ KHUNG LIVE CHAT GỐC KHI BẬT OVERLAY\n   - Nếu Chat gốc BẬT: Giữ nguyên cho người dùng chat và hiển thị tự nhiên.\n   - Nếu Chat gốc TẮT (mặc định tắt hoặc người dùng ẩn):\n     + Chưa phóng to: Ẩn gọn off-screen để script lấy data ngầm.\n     + Phóng to Fullscreen: Ẩn triệt để panel bên phải & PHÓNG TO KHUNG VIDEO 100% FULL MÀN HÌNH.\n   ========================================================================== */\n\n/* 1. Giao diện thường & Toàn màn hình:\n   Để YouTube tự quản lý bảng Live Chat / Bình luận / Mô tả gốc hoàn toàn tự nhiên.\n   Script không bao giờ ẩn #panels-full-bleed-container hay ép display:none lên #chatframe để tránh khung đen khi Fullscreen. */\n\n\n\n/* Đảm bảo nút Live Chat trên thanh điều khiển YouTube player luôn bấm được */\n.ytp-live-chat-button,\n.ytp-chat-button,\n#chat-container [aria-label*="chat" i],\nytd-live-chat-frame [aria-label*="chat" i] {\n    pointer-events: auto !important;\n    cursor: pointer !important;\n}\n\n\n/* ==========================================================================\n   TÍNH NĂNG ẨN BIỂU TƯỢNG CẢM XÚC TRONG LIVE CHAT (hideChatEmojis)\n   - Ẩn hoàn toàn thẻ ảnh emoji/sticker trong khung chat gốc\n   - Ẩn hoàn toàn các bình luận chỉ chứa icon/emoji không có chữ\n   ========================================================================== */\nhtml.ytc-hide-chat-emojis img.emoji,\nbody.ytc-hide-chat-emojis img.emoji,\nhtml.ytc-hide-chat-emojis img.yt-emoji,\nbody.ytc-hide-chat-emojis img.yt-emoji,\nhtml.ytc-hide-chat-emojis .emoji,\nbody.ytc-hide-chat-emojis .emoji,\nhtml.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer,\nbody.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer {\n    display: none !important;\n}\n\nhtml.ytc-hide-chat-emojis .ytc-emoji-only-msg,\nbody.ytc-hide-chat-emojis .ytc-emoji-only-msg {\n    display: none !important;\n}\n\n/* ==========================================================================\n   SPONSORBLOCK TIMELINE MARKERS (VẠCH VÀNG TRÊN THANH TUA VIDEO)\n   ========================================================================== */\n#movie_player .ytp-progress-bar .ytc-sb-bar {\n    position: absolute !important;\n    left: 0 !important;\n    right: 0 !important;\n    bottom: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none !important;\n    z-index: 39 !important;\n    transform-origin: center bottom !important;\n    transform: scaleY(0.6) !important;\n    transition: transform 0.1s cubic-bezier(0.4, 0, 1, 1) !important;\n    overflow: hidden !important;\n}\n\n#movie_player .ytp-progress-bar-container:hover .ytc-sb-bar,\n#movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytc-sb-bar,\n#movie_player .ytp-drag .ytc-sb-bar {\n    transform: scaleY(1) !important;\n}\n\n#movie_player .ytc-sb-segment {\n    position: absolute !important;\n    top: 0 !important;\n    bottom: 0 !important;\n    height: 100% !important;\n    background: #ffd600 !important;\n    box-shadow: 0 0 4px rgba(255, 214, 0, 0.55) !important;\n    border-radius: 1px !important;\n    pointer-events: none !important;\n}\n\n/* Trạng thái disabled cho các mục không hỗ trợ trong menu */\n.ytc-item.ytc-disabled {\n    opacity: 0.55;\n}\n\n.ytc-item.ytc-disabled .ytc-mode-btn:not([data-overlay="off"]) {\n    cursor: not-allowed !important;\n    opacity: 0.45;\n    pointer-events: auto !important;\n}\n\n\n\n/* KHUNG LIVE CHAT BOX (NỀN TRONG SUỐT HUD OVERLAY CHO STREAMER) */\n#ytc-streamer-box {\n    position: absolute;\n    width: 320px;\n    min-height: 120px;\n    max-height: 80%;\n    background: transparent !important;\n    backdrop-filter: none !important;\n    border: none !important;\n    box-shadow: none !important;\n    border-radius: 6px;\n    z-index: 38 !important;\n    overflow: hidden;\n    display: flex;\n    flex-direction: column;\n    pointer-events: auto;\n    box-sizing: border-box;\n    transition: background-color 0.2s ease, box-shadow 0.2s ease, border 0.2s ease;\n    user-select: none;\n}\n\n#ytc-streamer-box.ytc-dragging {\n    transition: none !important;\n    will-change: left, top;\n    user-select: none !important;\n}\n\n#ytc-streamer-box:hover,\n#ytc-streamer-box.ytc-box-initial,\n#ytc-streamer-box.ytc-dragging {\n    background: rgba(0, 0, 0, 0.45) !important;\n    backdrop-filter: blur(4px) !important;\n    border: 1px dashed rgba(255, 255, 255, 0.35) !important;\n    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;\n}\n\n.ytc-box-header {\n    height: 24px;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    padding: 2px 6px;\n    background: rgba(0, 0, 0, 0.75);\n    color: #eee;\n    font-size: 11px;\n    font-weight: 600;\n    cursor: move;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.2s ease;\n    flex-shrink: 0;\n    border-top-left-radius: 6px;\n    border-top-right-radius: 6px;\n}\n\n.ytc-box-title {\n    display: flex;\n    align-items: center;\n    gap: 5px;\n    font-size: 11px;\n    font-weight: 600;\n    color: #fff;\n    user-select: none;\n    letter-spacing: 0.2px;\n}\n\n.ytc-box-title svg {\n    flex-shrink: 0;\n    opacity: 0.9;\n}\n\n.ytc-box-close {\n    background: transparent !important;\n    border: none !important;\n    color: rgba(255, 255, 255, 0.7) !important;\n    cursor: pointer !important;\n    width: 20px !important;\n    height: 20px !important;\n    padding: 0 !important;\n    margin: 0 !important;\n    border-radius: 4px !important;\n    display: flex !important;\n    align-items: center !important;\n    justify-content: center !important;\n    transition: background 0.15s ease, color 0.15s ease !important;\n    outline: none !important;\n    box-shadow: none !important;\n}\n\n.ytc-box-close:hover {\n    background: rgba(255, 255, 255, 0.2) !important;\n    color: #fff !important;\n}\n\n.ytc-box-close svg {\n    display: block;\n}\n\n#ytc-streamer-box:hover .ytc-box-header,\n#ytc-streamer-box.ytc-box-initial .ytc-box-header,\n#ytc-streamer-box.ytc-dragging .ytc-box-header {\n    opacity: 1 !important;\n    pointer-events: auto !important;\n}\n\n#ytc-streamer-box:hover .ytc-box-resize,\n#ytc-streamer-box.ytc-box-initial .ytc-box-resize,\n#ytc-streamer-box.ytc-dragging .ytc-box-resize {\n    opacity: 1 !important;\n    pointer-events: auto !important;\n}\n\n.ytc-box-messages {\n    flex: 1;\n    overflow-y: hidden;\n    display: flex;\n    flex-direction: column;\n    justify-content: flex-end;\n    gap: 3px;\n    padding: 2px 4px;\n    pointer-events: none;\n}\n\n.ytc-box-item {\n    display: flex;\n    align-items: flex-start;\n    flex-shrink: 0 !important;\n    flex-grow: 0 !important;\n    width: 100%;\n    box-sizing: border-box;\n    height: auto !important;\n    min-height: min-content !important;\n    gap: 3px;\n    font-size: 10px;\n    line-height: 1.35;\n    color: #fff;\n    text-shadow:\n        1px 1px 2px #000,\n        -1px -1px 2px #000,\n        1px -1px 2px #000,\n        -1px 1px 2px #000,\n        0 0 3px #000;\n    animation: ytc-fade-in 0.12s ease-out;\n    word-break: break-word;\n    overflow-wrap: break-word;\n}\n\n.ytc-box-avatar {\n    width: 10px;\n    height: 10px;\n    border-radius: 50%;\n    flex-shrink: 0;\n    margin-top: 2px;\n}\n\n.ytc-box-content {\n    flex: 1;\n    min-width: 0;\n    word-break: break-word;\n    overflow-wrap: break-word;\n    line-height: 1.35;\n}\n\n#ytc-streamer-box .ytc-chat-author {\n    color: #b5b5b5 !important;\n    font-weight: 700 !important;\n    flex-shrink: 0;\n}\n#ytc-streamer-box .ytc-chat-author.mod {\n    color: #3ea6ff !important;\n    font-weight: 700 !important;\n}\n#ytc-streamer-box .ytc-chat-author.member {\n    color: #2ba640 !important;\n    font-weight: 700 !important;\n}\n#ytc-streamer-box .ytc-chat-author.owner {\n    color: #ffd600 !important;\n    font-weight: 700 !important;\n}\n\n#ytc-streamer-box .ytc-chat-text {\n    color: #ffffff !important;\n    font-weight: 700 !important;\n}\n\n/* THU NHỎ ICON EMOJI VÀ BADGE BẰNG CỠ CHỮ CHỈ ÁP DỤNG CHO KHUNG NỔI STREAMER */\n#ytc-streamer-box .ytc-box-content img,\n#ytc-streamer-box .ytc-box-item img,\n#ytc-streamer-box img.emoji,\n#ytc-streamer-box img.yt-emoji,\n#ytc-streamer-box .emoji {\n    max-height: 10px !important;\n    width: auto !important;\n    max-width: 12px !important;\n    height: auto !important;\n    vertical-align: -1px !important;\n    display: inline-block !important;\n    object-fit: contain !important;\n    margin: 0 1px !important;\n}\n\n.ytc-box-badge {\n    display: inline-flex;\n    align-items: center;\n    vertical-align: -1px;\n    margin: 0 2px;\n}\n.ytc-box-badge.ytc-badge-mod,\n.ytc-box-badge.ytc-badge-owner {\n    display: inline-flex !important;\n    align-items: center !important;\n    justify-content: center !important;\n    vertical-align: -1px !important;\n    margin: 0 1px !important;\n}\n.ytc-box-badge svg.ytc-mod-icon,\n.ytc-badge-mod,\n.ytc-mod-icon {\n    display: inline-block !important;\n    width: 10px !important;\n    height: 10px !important;\n    fill: #3ea6ff !important;\n    vertical-align: -1px !important;\n}\n.ytc-box-badge svg.ytc-owner-icon,\n.ytc-badge-owner,\n.ytc-owner-icon {\n    display: inline-block !important;\n    width: 10px !important;\n    height: 10px !important;\n    fill: #ffd600 !important;\n    vertical-align: -1px !important;\n}\n.ytc-box-badge img {\n    width: 10px !important;\n    height: 10px !important;\n    max-width: 10px !important;\n    max-height: 10px !important;\n    display: inline-block !important;\n    vertical-align: -1px !important;\n    object-fit: contain !important;\n}\n\n.ytc-box-resize {\n    position: absolute;\n    right: 2px;\n    bottom: 2px;\n    width: 10px;\n    height: 10px;\n    cursor: nwse-resize;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.2s ease;\n    border-right: 2px solid rgba(255, 255, 255, 0.6);\n    border-bottom: 2px solid rgba(255, 255, 255, 0.6);\n}\n\n#ytc-streamer-box:hover .ytc-box-resize,\n#ytc-streamer-box.ytc-box-initial .ytc-box-resize {\n    opacity: 1;\n    pointer-events: auto;\n}\n\n/* HIỆU ỨNG XUẤT HIỆN MƯỢT MÀ, KHÔNG DÙNG TRANSLATE-Y GÂY GIẬT LAG KHUNG HÌNH */\n@keyframes ytc-fade-in {\n    from { opacity: 0; }\n    to { opacity: 1; }\n}\n\n/* TỰ ĐỘNG CÂN ĐỐI TỶ LỆ KÍCH THƯỚC CHỮ KHI PHÓNG TO TOÀN MÀN HÌNH (FULLSCREEN / ZOOM) */\n.ytp-fullscreen .ytc-danmaku-item {\n    font-size: 25px !important;\n}\n.ytp-fullscreen .ytc-danmaku-item img,\n.ytp-fullscreen .ytc-danmaku-item .ytc-chat-text img,\n.ytp-fullscreen .ytc-danmaku-item img.emoji,\n.ytp-fullscreen .ytc-danmaku-item img.yt-emoji,\n.ytp-fullscreen .ytc-danmaku-item .emoji {\n    max-height: 28px !important;\n    max-width: 36px !important;\n    vertical-align: -4px !important;\n}\n\n/* ==========================================================================\n   ONBOARDING TOOLTIP KHI CÀI ĐẶT LẦN ĐẦU (FIRST-TIME USER EXPERIENCE)\n   ========================================================================== */\n#ytc-onboarding-tip {\n    position: fixed;\n    z-index: 100000;\n    width: 280px;\n    background: #18181b;\n    border: 1px solid rgba(255, 0, 51, 0.6);\n    border-radius: 10px;\n    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);\n    color: #fff;\n    padding: 12px 14px;\n    font-family: Roboto, Arial, sans-serif;\n    user-select: none;\n    box-sizing: border-box;\n    animation: ytc-fade-in 0.12s ease-out;\n}\n\n.ytc-onboarding-arrow {\n    position: absolute;\n    top: -6px;\n    right: 18px;\n    width: 10px;\n    height: 10px;\n    background: #18181b;\n    border-left: 1px solid rgba(255, 0, 51, 0.6);\n    border-top: 1px solid rgba(255, 0, 51, 0.6);\n    transform: rotate(45deg);\n}\n\n.ytc-onboarding-header {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    margin-bottom: 6px;\n}\n\n.ytc-onboarding-badge {\n    font-size: 10px;\n    font-weight: 700;\n    background: #ff0033;\n    color: #fff;\n    padding: 2px 6px;\n    border-radius: 4px;\n    letter-spacing: 0.5px;\n}\n\n.ytc-onboarding-close {\n    background: transparent;\n    border: none;\n    color: #aaa;\n    font-size: 13px;\n    cursor: pointer;\n    padding: 2px 4px;\n    line-height: 1;\n    border-radius: 4px;\n    transition: color 0.1s;\n}\n.ytc-onboarding-close:hover {\n    color: #fff;\n}\n\n.ytc-onboarding-title {\n    font-size: 13px;\n    font-weight: 700;\n    color: #fff;\n    line-height: 1.35;\n    margin-bottom: 4px;\n}\n\n.ytc-onboarding-desc {\n    font-size: 11.5px;\n    color: #ccc;\n    line-height: 1.4;\n    margin-bottom: 10px;\n}\n\n.ytc-onboarding-footer {\n    display: flex;\n    justify-content: flex-end;\n}\n\n.ytc-onboarding-btn {\n    background: #ff0033;\n    color: #fff;\n    border: none;\n    padding: 5px 14px;\n    font-size: 11.5px;\n    font-weight: 600;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: background-color 0.15s;\n}\n.ytc-onboarding-btn:hover {\n    background: #cc0029;\n}\n\n/* --------------------------------------------------------------------------\n   CHẾ ĐỘ CHỈ PHÁT ÂM THANH (RADIO / AUDIO ONLY)\n   -------------------------------------------------------------------------- */\nhtml.ytc-audio-only #movie_player video,\nbody.ytc-audio-only #movie_player video {\n    opacity: 0 !important;\n    pointer-events: auto !important;\n}\n\n#ytc-audio-only-badge {\n    position: absolute;\n    top: 50%;\n    left: 50%;\n    transform: translate(-50%, -50%);\n    text-align: center;\n    pointer-events: none;\n    user-select: none;\n    z-index: 30;\n    font-family: "YouTube Sans", Roboto, sans-serif;\n    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);\n    width: 88%;\n    padding: 0 8px;\n    box-sizing: border-box;\n    container-type: inline-size;\n}\n\n.ytc-audio-badge-title {\n    color: #ffffff;\n    font-size: clamp(12px, 3.4cqi, 26px);\n    font-weight: 600;\n    letter-spacing: 0.3px;\n    line-height: 1.3;\n    word-break: break-word;\n}\n\n.ytc-audio-badge-sub {\n    color: rgba(255, 255, 255, 0.65);\n    font-size: clamp(10px, 2cqi, 16px);\n    font-weight: 400;\n    margin-top: clamp(4px, 0.9cqi, 10px);\n    line-height: 1.35;\n}\n\n#movie_player.ytp-player-minimized .ytc-audio-badge-title,\nytd-miniplayer #ytc-audio-only-badge .ytc-audio-badge-title {\n    font-size: 13px;\n}\n\n#movie_player.ytp-player-minimized .ytc-audio-badge-sub,\nytd-miniplayer #ytc-audio-only-badge .ytc-audio-badge-sub {\n    font-size: 10.5px;\n    margin-top: 4px;\n}\n\n/* --------------------------------------------------------------------------\n   TẮT CHIA ĐOẠN VIDEO (DISABLE CHAPTERS & SEAMLESS PROGRESS BAR / HEATMAP)\n   -------------------------------------------------------------------------- */\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-container,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-container,\nhtml.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,\nbody.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy {\n    display: none !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] {\n    margin-right: 0 !important;\n    padding-right: 4px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list {\n    margin-right: -4px !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] {\n    margin-right: 0 !important;\n    padding-right: 3px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list {\n    margin-right: -3px !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] {\n    margin-right: 0 !important;\n    padding-right: 2px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list {\n    margin-right: -2px !important;\n}\n\n/* Chặn nổi bật từng đoạn chapter / từng đoạn sóng heatmap khi di chuột */\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,\nhtml.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nhtml.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect {\n    transform: none !important;\n    bottom: 0 !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,\nhtml.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,\nhtml.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list {\n    transform: scaleY(1) !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,\nbody.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,\nhtml.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover,\nbody.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover {\n    bottom: 0 !important;\n}\n\nhtml.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg,\nbody.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg {\n    outline: none !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap),\nbody.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap) {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   TAB 5: THÔNG TIN, NHÀ PHÁT TRIỂN & ỦNG HỘ\n   -------------------------------------------------------------------------- */\n.ytc-item-text-group {\n    display: flex;\n    flex-direction: column;\n    gap: 2px;\n    text-align: left;\n    min-width: 0;\n}\n.ytc-item-main-text {\n    font-size: 13.5px;\n    font-weight: 500;\n    color: inherit;\n    line-height: 1.2;\n}\n.ytc-item-sub-text {\n    font-size: 11px;\n    color: #888;\n    line-height: 1.2;\n}\nhtml:not([dark]) .ytc-item-sub-text {\n    color: #606060;\n}\n\n.ytc-info-card {\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    border-radius: 8px;\n    padding: 8px 10px;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 8px;\n    margin-top: 4px;\n}\nhtml:not([dark]) .ytc-info-card {\n    background: rgba(0, 0, 0, 0.02);\n    border-color: rgba(0, 0, 0, 0.08);\n}\n.ytc-info-title-wrap {\n    display: flex;\n    align-items: center;\n    gap: 6px;\n    min-width: 0;\n}\n.ytc-info-title {\n    font-weight: 600;\n    font-size: 13.5px;\n    white-space: nowrap;\n}\n.ytc-info-version {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #ff4e45;\n    background: rgba(255, 78, 69, 0.12);\n    border: 1px solid rgba(255, 78, 69, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    white-space: nowrap;\n}\nhtml:not([dark]) .ytc-info-version {\n    color: #cc0000;\n    background: rgba(204, 0, 0, 0.08);\n    border-color: rgba(204, 0, 0, 0.25);\n}\n.ytc-update-btn {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: 5px;\n    padding: 5px 10px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.12);\n    color: #eee;\n    border-radius: 6px;\n    font-size: 11.5px;\n    font-weight: 500;\n    cursor: pointer;\n    transition: all 0.2s ease;\n    white-space: nowrap;\n    flex-shrink: 0;\n}\n.ytc-update-btn:hover {\n    background: rgba(255, 255, 255, 0.15);\n    color: #fff;\n    border-color: rgba(255, 255, 255, 0.2);\n}\n.ytc-update-btn svg {\n    width: 13px;\n    height: 13px;\n    fill: currentColor;\n    flex-shrink: 0;\n}\n.ytc-update-btn.ytc-btn-loading {\n    opacity: 0.8;\n    cursor: wait;\n}\n.ytc-update-btn.ytc-btn-success {\n    background: rgba(46, 204, 113, 0.15) !important;\n    color: #2ecc71 !important;\n    border-color: rgba(46, 204, 113, 0.35) !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-success {\n    background: rgba(39, 174, 96, 0.1) !important;\n    color: #27ae60 !important;\n    border-color: rgba(39, 174, 96, 0.3) !important;\n}\n.ytc-update-btn.ytc-btn-has-update {\n    background: rgba(62, 166, 255, 0.12) !important;\n    color: #3ea6ff !important;\n    border: 1px solid rgba(62, 166, 255, 0.25) !important;\n    cursor: pointer !important;\n}\n.ytc-update-btn.ytc-btn-has-update:hover {\n    background: #3ea6ff !important;\n    color: #0f0f0f !important;\n    border-color: #3ea6ff !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-has-update {\n    background: rgba(6, 95, 212, 0.08) !important;\n    color: #065fd4 !important;\n    border-color: rgba(6, 95, 212, 0.25) !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-has-update:hover {\n    background: #065fd4 !important;\n    color: #ffffff !important;\n    border-color: #065fd4 !important;\n}\nhtml:not([dark]) .ytc-update-btn {\n    background: rgba(0, 0, 0, 0.05);\n    border-color: rgba(0, 0, 0, 0.1);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-update-btn:hover {\n    background: rgba(0, 0, 0, 0.1);\n}\n\n/* ==========================================================================\n   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) TỰ ĐỘNG TỐI ƯU\n   ========================================================================== */\n/* ==========================================================================\n   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) FULL-SCREEN CINEMA\n   - 4-Border Edge Bleeding: Khung màu ăn khớp 100% mép viền video tiếp giáp\n   - Vertical Glow Columns: Dải màu dọc lan sâu xuống giữa trang (chuẩn Ảnh 4)\n   - Zero Horizontal Scrollbar: Triệt tiêu hoàn toàn thanh cuộn ngang\n   - Masthead Translucent: Trong suốt xuyên thấu ở đỉnh trang, đen lại khi cuộn\n   - OLED Depth Shadow & Glass UI: Giao diện kính mờ sang trọng, video nổi bật\n   ========================================================================== */\n\n/* Chỉ chống tràn ngang khi bật Ambilight để không ép layout root toàn cục */\nhtml.ytc-ambient-lighting,\nhtml.ytc-ambient-lighting body {\n    overflow-x: clip !important;\n}\n\nhtml.ytc-ambient-lighting ytd-app,\nhtml.ytc-ambient-lighting #page-manager,\nhtml.ytc-ambient-lighting ytd-watch-flexy {\n    overflow-x: clip !important;\n    max-width: 100% !important;\n}\n\n/* Khi tính năng TẮT (không có class ytc-ambient-lighting): Triệt tiêu 100% hiển thị Ambilight */\nhtml:not(.ytc-ambient-lighting) #ytc-ambient-wrapper,\nbody:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {\n    display: none !important;\n    opacity: 0 !important;\n    visibility: hidden !important;\n    pointer-events: none !important;\n}\n\n#ytc-ambient-wrapper {\n    position: absolute !important;\n    top: -56px !important;\n    left: 0 !important;\n    right: 0 !important;\n    width: 100% !important;\n    height: 1150px !important;\n    pointer-events: none !important;\n    z-index: 0 !important;\n    overflow: hidden !important;\n    contain: paint !important;\n    opacity: 0;\n    transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);\n}\n\nhtml.ytc-ambient-lighting #ytc-ambient-wrapper.ytc-ambient-active {\n    opacity: 1;\n}\n\n/* Lớp Canvas Ambilight: Canvas đã làm mờ trước ở độ phân giải nhỏ để GPU chỉ scale nhẹ */\n#ytc-ambient-spread-canvas {\n    position: absolute !important;\n    inset: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none !important;\n    opacity: 0.92;\n}\n\n/* Chỉ ẩn Ambilight mặc định của YouTube khi BẬT Ánh sáng phòng của script để tránh xung đột */\nhtml.ytc-ambient-lighting #cinematic-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #cinematic-container {\n    display: none !important;\n}\n\n/* Giữ nguyên hình dạng gốc của #movie_player để trình duyệt ưu tiên Hardware Video Overlay khi phóng to */\nhtml[fullscreen] #movie_player,\n.ytp-fullscreen #movie_player {\n    border-radius: 0 !important;\n    box-shadow: none !important;\n    border: none !important;\n    outline: none !important;\n}\n\n/* Phủ dải đen khi toàn màn hình bằng bản nền mờ siêu nhẹ; video chính giữ nguyên tỷ lệ & hardware overlay */\n#movie_player.ytc-letterbox-backdrop-active {\n    background: #000 !important;\n}\n#movie_player.ytc-letterbox-backdrop-active > .ytc-letterbox-backdrop {\n    position: absolute !important;\n    inset: -4% !important;\n    z-index: 0 !important;\n    width: 108% !important;\n    height: 108% !important;\n    object-fit: fill !important;\n    opacity: 0.42 !important;\n    pointer-events: none !important;\n}\n#movie_player.ytc-letterbox-backdrop-active > .html5-video-container {\n    z-index: 1 !important;\n}\n\n/* Làm trong suốt các khung chứa video, cột nội dung & bình luận để ánh sáng xuyên thấu sâu xuống trang */\nhtml.ytc-ambient-lighting ytd-watch-flexy,\nhtml.ytc-ambient-lighting ytd-watch-flexy #columns,\nhtml.ytc-ambient-lighting ytd-watch-flexy #primary,\nhtml.ytc-ambient-lighting ytd-watch-flexy #primary-inner,\nhtml.ytc-ambient-lighting ytd-watch-flexy #secondary,\nhtml.ytc-ambient-lighting ytd-watch-flexy #secondary-inner,\nhtml.ytc-ambient-lighting ytd-watch-flexy #panels,\nhtml.ytc-ambient-lighting ytd-watch-flexy #playlist,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container-outer,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container-inner,\nhtml.ytc-ambient-lighting #full-bleed-container,\nhtml.ytc-ambient-lighting #player-full-bleed-container,\nhtml.ytc-ambient-lighting #player-theater-container,\nhtml.ytc-ambient-lighting #below,\nhtml.ytc-ambient-lighting ytd-comments,\nhtml.ytc-ambient-lighting #comments,\nhtml.ytc-ambient-lighting ytd-item-section-renderer#sections {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    outline: none !important;\n}\n\n/* Đảm bảo cột nội dung và khung video nổi trên tầng ambient light */\nhtml.ytc-ambient-lighting ytd-watch-flexy #columns,\nhtml.ytc-ambient-lighting ytd-watch-flexy #full-bleed-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-theater-container {\n    z-index: 1 !important;\n}\n\n/* Playlist / Danh sách kết hợp: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer {\n    --yt-spec-base-background: transparent !important;\n    --yt-spec-raised-background: transparent !important;\n    --yt-spec-menu-background: transparent !important;\n    --yt-spec-additive-background: transparent !important;\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n}\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #container.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #header,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer .header.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #header.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer .playlist-items,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer iron-list,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items-container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #contents,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #playlist-actions,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #content,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer a#wc-endpoint,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer .yt-lockup-view-model-wiz {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Dải Filter Chips: Nền trong suốt */\nhtml.ytc-ambient-lighting yt-related-chip-cloud-renderer,\nhtml.ytc-ambient-lighting yt-chip-cloud-renderer,\nhtml.ytc-ambient-lighting #chip-bar,\nhtml.ytc-ambient-lighting iron-selector#chips,\nhtml.ytc-ambient-lighting #chips.yt-chip-cloud-renderer,\nhtml.ytc-ambient-lighting #chips.iron-selector {\n    background: transparent !important;\n    background-color: transparent !important;\n}\n\n/* Description box: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */\nhtml.ytc-ambient-lighting ytd-watch-metadata #description,\nhtml.ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata,\nhtml.ytc-ambient-lighting #description-inner,\nhtml.ytc-ambient-lighting ytd-expandable-metadata-renderer,\nhtml.ytc-ambient-lighting #description-and-actions,\nhtml.ytc-ambient-lighting ytd-text-inline-expander {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* ==========================================================================\n   1. QUY TẮC RIÊNG CHO GIAO DIỆN TỐI (DARK THEME)\n   ========================================================================== */\n\n/* Khi ở đỉnh trang: Masthead trong suốt cho ánh sáng xuyên qua */\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Khung tìm kiếm Dark theme ở đỉnh trang */\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    border-color: rgba(255, 255, 255, 0.15) !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {\n    background: transparent !important;\n    background-color: transparent !important;\n    border-color: rgba(255, 255, 255, 0.15) !important;\n    box-shadow: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {\n    background: transparent !important;\n    color: #fff !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {\n    background: transparent !important;\n    border: 1px solid rgba(255, 255, 255, 0.15) !important;\n}\n\n/* KHI CUỘN XUỐNG Ở DARK THEME: Masthead quay về màu ĐEN #0f0f0f */\nhtml[dark].ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,\nhtml[dark].ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {\n    background: #0f0f0f !important;\n    background-color: #0f0f0f !important;\n    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;\n    transition: background-color 0.25s ease, border-color 0.25s ease;\n}\n\n/* Các thành phần phụ trong Dark theme */\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {\n    background: rgba(255, 255, 255, 0.08) !important;\n    border-radius: 8px !important;\n}\n\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {\n    background: rgba(255, 255, 255, 0.12) !important;\n    border-radius: 8px !important;\n}\n\nhtml[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {\n    background: rgba(255, 255, 255, 0.06) !important;\n    border-radius: 8px !important;\n    border: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {\n    background: rgba(255, 255, 255, 0.14) !important;\n}\n\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #description:hover,\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {\n    background: rgba(255, 255, 255, 0.04) !important;\n    border-radius: 12px !important;\n}\n\nhtml[dark].ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,\nhtml[dark].ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,\nhtml[dark].ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {\n    background: rgba(255, 255, 255, 0.06) !important;\n    border: none !important;\n}\n\nhtml[dark].ytc-ambient-ready ytd-watch-metadata #title h1,\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #title h1 {\n    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);\n}\n\n/* ==========================================================================\n   2. QUY TẮC RIÊNG CHO GIAO DIỆN SÁNG (LIGHT THEME)\n   ========================================================================== */\n\n/* Độ mờ Ambilight trên nền trắng (bão hòa màu xử lý trực tiếp trên canvas nhỏ, 0 CSS filter toàn màn hình) */\nhtml:not([dark]) #ytc-ambient-spread-canvas {\n    opacity: 0.85;\n}\n\n/* Khi ở đỉnh trang: Masthead trong suốt */\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Khung tìm kiếm Light theme ở đỉnh trang: 100% trong suốt xuyên thấu */\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n    border-color: rgba(0, 0, 0, 0.15) !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {\n    background: transparent !important;\n    background-color: transparent !important;\n    border-color: rgba(0, 0, 0, 0.15) !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    color: #0f0f0f !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: 1px solid rgba(0, 0, 0, 0.15) !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* KHI CUỘN XUỐNG Ở LIGHT THEME: Masthead TRỞ VỀ MÀU TRẮNG #ffffff (CHUẨN XÁC) */\nhtml:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,\nhtml:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {\n    background: #ffffff !important;\n    background-color: #ffffff !important;\n    border-bottom: 1px solid rgba(0, 0, 0, 0.1) !important;\n    transition: background-color 0.25s ease, border-color 0.25s ease;\n}\n\n/* Các thành phần phụ trong Light theme: Màu tối dịu nhẹ trên nền sáng */\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {\n    background: rgba(0, 0, 0, 0.05) !important;\n    border-radius: 8px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {\n    background: rgba(0, 0, 0, 0.08) !important;\n    border-radius: 8px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {\n    background: rgba(0, 0, 0, 0.05) !important;\n    color: #0f0f0f !important;\n    border-radius: 8px !important;\n    border: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {\n    background: rgba(0, 0, 0, 0.1) !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description:hover,\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {\n    background: rgba(0, 0, 0, 0.03) !important;\n    border-radius: 12px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,\nhtml:not([dark]).ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,\nhtml:not([dark]).ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {\n    background: rgba(0, 0, 0, 0.05) !important;\n    border: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-ready ytd-watch-metadata #title h1,\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #title h1 {\n    text-shadow: none !important;\n}\n\n/* Tự động ẩn khi fullscreen hoàn toàn để tiết kiệm 100% GPU */\nhtml[fullscreen] #ytc-ambient-wrapper,\nytd-watch-flexy[fullscreen] #ytc-ambient-wrapper,\n.ytp-fullscreen #ytc-ambient-wrapper {\n    display: none !important;\n}\n\n/* Ẩn khi không bật tính năng */\nhtml:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {\n    display: none !important;\n}\n\n/* ==========================================================================\n   KHÓA NÚT TOÀN MÀN HÌNH KHI ĐANG NẠP LUỒNG PHÁT (BUFFERING FULLSCREEN LOCK)\n   ========================================================================== */\nhtml.ytc-fs-locked .ytp-fullscreen-button,\nbody.ytc-fs-locked .ytp-fullscreen-button {\n    pointer-events: none !important;\n    opacity: 0.35 !important;\n    cursor: not-allowed !important;\n    transition: opacity 0.2s ease;\n}\n\n/* ==========================================================================\n   TRIỆT TIÊU THÔNG BÁO GIÁN ĐOẠN ANTI-ADBLOCK (YOUTUBE SNACKBAR & TOAST & BUBBLE)\n   ========================================================================== */\nyt-bubble-hint-renderer,\nytd-bubble-hint-renderer,\n.paper-toast-open.yt-notification-action-renderer,\n.toast-button.style-scope.yt-notification-action-renderer,\n.ytp-suggested-action-badge[data-tooltip-target-id*="interrupt" i],\n.ytp-suggested-action-badge-expanded,\n.ytc-dismissed-interruption {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* Khi bật tính năng tự động đóng banner tiếp thị & khảo sát (autoDismissPromos) */\nhtml.ytc-auto-dismiss snackbar-container,\nhtml.ytc-auto-dismiss snackbar-view-model,\nhtml.ytc-auto-dismiss .ytSnackbarContainerHost,\nhtml.ytc-auto-dismiss .ytSnackbarContainerSnackbarContainer,\nhtml.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,\nhtml.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,\nhtml.ytc-auto-dismiss ytd-mealbar-promo-renderer,\nhtml.ytc-auto-dismiss yt-mealbar-promo-renderer,\nhtml.ytc-auto-dismiss ytd-upsell-dialog-renderer {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* ==========================================================================\n   KHUNG THÔNG SỐ TRANG & HIỆU NĂNG HỆ THỐNG (WEB PERFORMANCE MONITOR)\n   ========================================================================== */\n.ytc-perf-card {\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.09);\n    border-radius: 10px;\n    padding: 8px;\n    margin-top: 10px;\n    user-select: none;\n    box-sizing: border-box;\n    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);\n}\nhtml:not([dark]) .ytc-perf-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.09);\n    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);\n}\n\n.ytc-perf-grid {\n    display: grid;\n    grid-template-columns: repeat(2, 1fr);\n    gap: 6px 8px;\n}\n\n.ytc-perf-item {\n    display: flex;\n    flex-direction: column;\n    gap: 3px;\n    background: rgba(255, 255, 255, 0.03);\n    padding: 6px 8px;\n    border-radius: 6px;\n    border: 1px solid rgba(255, 255, 255, 0.05);\n    box-sizing: border-box;\n    min-width: 0;\n}\nhtml:not([dark]) .ytc-perf-item {\n    background: rgba(0, 0, 0, 0.02);\n    border-color: rgba(0, 0, 0, 0.05);\n}\n\n.ytc-perf-label {\n    font-size: 10px;\n    color: var(--yt-spec-text-secondary, #aaa);\n    font-weight: 500;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\nhtml:not([dark]) .ytc-perf-label {\n    color: #606060;\n}\n\n.ytc-perf-value {\n    font-size: 12px;\n    font-weight: 600;\n    color: var(--yt-spec-text-primary, #fff);\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\nhtml:not([dark]) .ytc-perf-value {\n    color: #0f0f0f;\n}\n\n.ytc-stat-accent {\n    color: #3ea6ff !important;\n}\nhtml:not([dark]) .ytc-stat-accent {\n    color: #065fd4 !important;\n}\n\n.ytc-stat-green {\n    color: #2ba640 !important;\n}\n\n.ytc-stat-yellow {\n    color: #f1c40f !important;\n}\nhtml:not([dark]) .ytc-stat-yellow {\n    color: #b78103 !important;\n}\n\n.ytc-stat-red {\n    color: #ff4e45 !important;\n}\nhtml:not([dark]) .ytc-stat-red {\n    color: #cc0000 !important;\n}\n\n/* ==========================================================================\n   CPU TAMER ANIMATION TICK DRIVER (CHỈ CHÈN KHI BẬT)\n   ========================================================================== */\n@keyframes ytcAfTick {\n    0% { order: 0; }\n    100% { order: 1; }\n}\n#ytc-af-tick[id] {\n    visibility: collapse !important;\n    position: fixed !important;\n    display: block !important;\n    top: -100px !important;\n    left: -100px !important;\n    margin: 0 !important;\n    padding: 0 !important;\n    outline: 0 !important;\n    border: 0 !important;\n    z-index: -1 !important;\n    width: 0 !important;\n    height: 0 !important;\n    contain: strict !important;\n    pointer-events: none !important;\n    animation: 1ms steps(2, jump-none) 0ms infinite alternate forwards running ytcAfTick !important;\n}\n\n/* ==========================================================================\n   AI API CONFIGURATION CARD (TAB THÔNG TIN)\n   ========================================================================== */\n.ytc-ai-card {\n    display: flex;\n    flex-direction: column;\n    gap: 8px;\n    padding: 10px 12px;\n    border-radius: 10px;\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    margin-bottom: 8px;\n}\nhtml:not([dark]) .ytc-ai-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.1);\n}\n.ytc-ai-card-head {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 8px;\n}\n.ytc-ai-card-title {\n    font-size: 12.5px;\n    font-weight: 600;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n}\n.ytc-ai-input-wrap {\n    display: flex;\n    align-items: center;\n    gap: 6px;\n}\n.ytc-ai-input {\n    flex: 1;\n    min-width: 0;\n    height: 30px;\n    padding: 0 9px;\n    border-radius: 7px;\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    background: rgba(0, 0, 0, 0.25);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 12px;\n    font-family: inherit;\n    outline: none;\n    box-sizing: border-box;\n}\n.ytc-ai-input:focus {\n    border-color: #3ea6ff;\n}\nhtml:not([dark]) .ytc-ai-input {\n    background: #ffffff;\n    border-color: rgba(0, 0, 0, 0.18);\n    color: #0f0f0f;\n}\n.ytc-ai-eye-btn,\n.ytc-ai-test-btn {\n    height: 30px;\n    padding: 0 10px;\n    border-radius: 7px;\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    background: rgba(255, 255, 255, 0.08);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 11.5px;\n    font-weight: 600;\n    cursor: pointer;\n    white-space: nowrap;\n    flex-shrink: 0;\n}\n.ytc-ai-eye-btn:hover,\n.ytc-ai-test-btn:hover {\n    background: rgba(255, 255, 255, 0.16);\n}\n.ytc-ai-test-btn.is-ok {\n    background: rgba(43, 166, 64, 0.22);\n    border-color: rgba(43, 166, 64, 0.6);\n    color: #4ade80;\n}\n.ytc-ai-test-btn.is-err {\n    background: rgba(255, 78, 69, 0.2);\n    border-color: rgba(255, 78, 69, 0.55);\n    color: #ff6b6b;\n}\n.ytc-ai-custom-fields {\n    display: flex;\n    flex-direction: column;\n    gap: 6px;\n}\n.ytc-ai-custom-fields .ytc-ai-input {\n    flex: none;\n    width: 100%;\n    height: 30px;\n}\n.ytc-ai-custom-fields.ytc-hidden,\n.ytc-ai-key-row.ytc-hidden {\n    display: none;\n}\n\n\n';
+  var styles_default = '/* ==========================================================================\n   YOUTUBE CUSTOMIZER - TẬP HỢP TOÀN BỘ ĐỊNH KIỂU CSS\n   ========================================================================== */\n\n/* --------------------------------------------------------------------------\n   1. LƯỚI VIDEO TRANG CHỦ & FEED: ÉP 3/4/5 CỘT CHUẨN XÁC\n   (Chỉ kích hoạt trên trang Feed / Kênh để không ảnh hưởng trang xem video)\n   -------------------------------------------------------------------------- */\n@media (min-width: 900px) {\n    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 3 !important;\n        --ytd-rich-grid-posts-per-row: 3 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 4 !important;\n        --ytd-rich-grid-posts-per-row: 4 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {\n        --ytd-rich-grid-items-per-row: 5 !important;\n        --ytd-rich-grid-posts-per-row: 5 !important;\n        --ytd-rich-grid-item-max-width: none !important;\n    }\n\n    /* Làm phẳng cấu trúc dòng ytd-rich-grid-row và bảo đảm lưới phẳng #contents căn trái chuẩn */\n    html.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents {\n        display: flex !important;\n        flex-wrap: wrap !important;\n        justify-content: flex-start !important;\n    }\n\n    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row,\n    html.ytc-feed-page ytd-browse:not([hidden]) #contents > ytd-rich-grid-row > #contents {\n        display: flex !important;\n        flex-wrap: wrap !important;\n        justify-content: flex-start !important;\n        width: 100% !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="3"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 3 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="4"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 4 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n\n    html.ytc-feed-page[data-ytc-cols="5"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts-grid]) {\n        width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n        max-width: calc(100% / 5 - var(--ytd-rich-grid-item-margin, 16px) - 0.01px) !important;\n    }\n}\n\n/* --------------------------------------------------------------------------\n   2. KHUNG XEM TRƯỚC INLINE TRÊN FEED (CHỈ ÁP DỤNG TRÊN FEED ĐANG MỞ)\n   -------------------------------------------------------------------------- */\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row {\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-grid-row:hover {\n    z-index: 10 !important;\n    position: relative !important;\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer {\n    overflow: visible !important;\n}\n\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer:hover,\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[is-hovered],\nhtml.ytc-feed-page ytd-browse:not([hidden]) ytd-rich-item-renderer[has-preview] {\n    z-index: 20 !important;\n    position: relative !important;\n    overflow: visible !important;\n}\n\n/* z-index vừa đủ để preview nổi lên trên thẻ video khi hover, KHÔNG dùng pointer-events: auto toàn cục */\nhtml.ytc-feed-page #preview,\nhtml.ytc-feed-page ytd-rich-grid-renderer #preview,\nhtml.ytc-feed-page ytd-video-preview,\nhtml.ytc-feed-page #video-preview {\n    z-index: 60 !important;\n    overflow: visible !important;\n}\nhtml.ytc-feed-page ytd-video-preview #media-container,\nhtml.ytc-feed-page ytd-video-preview #player-container,\nhtml.ytc-feed-page ytd-moving-thumbnail-renderer,\nhtml.ytc-feed-page #inline-preview-player {\n    z-index: 60 !important;\n}\n\n/* --------------------------------------------------------------------------\n   3. BỘ LỌC NỘI DUNG: SHORTS, CHƠI GAME, HỘI VIÊN, KHÁM PHÁ, CỘNG ĐỒNG, CLEAN SEARCH\n   (Dùng class đánh dấu trực tiếp, tránh style invalidation storm trên DOM lớn)\n   -------------------------------------------------------------------------- */\n.ytc-hide-shorts ytd-rich-section-renderer.ytc-shelf-shorts,\n.ytc-hide-shorts ytd-rich-shelf-renderer[is-shorts],\n.ytc-hide-shorts ytd-reel-shelf-renderer,\n.ytc-hide-shorts ytd-guide-entry-renderer.ytc-guide-shorts,\n.ytc-hide-shorts ytd-mini-guide-entry-renderer.ytc-guide-shorts,\n.ytc-hide-shorts ytd-guide-entry-renderer a[title="Shorts"],\n.ytc-hide-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],\n.ytc-hide-shorts #endpoint[title="Shorts"],\n.ytc-hide-shorts ytd-mealbar-promo-renderer,\n.ytc-hide-shorts ytd-upsell-dialog-renderer {\n    display: none !important;\n}\n\n.ytc-hide-playables ytd-rich-section-renderer.ytc-shelf-playables,\n.ytc-hide-playables ytd-rich-item-renderer.ytc-item-playables,\n.ytc-hide-playables ytd-rich-shelf-renderer[is-mini-game-card-shelf],\n.ytc-hide-playables ytd-guide-entry-renderer.ytc-guide-playables,\n.ytc-hide-playables ytd-mini-guide-entry-renderer.ytc-guide-playables,\n.ytc-hide-playables ytd-guide-entry-renderer a[title*="Chơi game"],\n.ytc-hide-playables ytd-guide-entry-renderer a[title*="Playables"],\n.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Chơi game"],\n.ytc-hide-playables ytd-mini-guide-entry-renderer[aria-label*="Playables"],\n.ytc-hide-playables #endpoint[title*="Chơi game"],\n.ytc-hide-playables #endpoint[title*="Playables"] {\n    display: none !important;\n}\n\n.ytc-hide-members ytd-rich-section-renderer.ytc-shelf-members,\n.ytc-hide-members ytd-rich-item-renderer.ytc-item-members,\n.ytc-hide-members ytd-video-renderer.ytc-item-members,\n.ytc-hide-members ytd-compact-video-renderer.ytc-item-members,\n.ytc-hide-members yt-lockup-view-model.ytc-item-members {\n    display: none !important;\n}\n\n/* Ẩn Danh sách kết hợp (Mixes / Radio) và Danh sách phát (Playlists) trên Feed, Tìm kiếm, Gợi ý và Watch page */\n.ytc-hide-mixes ytd-playlist-renderer,\n.ytc-hide-mixes ytd-compact-playlist-renderer,\n.ytc-hide-mixes ytd-radio-renderer,\n.ytc-hide-mixes ytd-compact-radio-renderer,\n.ytc-hide-mixes ytd-grid-radio-renderer,\n.ytc-hide-mixes ytd-rich-item-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-video-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-compact-video-renderer.ytc-item-mix,\n.ytc-hide-mixes yt-lockup-view-model.ytc-item-mix,\n.ytc-hide-mixes #related ytd-compact-radio-renderer,\n.ytc-hide-mixes #related ytd-compact-playlist-renderer,\n.ytc-hide-mixes #playlist.ytc-item-mix,\n.ytc-hide-mixes ytd-playlist-panel-renderer.ytc-item-mix,\n.ytc-hide-mixes ytd-rich-section-renderer.ytc-shelf-mix,\n.ytc-hide-mixes ytd-shelf-renderer.ytc-shelf-mix,\n.ytc-hide-mixes yt-chip-cloud-chip-renderer.ytc-chip-mix,\n.ytc-hide-mixes .ytc-item-mix {\n    display: none !important;\n}\n\n.ytc-hide-explore ytd-rich-section-renderer.ytc-shelf-explore {\n    display: none !important;\n}\n\n.ytc-clean-search ytd-ad-slot-renderer,\n.ytc-clean-search ytd-rich-item-renderer.ytc-item-ad,\n.ytc-clean-search ytd-rich-section-renderer.ytc-shelf-ad,\n.ytc-clean-search ytd-video-renderer.ytc-item-ad {\n    display: none !important;\n}\n\n.ytc-hide-community ytd-rich-section-renderer.ytc-shelf-community,\n.ytc-hide-community ytd-rich-item-renderer.ytc-item-community,\n.ytc-hide-community ytd-post-renderer,\n.ytc-hide-community ytd-backstage-post-renderer,\n.ytc-hide-community ytd-backstage-post-thread-renderer,\nhtml.ytc-feed-page ytd-rich-section-renderer.ytc-shelf-empty {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   4. TRÌNH PHÁT VIDEO: THẺ KẾT THÚC, BANNER & LOGO PREMIUM\n   -------------------------------------------------------------------------- */\n/* Tự động tắt ánh sáng gốc của YouTube khi BẬT Ánh sáng phòng (Ambilight) để chống trùng lặp */\nhtml.ytc-ambient-lighting #cinematics,\nhtml.ytc-ambient-lighting ytd-cinematics-renderer,\nhtml.ytc-ambient-lighting .ytp-ambient-mode-rendering-container {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n.ytc-hide-endscreen .ytp-ce-element,\n.ytc-hide-endscreen .ytp-ce-covering-overlay,\n.ytc-hide-endscreen .ytp-ce-element-show,\n.ytc-hide-endscreen .ytp-ce-video,\n.ytc-hide-endscreen .ytp-ce-playlist,\n.ytc-hide-endscreen .ytp-ce-channel,\n.ytc-hide-endscreen .ytp-ce-subscribe,\n.ytc-hide-endscreen .ytp-cards-button,\n.ytc-hide-endscreen .ytp-cards-teaser,\n.ytc-hide-endscreen .ytp-cards-teaser-box,\n.ytc-hide-endscreen .ytp-card {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n/* Ẩn logo hình mờ kênh ở góc dưới bên phải video */\n.ytc-hide-watermark .annotation-type-custom.iv-branding,\n.ytc-hide-watermark .iv-branding,\n.ytc-hide-watermark .ytp-iv-video-content .iv-branding,\n.ytc-hide-watermark .ytp-branding-logo,\n.ytc-hide-watermark .ytp-featured-channel,\n.ytc-hide-watermark .ytp-branding-element {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* Ẩn sản phẩm gắn thẻ (YouTube Shopping / Shopee affiliate / Merch shelf) */\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-shopping-panel"],\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="shopping"],\n.ytc-hide-shopping ytd-engagement-panel-section-list-renderer[target-id*="product"],\n.ytc-hide-shopping ytd-merch-shelf-renderer,\n.ytc-hide-shopping ytd-products-shelf-renderer,\n.ytc-hide-shopping ytd-product-shelf-renderer,\n.ytc-hide-shopping .ytp-shopping-button,\n.ytc-hide-shopping .ytp-featured-product-banner,\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="sản phẩm" i],\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="product" i],\n.ytc-hide-shopping .ytp-suggested-action-badge[aria-label*="shopping" i] {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,\n.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,\n.ytc-auto-dismiss ytd-mealbar-promo-renderer,\n.ytc-auto-dismiss yt-mealbar-promo-renderer,\n.ytc-auto-dismiss ytd-upsell-dialog-renderer,\n.ytc-auto-dismiss ytd-single-option-survey-renderer,\n.ytc-auto-dismiss ytd-in-feed-survey-renderer,\n.ytc-auto-dismiss yt-bubble-hint-renderer,\n.ytc-auto-dismiss .ytc-dismissed-toast {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n}\n\n:root.ytc-premium-logo #start.ytd-masthead ytd-topbar-logo-renderer,\n:root.ytc-premium-logo ytd-topbar-logo-renderer#logo {\n    margin-left: 0 !important;\n    display: flex !important;\n    align-items: center !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo {\n    padding: 18px 4px 18px 16px !important;\n    display: inline-flex !important;\n    align-items: center !important;\n    box-sizing: content-box !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer,\n:root.ytc-premium-logo ytd-yoodle-renderer ytd-logo,\n:root.ytc-premium-logo ytd-topbar-logo-renderer ytd-yoodle-renderer * {\n    display: none !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo:not(.ytd-yoodle-renderer),\n:root.ytc-premium-logo ytd-topbar-logo-renderer #logo ytd-logo[hidden]:not(.ytd-yoodle-renderer),\n:root.ytc-premium-logo ytd-topbar-logo-renderer > #logo > div > ytd-logo {\n    width: 101px !important;\n    min-width: 101px !important;\n    max-width: 101px !important;\n    height: 20px !important;\n    display: flex !important;\n    align-items: center !important;\n    overflow: visible !important;\n    visibility: visible !important;\n    opacity: 1 !important;\n}\n:root.ytc-premium-logo ytd-logo:not(.ytd-yoodle-renderer) > *:not(.custom-premium-logo) {\n    display: none !important;\n}\nytd-logo, ytd-topbar-logo-renderer {\n    overflow: visible !important;\n}\n:root:not(.ytc-premium-logo) .custom-premium-logo {\n    display: none !important;\n}\n:root.ytc-premium-logo .custom-premium-logo {\n    display: flex !important;\n    align-items: center !important;\n    width: 101px !important;\n    height: 20px !important;\n    color: var(--yt-spec-wordmark-text, var(--yt-spec-text-primary, #0f0f0f)) !important;\n    pointer-events: none;\n    visibility: visible !important;\n    opacity: 1 !important;\n}\nhtml:not([dark]).ytc-premium-logo .custom-premium-logo,\nhtml:not([dark]) .custom-premium-logo,\n:root:not([dark]).ytc-premium-logo .custom-premium-logo {\n    color: var(--yt-spec-wordmark-text, #0f0f0f) !important;\n}\nhtml[dark].ytc-premium-logo .custom-premium-logo,\nhtml[dark] .custom-premium-logo,\n:root[dark].ytc-premium-logo .custom-premium-logo {\n    color: var(--yt-spec-wordmark-text, #f1f1f1) !important;\n}\n.custom-premium-logo svg {\n    width: 101px !important;\n    height: 20px !important;\n    fill: currentColor !important;\n}\n.custom-premium-logo svg #youtube-paths_yt19,\n.custom-premium-logo svg #youtube-paths_yt19 path {\n    fill: currentColor !important;\n}\n\n:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code {\n    display: inline-block !important;\n    font-size: 10px !important;\n    font-weight: 400 !important;\n    font-family: "Roboto", "Arial", sans-serif !important;\n    line-height: 10px !important;\n    color: var(--yt-spec-text-secondary, #909090) !important;\n    margin-top: 14px !important;\n    margin-left: 4px !important;\n    margin-right: 0 !important;\n    margin-bottom: 0 !important;\n    align-self: flex-start !important;\n    vertical-align: top !important;\n    position: relative !important;\n    top: 0 !important;\n    left: 0 !important;\n}\nhtml:not([dark]).ytc-premium-logo ytd-topbar-logo-renderer #country-code,\nhtml:not([dark]) ytd-topbar-logo-renderer #country-code {\n    color: var(--yt-spec-text-secondary, #606060) !important;\n}\nhtml[dark].ytc-premium-logo ytd-topbar-logo-renderer #country-code,\nhtml[dark] ytd-topbar-logo-renderer #country-code {\n    color: var(--yt-spec-text-secondary, #909090) !important;\n}\n:root.ytc-premium-logo ytd-topbar-logo-renderer #country-code:empty {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   5. GIAO DIỆN CÀI ĐẶT: NÚT BÁNH RĂNG & MENU 4 TAB\n   -------------------------------------------------------------------------- */\n#ytc-settings-btn {\n    order: -1 !important;\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    width: 40px;\n    height: 40px;\n    border-radius: 50%;\n    border: none;\n    background: transparent;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    cursor: pointer;\n    margin-right: 8px;\n    flex-shrink: 0;\n    transition: background-color 0.15s, color 0.15s;\n    position: relative;\n}\n#ytc-settings-btn:hover {\n    background-color: rgba(255, 255, 255, 0.1);\n}\n#ytc-settings-btn svg {\n    width: 24px;\n    height: 24px;\n    stroke: currentColor;\n    display: block;\n}\nhtml:not([dark]) #ytc-settings-btn {\n    color: #0f0f0f !important;\n}\nhtml:not([dark]) #ytc-settings-btn svg {\n    stroke: #0f0f0f !important;\n    color: #0f0f0f !important;\n}\nhtml:not([dark]) #ytc-settings-btn:hover {\n    background-color: rgba(0, 0, 0, 0.08);\n}\nhtml[dark] #ytc-settings-btn {\n    color: #f1f1f1 !important;\n}\nhtml[dark] #ytc-settings-btn svg {\n    stroke: #f1f1f1 !important;\n    color: #f1f1f1 !important;\n}\n\n#ytc-settings-panel {\n    position: fixed;\n    width: 380px;\n    max-height: calc(100vh - 80px);\n    overflow-y: auto;\n    background: var(--yt-spec-brand-background-primary, #282828);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    border-radius: 12px;\n    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.4);\n    padding: 12px;\n    z-index: 9999;\n    font-family: "Roboto", "Arial", sans-serif;\n    font-size: 14px;\n    display: none;\n    flex-direction: column;\n    gap: 6px;\n    user-select: none;\n    border: 1px solid rgba(255, 255, 255, 0.1);\n}\n#ytc-settings-panel::-webkit-scrollbar {\n    width: 4px;\n}\n#ytc-settings-panel::-webkit-scrollbar-thumb {\n    background: rgba(255, 255, 255, 0.2);\n    border-radius: 2px;\n}\n#ytc-settings-panel.open {\n    display: flex;\n}\n\n.ytc-header {\n    font-weight: 600;\n    font-size: 15px;\n    padding: 4px 6px 8px 6px;\n    border-bottom: 1px solid rgba(255, 255, 255, 0.1);\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n}\n.ytc-header-badge {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #ff4e45;\n    background: rgba(255, 78, 69, 0.12);\n    border: 1px solid rgba(255, 78, 69, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    flex-shrink: 0;\n}\nhtml:not([dark]) .ytc-header-badge {\n    color: #cc0000;\n    background: rgba(204, 0, 0, 0.08);\n    border-color: rgba(204, 0, 0, 0.25);\n}\n\n.ytc-tabs {\n    display: flex;\n    align-items: center;\n    gap: 3px;\n    background: rgba(255, 255, 255, 0.06);\n    border-radius: 8px;\n    padding: 3px;\n    margin: 4px 0 6px 0;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-tab-btn {\n    flex: 1 1 0px;\n    width: 0;\n    display: inline-flex;\n    flex-direction: column;\n    align-items: center;\n    justify-content: center;\n    gap: 2px;\n    padding: 5px 1px;\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 10px;\n    font-weight: 500;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: background 0.15s ease, color 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n    overflow: hidden;\n}\n.ytc-tab-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-tab-btn.active {\n    background: #f1f1f1;\n    color: #0f0f0f;\n    font-weight: 500;\n}\n.ytc-tab-btn svg {\n    width: 13px;\n    height: 13px;\n    fill: currentColor;\n    flex-shrink: 0;\n}\n.ytc-tab-pane {\n    display: none;\n    flex-direction: column;\n    gap: 4px;\n}\n.ytc-tab-pane.active {\n    display: flex;\n}\n\n.ytc-item {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    padding: 8px 8px;\n    border-radius: 8px;\n    cursor: pointer;\n    transition: background 0.15s;\n}\n.ytc-item:hover {\n    background: rgba(255, 255, 255, 0.08);\n}\n\n.ytc-item-left {\n    display: flex;\n    align-items: center;\n    gap: 12px;\n}\n.ytc-item-left svg {\n    width: 20px;\n    height: 20px;\n    fill: currentColor;\n    opacity: 0.9;\n    flex-shrink: 0;\n}\n.ytc-item-left svg[fill="none"] {\n    fill: none;\n}\n\n.ytc-switch {\n    position: relative;\n    display: inline-block;\n    width: 36px;\n    height: 20px;\n}\n.ytc-switch input {\n    opacity: 0;\n    width: 0;\n    height: 0;\n}\n.ytc-slider {\n    position: absolute;\n    cursor: pointer;\n    top: 0;\n    left: 0;\n    right: 0;\n    bottom: 0;\n    background-color: #606060;\n    border-radius: 20px;\n    transition: background-color 0.2s;\n}\n.ytc-slider:before {\n    position: absolute;\n    content: "";\n    height: 14px;\n    width: 14px;\n    left: 3px;\n    bottom: 3px;\n    background-color: white;\n    border-radius: 50%;\n    transition: transform 0.2s;\n}\n.ytc-switch input:checked + .ytc-slider {\n    background-color: #3ea6ff;\n}\n.ytc-switch input:checked + .ytc-slider:before {\n    transform: translateX(16px);\n}\n\n.ytc-link-badge {\n    display: inline-flex;\n    align-items: center;\n    gap: 4px;\n    padding: 3px 8px;\n    border-radius: 6px;\n    background: rgba(62, 166, 255, 0.12);\n    color: #3ea6ff;\n    font-size: 11.5px;\n    font-weight: 500;\n    transition: all 0.2s ease;\n    border: 1px solid rgba(62, 166, 255, 0.25);\n    user-select: none;\n    flex-shrink: 0;\n}\n.ytc-link-badge svg {\n    flex-shrink: 0;\n}\n.ytc-item:hover .ytc-link-badge {\n    background: #3ea6ff;\n    color: #0f0f0f;\n    border-color: #3ea6ff;\n}\n\n.ytc-cols-group {\n    display: flex;\n    align-items: center;\n    gap: 4px;\n    background: rgba(255, 255, 255, 0.06);\n    padding: 3px;\n    border-radius: 8px;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-col-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 12px;\n    font-weight: 500;\n    padding: 5px 10px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    min-width: 28px;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-col-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-col-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\n.ytc-shortcut-hint {\n    font-size: 12px;\n    color: var(--yt-spec-text-secondary, #aaa);\n    background: rgba(255, 255, 255, 0.04);\n    padding: 8px 10px;\n    border-radius: 6px;\n    line-height: 1.6;\n    margin-top: 4px;\n    border: 1px solid rgba(255, 255, 255, 0.06);\n}\n.ytc-shortcut-hint kbd {\n    background: rgba(255, 255, 255, 0.15);\n    color: var(--yt-spec-text-primary, #fff);\n    padding: 2px 5px;\n    border-radius: 3px;\n    font-family: monospace;\n    font-size: 11px;\n    font-weight: bold;\n}\n\nhtml:not([dark]) #ytc-settings-panel {\n    background: #ffffff;\n    color: #0f0f0f;\n    box-shadow: 0 4px 32px rgba(0, 0, 0, 0.15);\n    border: 1px solid rgba(0, 0, 0, 0.1);\n}\nhtml:not([dark]) .ytc-header {\n    border-bottom: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-tabs {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-tab-btn {\n    color: #606060;\n}\nhtml:not([dark]) .ytc-tab-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-tab-btn.active {\n    background: #0f0f0f;\n    color: #ffffff;\n    font-weight: 500;\n}\nhtml:not([dark]) .ytc-shortcut-hint {\n    background: rgba(0, 0, 0, 0.04);\n    color: #606060;\n    border-color: rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-shortcut-hint kbd {\n    background: rgba(0, 0, 0, 0.1);\n    color: #0f0f0f;\n}\n\n.ytc-divider {\n    height: 1px;\n    background: rgba(255, 255, 255, 0.1);\n    margin: 4px 0;\n}\n\n.ytc-mode-group {\n    display: flex;\n    align-items: center;\n    gap: 4px;\n    background: rgba(255, 255, 255, 0.06);\n    padding: 3px;\n    border-radius: 8px;\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\n.ytc-mode-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 12px;\n    font-weight: 500;\n    padding: 5px 9px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n}\n.ytc-mode-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-mode-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\n/* Định kiểu tường minh cho chế độ Tối (Dark mode) */\nhtml[dark] .ytc-cols-group,\nhtml[dark] .ytc-mode-group {\n    background: rgba(255, 255, 255, 0.06);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n}\nhtml[dark] .ytc-col-btn,\nhtml[dark] .ytc-mode-btn {\n    color: #aaa;\n    background: transparent;\n}\nhtml[dark] .ytc-col-btn:hover,\nhtml[dark] .ytc-mode-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\nhtml[dark] .ytc-col-btn.active,\nhtml[dark] .ytc-mode-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n}\n\n/* Định kiểu đồng bộ chuẩn xác cho chế độ Sáng (Light mode) */\nhtml:not([dark]) .ytc-cols-group {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-col-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-col-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-col-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\nhtml:not([dark]) .ytc-mode-group {\n    background: rgba(0, 0, 0, 0.05);\n    border: 1px solid rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-mode-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-mode-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-mode-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\n/* Kiểu dáng mục phân giải video (2 tầng & segmented control) */\n.ytc-item-vertical {\n    flex-direction: column !important;\n    align-items: stretch !important;\n    gap: 8px !important;\n}\n.ytc-item-header {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    width: 100%;\n}\n.ytc-quality-badge {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #3ea6ff;\n    background: rgba(62, 166, 255, 0.12);\n    border: 1px solid rgba(62, 166, 255, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    flex-shrink: 0;\n}\nhtml:not([dark]) .ytc-quality-badge {\n    color: #065fd4;\n    background: rgba(6, 95, 212, 0.08);\n    border-color: rgba(6, 95, 212, 0.25);\n}\n.ytc-quality-group {\n    display: flex;\n    width: 100%;\n    gap: 3px;\n    box-sizing: border-box;\n}\n.ytc-quality-btn {\n    border: none;\n    background: transparent;\n    color: #aaa;\n    font-size: 11px;\n    font-weight: 500;\n    padding: 5px 2px;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: all 0.15s ease;\n    white-space: nowrap;\n    text-align: center;\n    box-sizing: border-box;\n    flex: 1;\n    min-width: 0;\n}\n.ytc-quality-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\n.ytc-quality-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);\n}\n\nhtml[dark] .ytc-quality-btn {\n    color: #aaa;\n    background: transparent;\n}\nhtml[dark] .ytc-quality-btn:hover {\n    background: rgba(255, 255, 255, 0.08);\n    color: #fff;\n}\nhtml[dark] .ytc-quality-btn.active {\n    background: #f1f1f1 !important;\n    color: #0f0f0f !important;\n    font-weight: 600;\n}\n\nhtml:not([dark]) .ytc-quality-btn {\n    color: #606060;\n    background: transparent;\n}\nhtml:not([dark]) .ytc-quality-btn:hover {\n    background: rgba(0, 0, 0, 0.06);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-quality-btn.active {\n    background: #0f0f0f !important;\n    color: #ffffff !important;\n    font-weight: 600;\n    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);\n}\n\n/* Trạng thái vô hiệu hóa của Live Chat row khi video không hỗ trợ chat */\n#ytc-row-chatoverlay.ytc-disabled {\n    opacity: 0.35 !important;\n    pointer-events: none !important;\n    cursor: not-allowed !important;\n}\n/* --------------------------------------------------------------------------\n   FLOATING DROPDOWN MENU (NGÔN NGỮ GIAO DIỆN NỔI TỰ DO NGOÀI KHUNG)\n   -------------------------------------------------------------------------- */\n.ytc-item-lang {\n    position: relative;\n}\n\n.ytc-dropdown {\n    position: relative;\n    user-select: none;\n}\n\n.ytc-dropdown-trigger {\n    display: inline-flex;\n    align-items: center;\n    gap: 6px;\n    padding: 5px 10px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    border-radius: 8px;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 12px;\n    font-weight: 500;\n    font-family: inherit;\n    cursor: pointer;\n    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n    max-width: 175px;\n    outline: none;\n    user-select: none;\n}\n.ytc-dropdown-trigger:hover {\n    background: rgba(255, 255, 255, 0.12);\n    border-color: rgba(255, 255, 255, 0.25);\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);\n}\n.ytc-dropdown-trigger[aria-expanded="true"] {\n    border-color: #3ea6ff;\n    box-shadow: 0 0 0 2px rgba(62, 166, 255, 0.25);\n}\n#ytc-lang-current-label {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n    max-width: 120px;\n}\n.ytc-dropdown-arrow {\n    font-size: 9px;\n    opacity: 0.7;\n    transition: transform 0.2s ease;\n    user-select: none;\n}\n.ytc-dropdown-trigger[aria-expanded="true"] .ytc-dropdown-arrow {\n    transform: rotate(180deg);\n}\n\n/* Floating Menu gắn trực tiếp vào body/documentElement, không bị overflow-y cắt */\n#ytc-lang-menu,\n.ytc-floating-dropdown-menu {\n    position: fixed;\n    display: none;\n    flex-direction: column;\n    min-width: 140px;\n    max-width: 280px;\n    max-height: 240px;\n    overflow-y: auto;\n    background: rgba(36, 36, 36, 0.98);\n    backdrop-filter: blur(20px);\n    -webkit-backdrop-filter: blur(20px);\n    border: 1px solid rgba(255, 255, 255, 0.16);\n    border-radius: 10px;\n    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7);\n    padding: 6px;\n    gap: 2px;\n    z-index: 10000000;\n    user-select: none;\n}\n#ytc-lang-menu.open,\n.ytc-floating-dropdown-menu.open {\n    display: flex;\n    animation: ytc-lang-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);\n}\n@keyframes ytc-lang-pop {\n    0% {\n        opacity: 0;\n        transform: translateY(-4px) scale(0.97);\n    }\n    100% {\n        opacity: 1;\n        transform: translateY(0) scale(1);\n    }\n}\n\n#ytc-lang-menu::-webkit-scrollbar,\n.ytc-floating-dropdown-menu::-webkit-scrollbar {\n    width: 4px;\n}\n#ytc-lang-menu::-webkit-scrollbar-thumb,\n.ytc-floating-dropdown-menu::-webkit-scrollbar-thumb {\n    background: rgba(255, 255, 255, 0.22);\n    border-radius: 2px;\n}\n\n#ytc-lang-menu .ytc-dropdown-item,\n.ytc-floating-dropdown-menu .ytc-dropdown-item {\n    display: flex;\n    align-items: center;\n    flex-shrink: 0;\n    min-height: 28px;\n    padding: 6px 10px;\n    box-sizing: border-box;\n    border-radius: 6px;\n    font-size: 12px;\n    font-weight: 500;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    cursor: pointer;\n    transition: background 0.15s ease, color 0.15s ease;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\n#ytc-lang-menu .ytc-dropdown-item:hover,\n.ytc-floating-dropdown-menu .ytc-dropdown-item:hover {\n    background: rgba(255, 255, 255, 0.08);\n}\n#ytc-lang-menu .ytc-dropdown-item.active,\n.ytc-floating-dropdown-menu .ytc-dropdown-item.active {\n    background: rgba(62, 166, 255, 0.16);\n    color: #3ea6ff;\n    font-weight: 600;\n}\n\n/* Light theme */\nhtml:not([dark]) .ytc-dropdown-trigger {\n    background: #ffffff;\n    border-color: rgba(0, 0, 0, 0.15);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-dropdown-trigger:hover {\n    background: #f8f8f8;\n    border-color: rgba(0, 0, 0, 0.25);\n    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) #ytc-lang-menu,\nhtml:not([dark]) .ytc-floating-dropdown-menu {\n    background: rgba(255, 255, 255, 0.98);\n    border-color: rgba(0, 0, 0, 0.14);\n    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);\n}\nhtml:not([dark]) #ytc-lang-menu::-webkit-scrollbar-thumb,\nhtml:not([dark]) .ytc-floating-dropdown-menu::-webkit-scrollbar-thumb {\n    background: rgba(0, 0, 0, 0.2);\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item,\nhtml:not([dark]) .ytc-floating-dropdown-menu .ytc-dropdown-item {\n    color: #0f0f0f;\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item:hover,\nhtml:not([dark]) .ytc-floating-dropdown-menu .ytc-dropdown-item:hover {\n    background: rgba(0, 0, 0, 0.05);\n}\nhtml:not([dark]) #ytc-lang-menu .ytc-dropdown-item.active,\nhtml:not([dark]) .ytc-floating-dropdown-menu .ytc-dropdown-item.active {\n    background: rgba(6, 95, 212, 0.08);\n    color: #065fd4;\n}\n\n\n#ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {\n    background: rgba(255, 255, 255, 0.12) !important;\n    color: rgba(255, 255, 255, 0.45) !important;\n    box-shadow: none !important;\n}\nhtml:not([dark]) #ytc-row-chatoverlay.ytc-disabled .ytc-mode-btn.active {\n    background: rgba(0, 0, 0, 0.08) !important;\n    color: rgba(0, 0, 0, 0.38) !important;\n    box-shadow: none !important;\n}\n\nhtml:not([dark]) .ytc-item:hover {\n    background: rgba(0, 0, 0, 0.05);\n}\nhtml:not([dark]) .ytc-divider {\n    background: rgba(0, 0, 0, 0.08);\n}\nhtml:not([dark]) .ytc-slider {\n    background-color: #b0b0b0;\n}\nhtml:not([dark]) .ytc-slider:before {\n    background-color: #ffffff;\n}\nhtml:not([dark]) .ytc-switch input:checked + .ytc-slider {\n    background-color: #065fd4;\n}\n\n/* --------------------------------------------------------------------------\n   CHAT OVERLAY TRÊN VIDEO (DANMAKU & STREAMER BOX)\n   -------------------------------------------------------------------------- */\n#ytc-danmaku-container {\n    position: absolute;\n    inset: 0;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none;\n    overflow: hidden;\n    z-index: 35 !important;\n    container-type: inline-size;\n    transition: opacity 0.3s ease;\n    display: none;\n}\n\n.ytc-danmaku-item {\n    position: absolute;\n    left: 100%;\n    white-space: nowrap;\n    font-family: "YouTube Noto", Roboto, Arial, sans-serif !important;\n    font-weight: 700;\n    font-size: 18px;\n    line-height: 1.3;\n    color: #ffffff;\n    text-shadow:\n        1px 1px 2px #000,\n        -1px -1px 2px #000,\n        1px -1px 2px #000,\n        -1px 1px 2px #000,\n        0 0 4px #000;\n    will-change: transform;\n    animation: ytc-danmaku-slide 8.5s linear forwards;\n    display: flex;\n    align-items: center;\n    gap: 6px;\n    pointer-events: none;\n}\n\n@keyframes ytc-danmaku-slide {\n    from {\n        transform: translateX(0);\n    }\n    to {\n        transform: translateX(calc(-100% - 100cqi));\n    }\n}\n\n@supports not (container-type: inline-size) {\n    @keyframes ytc-danmaku-slide {\n        from {\n            transform: translateX(0);\n        }\n        to {\n            transform: translateX(calc(-100% - 100vw));\n        }\n    }\n}\n\n.ytc-chat-author {\n    color: #9ab4c7;\n    font-weight: 600;\n    flex-shrink: 0;\n}\n.ytc-chat-author.mod,\n.ytc-chat-text.mod {\n    color: #3ea6ff !important;\n}\n.ytc-chat-author.member,\n.ytc-chat-text.member {\n    color: #2ba640 !important;\n}\n.ytc-chat-author.owner,\n.ytc-chat-text.owner {\n    color: #ffd600 !important;\n}\n\n.ytc-chat-text {\n    color: #ffffff !important;\n    font-weight: 500;\n}\n\n.ytc-danmaku-item img,\n.ytc-danmaku-item .ytc-chat-text img,\n.ytc-danmaku-item img.emoji,\n.ytc-danmaku-item img.yt-emoji,\n.ytc-danmaku-item .emoji {\n    max-height: 22px !important;\n    max-width: 28px !important;\n    width: auto !important;\n    height: auto !important;\n    vertical-align: -3px !important;\n    margin: 0 2px !important;\n    display: inline-block !important;\n    object-fit: contain !important;\n}\n\n/* ĐIỀU KHIỂN HIỂN THỊ THEO TRẠNG THÁI CONFIG */\nhtml[data-ytc-chat="danmaku"] #ytc-danmaku-container,\nbody[data-ytc-chat="danmaku"] #ytc-danmaku-container {\n    display: block !important;\n}\n\nhtml[data-ytc-chat="streamer"] #ytc-streamer-box,\nbody[data-ytc-chat="streamer"] #ytc-streamer-box {\n    display: flex !important;\n}\n\nhtml[data-ytc-chat="off"] #ytc-danmaku-container,\nbody[data-ytc-chat="off"] #ytc-danmaku-container,\nhtml[data-ytc-chat="streamer"] #ytc-danmaku-container,\nbody[data-ytc-chat="streamer"] #ytc-danmaku-container {\n    display: none !important;\n}\n\nhtml[data-ytc-chat="off"] #ytc-streamer-box,\nbody[data-ytc-chat="off"] #ytc-streamer-box,\nhtml[data-ytc-chat="danmaku"] #ytc-streamer-box,\nbody[data-ytc-chat="danmaku"] #ytc-streamer-box {\n    display: none !important;\n}\n\n/* ==========================================================================\n   TAB PHỤ ĐỀ (DỊCH FULL VIDEO, LIVE & LỒNG TIẾNG)\n   ========================================================================== */\n.ytc-sub-card {\n    display: flex;\n    flex-direction: column;\n    gap: 8px;\n    padding: 10px;\n    border-radius: 10px;\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    margin: 2px 0 4px;\n}\nhtml:not([dark]) .ytc-sub-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.08);\n}\n.ytc-sub-field {\n    display: flex;\n    flex-direction: column;\n    gap: 4px;\n}\n.ytc-sub-label {\n    font-size: 11.5px;\n    color: #aaa;\n    font-weight: 500;\n}\nhtml:not([dark]) .ytc-sub-label {\n    color: #606060;\n}\n.ytc-sub-select {\n    width: 100%;\n    padding: 6px 8px;\n    border-radius: 7px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.12);\n    color: #f1f1f1;\n    font-size: 12px;\n    outline: none;\n    cursor: pointer;\n}\n.ytc-sub-select option {\n    background: #212121;\n    color: #f1f1f1;\n}\nhtml:not([dark]) .ytc-sub-select {\n    background: #fff;\n    border-color: rgba(0, 0, 0, 0.16);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-sub-select option {\n    background: #fff;\n    color: #0f0f0f;\n}\n.ytc-sub-actions {\n    display: flex;\n    gap: 6px;\n}\n.ytc-sub-primary-btn {\n    flex: 1;\n    padding: 7px 10px;\n    border-radius: 7px;\n    border: none;\n    background: #3ea6ff;\n    color: #0f0f0f;\n    font-size: 12px;\n    font-weight: 600;\n    cursor: pointer;\n    transition: opacity 0.15s ease;\n}\n.ytc-sub-primary-btn:hover {\n    opacity: 0.9;\n}\n.ytc-sub-primary-btn:disabled {\n    opacity: 0.55;\n    cursor: not-allowed;\n}\n.ytc-sub-primary-btn.is-ready {\n    background: #2ea043;\n    color: #fff;\n}\n.ytc-sub-primary-btn.is-error {\n    background: #e53935;\n    color: #fff;\n}\n.ytc-sub-stop-btn {\n    padding: 7px 12px;\n    border-radius: 7px;\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    background: rgba(255, 255, 255, 0.06);\n    color: #f1f1f1;\n    font-size: 12px;\n    font-weight: 500;\n    cursor: pointer;\n}\nhtml:not([dark]) .ytc-sub-stop-btn {\n    background: rgba(0, 0, 0, 0.05);\n    border-color: rgba(0, 0, 0, 0.15);\n    color: #0f0f0f;\n}\n.ytc-sub-status {\n    font-size: 11px;\n    color: #aaa;\n    line-height: 1.4;\n}\n.ytc-sub-status.is-ready {\n    color: #3fb950;\n}\n.ytc-sub-status.is-error {\n    color: #ff6b6b;\n}\n.ytc-sub-mode-btn {\n    padding: 4px 7px;\n    border: none;\n    border-radius: 5px;\n    background: transparent;\n    color: #aaa;\n    font-size: 11px;\n    font-weight: 500;\n    cursor: pointer;\n}\n.ytc-sub-mode-btn.active {\n    background: #3ea6ff;\n    color: #0f0f0f;\n    font-weight: 600;\n}\n\n.ytc-sub-card.ytc-disabled,\n#ytc-row-sub-mode.ytc-disabled {\n    opacity: 0.42 !important;\n    pointer-events: none !important;\n    user-select: none;\n}\n.ytc-sub-dropdown-trigger {\n    width: 100%;\n    max-width: none !important;\n    justify-content: space-between !important;\n    padding: 6px 10px !important;\n}\n.ytc-sub-dropdown-label {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n}\n.ytc-dropdown-trigger.ytc-dropdown-single {\n    cursor: default !important;\n    opacity: 0.85;\n    pointer-events: none;\n}\n.ytc-dropdown-trigger.ytc-dropdown-single .ytc-dropdown-arrow {\n    display: none !important;\n}\n.ytc-sub-status:empty {\n    display: none;\n}\n.ytc-sub-overlay {\n    position: absolute !important;\n    inset: 0 !important;\n    pointer-events: none !important;\n    z-index: 35 !important;\n}\n.ytc-sub-overlay .ytc-sub-window {\n    position: absolute !important;\n    left: 50% !important;\n    bottom: 9% !important;\n    transform: translateX(-50%) !important;\n    width: max-content !important;\n    max-width: 86% !important;\n    text-align: center !important;\n    pointer-events: none !important;\n    overflow: visible !important;\n    margin: 0 !important;\n}\n.ytc-sub-overlay .ytc-sub-seg {\n    padding: 0.1em 0.38em !important;\n    border-radius: 4px !important;\n    line-height: 1.35 !important;\n}\n.ytc-sub-overlay .ytc-sub-orig-line {\n    margin-bottom: 4px !important;\n}\n\n/* Khi đang hiển thị phụ đề dịch chuẩn YouTube: ẩn dòng gốc YouTube, giữ nguyên overlay phụ đề dịch trong #movie_player */\n#movie_player.ytc-sub-override-native .ytp-caption-window-container:not(.ytc-sub-overlay),\n#movie_player .ytp-caption-window-container.ytc-sub-override-native:not(.ytc-sub-overlay) .caption-window:not(.ytc-sub-window) {\n    display: none !important;\n}\n\n/* ==========================================================================\n   QUẢN LÝ KHUNG LIVE CHAT GỐC KHI BẬT OVERLAY\n   - Nếu Chat gốc BẬT: Giữ nguyên cho người dùng chat và hiển thị tự nhiên.\n   - Nếu Chat gốc TẮT (mặc định tắt hoặc người dùng ẩn):\n     + Chưa phóng to: Ẩn gọn off-screen để script lấy data ngầm.\n     + Phóng to Fullscreen: Ẩn triệt để panel bên phải & PHÓNG TO KHUNG VIDEO 100% FULL MÀN HÌNH.\n   ========================================================================== */\n\n/* 1. Giao diện thường & Toàn màn hình:\n   Để YouTube tự quản lý bảng Live Chat / Bình luận / Mô tả gốc hoàn toàn tự nhiên.\n   Script không bao giờ ẩn #panels-full-bleed-container hay ép display:none lên #chatframe để tránh khung đen khi Fullscreen. */\n\n\n\n/* Đảm bảo nút Live Chat trên thanh điều khiển YouTube player luôn bấm được */\n.ytp-live-chat-button,\n.ytp-chat-button,\n#chat-container [aria-label*="chat" i],\nytd-live-chat-frame [aria-label*="chat" i] {\n    pointer-events: auto !important;\n    cursor: pointer !important;\n}\n\n\n/* ==========================================================================\n   TÍNH NĂNG ẨN BIỂU TƯỢNG CẢM XÚC TRONG LIVE CHAT (hideChatEmojis)\n   - Ẩn hoàn toàn thẻ ảnh emoji/sticker trong khung chat gốc\n   - Ẩn hoàn toàn các bình luận chỉ chứa icon/emoji không có chữ\n   ========================================================================== */\nhtml.ytc-hide-chat-emojis img.emoji,\nbody.ytc-hide-chat-emojis img.emoji,\nhtml.ytc-hide-chat-emojis img.yt-emoji,\nbody.ytc-hide-chat-emojis img.yt-emoji,\nhtml.ytc-hide-chat-emojis .emoji,\nbody.ytc-hide-chat-emojis .emoji,\nhtml.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer,\nbody.ytc-hide-chat-emojis yt-live-chat-paid-sticker-renderer {\n    display: none !important;\n}\n\nhtml.ytc-hide-chat-emojis .ytc-emoji-only-msg,\nbody.ytc-hide-chat-emojis .ytc-emoji-only-msg {\n    display: none !important;\n}\n\n/* ==========================================================================\n   SPONSORBLOCK TIMELINE MARKERS (VẠCH VÀNG TRÊN THANH TUA VIDEO)\n   ========================================================================== */\n#movie_player .ytp-progress-bar .ytc-sb-bar {\n    position: absolute !important;\n    left: 0 !important;\n    right: 0 !important;\n    bottom: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none !important;\n    z-index: 39 !important;\n    transform-origin: center bottom !important;\n    transform: scaleY(0.6) !important;\n    transition: transform 0.1s cubic-bezier(0.4, 0, 1, 1) !important;\n    overflow: hidden !important;\n}\n\n#movie_player .ytp-progress-bar-container:hover .ytc-sb-bar,\n#movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytc-sb-bar,\n#movie_player .ytp-drag .ytc-sb-bar {\n    transform: scaleY(1) !important;\n}\n\n#movie_player .ytc-sb-segment {\n    position: absolute !important;\n    top: 0 !important;\n    bottom: 0 !important;\n    height: 100% !important;\n    background: #ffd600 !important;\n    box-shadow: 0 0 4px rgba(255, 214, 0, 0.55) !important;\n    border-radius: 1px !important;\n    pointer-events: none !important;\n}\n\n/* Trạng thái disabled cho các mục không hỗ trợ trong menu */\n.ytc-item.ytc-disabled {\n    opacity: 0.55;\n}\n\n.ytc-item.ytc-disabled .ytc-mode-btn:not([data-overlay="off"]) {\n    cursor: not-allowed !important;\n    opacity: 0.45;\n    pointer-events: auto !important;\n}\n\n\n\n/* KHUNG LIVE CHAT BOX (NỀN TRONG SUỐT HUD OVERLAY CHO STREAMER) */\n#ytc-streamer-box {\n    position: absolute;\n    width: 320px;\n    min-height: 120px;\n    max-height: 80%;\n    background: transparent !important;\n    backdrop-filter: none !important;\n    border: none !important;\n    box-shadow: none !important;\n    border-radius: 6px;\n    z-index: 38 !important;\n    overflow: hidden;\n    display: flex;\n    flex-direction: column;\n    pointer-events: auto;\n    box-sizing: border-box;\n    transition: background-color 0.2s ease, box-shadow 0.2s ease, border 0.2s ease;\n    user-select: none;\n}\n\n#ytc-streamer-box.ytc-dragging {\n    transition: none !important;\n    will-change: left, top;\n    user-select: none !important;\n}\n\n#ytc-streamer-box:hover,\n#ytc-streamer-box.ytc-box-initial,\n#ytc-streamer-box.ytc-dragging {\n    background: rgba(0, 0, 0, 0.45) !important;\n    backdrop-filter: blur(4px) !important;\n    border: 1px dashed rgba(255, 255, 255, 0.35) !important;\n    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;\n}\n\n.ytc-box-header {\n    height: 24px;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    padding: 2px 6px;\n    background: rgba(0, 0, 0, 0.75);\n    color: #eee;\n    font-size: 11px;\n    font-weight: 600;\n    cursor: move;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.2s ease;\n    flex-shrink: 0;\n    border-top-left-radius: 6px;\n    border-top-right-radius: 6px;\n}\n\n.ytc-box-title {\n    display: flex;\n    align-items: center;\n    gap: 5px;\n    font-size: 11px;\n    font-weight: 600;\n    color: #fff;\n    user-select: none;\n    letter-spacing: 0.2px;\n}\n\n.ytc-box-title svg {\n    flex-shrink: 0;\n    opacity: 0.9;\n}\n\n.ytc-box-close {\n    background: transparent !important;\n    border: none !important;\n    color: rgba(255, 255, 255, 0.7) !important;\n    cursor: pointer !important;\n    width: 20px !important;\n    height: 20px !important;\n    padding: 0 !important;\n    margin: 0 !important;\n    border-radius: 4px !important;\n    display: flex !important;\n    align-items: center !important;\n    justify-content: center !important;\n    transition: background 0.15s ease, color 0.15s ease !important;\n    outline: none !important;\n    box-shadow: none !important;\n}\n\n.ytc-box-close:hover {\n    background: rgba(255, 255, 255, 0.2) !important;\n    color: #fff !important;\n}\n\n.ytc-box-close svg {\n    display: block;\n}\n\n#ytc-streamer-box:hover .ytc-box-header,\n#ytc-streamer-box.ytc-box-initial .ytc-box-header,\n#ytc-streamer-box.ytc-dragging .ytc-box-header {\n    opacity: 1 !important;\n    pointer-events: auto !important;\n}\n\n#ytc-streamer-box:hover .ytc-box-resize,\n#ytc-streamer-box.ytc-box-initial .ytc-box-resize,\n#ytc-streamer-box.ytc-dragging .ytc-box-resize {\n    opacity: 1 !important;\n    pointer-events: auto !important;\n}\n\n.ytc-box-messages {\n    flex: 1;\n    overflow-y: hidden;\n    display: flex;\n    flex-direction: column;\n    justify-content: flex-end;\n    gap: 3px;\n    padding: 2px 4px;\n    pointer-events: none;\n}\n\n.ytc-box-item {\n    display: flex;\n    align-items: flex-start;\n    flex-shrink: 0 !important;\n    flex-grow: 0 !important;\n    width: 100%;\n    box-sizing: border-box;\n    height: auto !important;\n    min-height: min-content !important;\n    gap: 3px;\n    font-size: 10px;\n    line-height: 1.35;\n    color: #fff;\n    text-shadow:\n        1px 1px 2px #000,\n        -1px -1px 2px #000,\n        1px -1px 2px #000,\n        -1px 1px 2px #000,\n        0 0 3px #000;\n    animation: ytc-fade-in 0.12s ease-out;\n    word-break: break-word;\n    overflow-wrap: break-word;\n}\n\n.ytc-box-avatar {\n    width: 10px;\n    height: 10px;\n    border-radius: 50%;\n    flex-shrink: 0;\n    margin-top: 2px;\n}\n\n.ytc-box-content {\n    flex: 1;\n    min-width: 0;\n    word-break: break-word;\n    overflow-wrap: break-word;\n    line-height: 1.35;\n}\n\n#ytc-streamer-box .ytc-chat-author {\n    color: #b5b5b5 !important;\n    font-weight: 700 !important;\n    flex-shrink: 0;\n}\n#ytc-streamer-box .ytc-chat-author.mod {\n    color: #3ea6ff !important;\n    font-weight: 700 !important;\n}\n#ytc-streamer-box .ytc-chat-author.member {\n    color: #2ba640 !important;\n    font-weight: 700 !important;\n}\n#ytc-streamer-box .ytc-chat-author.owner {\n    color: #ffd600 !important;\n    font-weight: 700 !important;\n}\n\n#ytc-streamer-box .ytc-chat-text {\n    color: #ffffff !important;\n    font-weight: 700 !important;\n}\n\n/* THU NHỎ ICON EMOJI VÀ BADGE BẰNG CỠ CHỮ CHỈ ÁP DỤNG CHO KHUNG NỔI STREAMER */\n#ytc-streamer-box .ytc-box-content img,\n#ytc-streamer-box .ytc-box-item img,\n#ytc-streamer-box img.emoji,\n#ytc-streamer-box img.yt-emoji,\n#ytc-streamer-box .emoji {\n    max-height: 10px !important;\n    width: auto !important;\n    max-width: 12px !important;\n    height: auto !important;\n    vertical-align: -1px !important;\n    display: inline-block !important;\n    object-fit: contain !important;\n    margin: 0 1px !important;\n}\n\n.ytc-box-badge {\n    display: inline-flex;\n    align-items: center;\n    vertical-align: -1px;\n    margin: 0 2px;\n}\n.ytc-box-badge.ytc-badge-mod,\n.ytc-box-badge.ytc-badge-owner {\n    display: inline-flex !important;\n    align-items: center !important;\n    justify-content: center !important;\n    vertical-align: -1px !important;\n    margin: 0 1px !important;\n}\n.ytc-box-badge svg.ytc-mod-icon,\n.ytc-badge-mod,\n.ytc-mod-icon {\n    display: inline-block !important;\n    width: 10px !important;\n    height: 10px !important;\n    fill: #3ea6ff !important;\n    vertical-align: -1px !important;\n}\n.ytc-box-badge svg.ytc-owner-icon,\n.ytc-badge-owner,\n.ytc-owner-icon {\n    display: inline-block !important;\n    width: 10px !important;\n    height: 10px !important;\n    fill: #ffd600 !important;\n    vertical-align: -1px !important;\n}\n.ytc-box-badge img {\n    width: 10px !important;\n    height: 10px !important;\n    max-width: 10px !important;\n    max-height: 10px !important;\n    display: inline-block !important;\n    vertical-align: -1px !important;\n    object-fit: contain !important;\n}\n\n.ytc-box-resize {\n    position: absolute;\n    right: 2px;\n    bottom: 2px;\n    width: 10px;\n    height: 10px;\n    cursor: nwse-resize;\n    opacity: 0;\n    pointer-events: none;\n    transition: opacity 0.2s ease;\n    border-right: 2px solid rgba(255, 255, 255, 0.6);\n    border-bottom: 2px solid rgba(255, 255, 255, 0.6);\n}\n\n#ytc-streamer-box:hover .ytc-box-resize,\n#ytc-streamer-box.ytc-box-initial .ytc-box-resize {\n    opacity: 1;\n    pointer-events: auto;\n}\n\n/* HIỆU ỨNG XUẤT HIỆN MƯỢT MÀ, KHÔNG DÙNG TRANSLATE-Y GÂY GIẬT LAG KHUNG HÌNH */\n@keyframes ytc-fade-in {\n    from { opacity: 0; }\n    to { opacity: 1; }\n}\n\n/* TỰ ĐỘNG CÂN ĐỐI TỶ LỆ KÍCH THƯỚC CHỮ KHI PHÓNG TO TOÀN MÀN HÌNH (FULLSCREEN / ZOOM) */\n.ytp-fullscreen .ytc-danmaku-item {\n    font-size: 25px !important;\n}\n.ytp-fullscreen .ytc-danmaku-item img,\n.ytp-fullscreen .ytc-danmaku-item .ytc-chat-text img,\n.ytp-fullscreen .ytc-danmaku-item img.emoji,\n.ytp-fullscreen .ytc-danmaku-item img.yt-emoji,\n.ytp-fullscreen .ytc-danmaku-item .emoji {\n    max-height: 28px !important;\n    max-width: 36px !important;\n    vertical-align: -4px !important;\n}\n\n/* ==========================================================================\n   ONBOARDING TOOLTIP KHI CÀI ĐẶT LẦN ĐẦU (FIRST-TIME USER EXPERIENCE)\n   ========================================================================== */\n#ytc-onboarding-tip {\n    position: fixed;\n    z-index: 100000;\n    width: 280px;\n    background: #18181b;\n    border: 1px solid rgba(255, 0, 51, 0.6);\n    border-radius: 10px;\n    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);\n    color: #fff;\n    padding: 12px 14px;\n    font-family: Roboto, Arial, sans-serif;\n    user-select: none;\n    box-sizing: border-box;\n    animation: ytc-fade-in 0.12s ease-out;\n}\n\n.ytc-onboarding-arrow {\n    position: absolute;\n    top: -6px;\n    right: 18px;\n    width: 10px;\n    height: 10px;\n    background: #18181b;\n    border-left: 1px solid rgba(255, 0, 51, 0.6);\n    border-top: 1px solid rgba(255, 0, 51, 0.6);\n    transform: rotate(45deg);\n}\n\n.ytc-onboarding-header {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    margin-bottom: 6px;\n}\n\n.ytc-onboarding-badge {\n    font-size: 10px;\n    font-weight: 700;\n    background: #ff0033;\n    color: #fff;\n    padding: 2px 6px;\n    border-radius: 4px;\n    letter-spacing: 0.5px;\n}\n\n.ytc-onboarding-close {\n    background: transparent;\n    border: none;\n    color: #aaa;\n    font-size: 13px;\n    cursor: pointer;\n    padding: 2px 4px;\n    line-height: 1;\n    border-radius: 4px;\n    transition: color 0.1s;\n}\n.ytc-onboarding-close:hover {\n    color: #fff;\n}\n\n.ytc-onboarding-title {\n    font-size: 13px;\n    font-weight: 700;\n    color: #fff;\n    line-height: 1.35;\n    margin-bottom: 4px;\n}\n\n.ytc-onboarding-desc {\n    font-size: 11.5px;\n    color: #ccc;\n    line-height: 1.4;\n    margin-bottom: 10px;\n}\n\n.ytc-onboarding-footer {\n    display: flex;\n    justify-content: flex-end;\n}\n\n.ytc-onboarding-btn {\n    background: #ff0033;\n    color: #fff;\n    border: none;\n    padding: 5px 14px;\n    font-size: 11.5px;\n    font-weight: 600;\n    border-radius: 6px;\n    cursor: pointer;\n    transition: background-color 0.15s;\n}\n.ytc-onboarding-btn:hover {\n    background: #cc0029;\n}\n\n/* --------------------------------------------------------------------------\n   CHẾ ĐỘ CHỈ PHÁT ÂM THANH (RADIO / AUDIO ONLY)\n   -------------------------------------------------------------------------- */\nhtml.ytc-audio-only #movie_player video,\nbody.ytc-audio-only #movie_player video {\n    opacity: 0 !important;\n    pointer-events: auto !important;\n}\n\n#ytc-audio-only-badge {\n    position: absolute;\n    top: 50%;\n    left: 50%;\n    transform: translate(-50%, -50%);\n    text-align: center;\n    pointer-events: none;\n    user-select: none;\n    z-index: 30;\n    font-family: "YouTube Sans", Roboto, sans-serif;\n    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);\n    width: 88%;\n    padding: 0 8px;\n    box-sizing: border-box;\n    container-type: inline-size;\n}\n\n.ytc-audio-badge-title {\n    color: #ffffff;\n    font-size: clamp(12px, 3.4cqi, 26px);\n    font-weight: 600;\n    letter-spacing: 0.3px;\n    line-height: 1.3;\n    word-break: break-word;\n}\n\n.ytc-audio-badge-sub {\n    color: rgba(255, 255, 255, 0.65);\n    font-size: clamp(10px, 2cqi, 16px);\n    font-weight: 400;\n    margin-top: clamp(4px, 0.9cqi, 10px);\n    line-height: 1.35;\n}\n\n#movie_player.ytp-player-minimized .ytc-audio-badge-title,\nytd-miniplayer #ytc-audio-only-badge .ytc-audio-badge-title {\n    font-size: 13px;\n}\n\n#movie_player.ytp-player-minimized .ytc-audio-badge-sub,\nytd-miniplayer #ytc-audio-only-badge .ytc-audio-badge-sub {\n    font-size: 10.5px;\n    margin-top: 4px;\n}\n\n/* --------------------------------------------------------------------------\n   TẮT CHIA ĐOẠN VIDEO (DISABLE CHAPTERS & SEAMLESS PROGRESS BAR / HEATMAP)\n   -------------------------------------------------------------------------- */\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-container,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-container,\nhtml.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,\nbody.ytc-disable-chapters #movie_player .ytp-tooltip-progress-bar-pill-title,\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-seek-text,\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-seek-text-legacy {\n    display: none !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] {\n    margin-right: 0 !important;\n    padding-right: 4px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 4px"] > .ytp-progress-list {\n    margin-right: -4px !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] {\n    margin-right: 0 !important;\n    padding-right: 3px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 3px"] > .ytp-progress-list {\n    margin-right: -3px !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"],\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] {\n    margin-right: 0 !important;\n    padding-right: 2px !important;\n    box-sizing: content-box !important;\n}\nhtml.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-chapter-hover-container[style*="margin-right: 2px"] > .ytp-progress-list {\n    margin-right: -2px !important;\n}\n\n/* Chặn nổi bật từng đoạn chapter / từng đoạn sóng heatmap khi di chuột */\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container .ytp-exp-chapter-hover-container:hover,\nhtml.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nhtml.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect,\nbody.ytc-disable-chapters #movie_player.ytp-player-minimized .ytp-progress-bar-container .ytp-chapter-hover-container.ytp-exp-chapter-hover-effect {\n    transform: none !important;\n    bottom: 0 !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-progress-bar-container:hover .ytp-progress-list,\nhtml.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player.ytp-delhi-modern.ytp-progress-bar-hover .ytp-progress-bar-container .ytp-progress-list,\nhtml.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list,\nbody.ytc-disable-chapters #movie_player .ytp-drag .ytp-progress-list {\n    transform: scaleY(1) !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,\nbody.ytc-disable-chapters #movie_player .ytp-heat-map-chapter.ytp-heatmap-hover,\nhtml.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover,\nbody.ytc-disable-chapters #movie_player.ytp-big-mode .ytp-heat-map-chapter.ytp-heatmap-hover {\n    bottom: 0 !important;\n}\n\nhtml.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg,\nbody.ytc-disable-chapters #movie_player.ytp-progress-bar-snap .ytp-tooltip-bg {\n    outline: none !important;\n}\n\nhtml.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap),\nbody.ytc-disable-chapters #movie_player .ytp-heat-map-container.ytc-unified-heatmap-active > .ytp-heat-map-chapter:not(.ytc-unified-heatmap) {\n    display: none !important;\n}\n\n/* --------------------------------------------------------------------------\n   TAB 5: THÔNG TIN, NHÀ PHÁT TRIỂN & ỦNG HỘ\n   -------------------------------------------------------------------------- */\n.ytc-item-text-group {\n    display: flex;\n    flex-direction: column;\n    gap: 2px;\n    text-align: left;\n    min-width: 0;\n}\n.ytc-item-main-text {\n    font-size: 13.5px;\n    font-weight: 500;\n    color: inherit;\n    line-height: 1.2;\n}\n.ytc-item-sub-text {\n    font-size: 11px;\n    color: #888;\n    line-height: 1.2;\n}\nhtml:not([dark]) .ytc-item-sub-text {\n    color: #606060;\n}\n\n.ytc-info-card {\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    border-radius: 8px;\n    padding: 8px 10px;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 8px;\n    margin-top: 4px;\n}\nhtml:not([dark]) .ytc-info-card {\n    background: rgba(0, 0, 0, 0.02);\n    border-color: rgba(0, 0, 0, 0.08);\n}\n.ytc-info-title-wrap {\n    display: flex;\n    align-items: center;\n    gap: 6px;\n    min-width: 0;\n}\n.ytc-info-title {\n    font-weight: 600;\n    font-size: 13.5px;\n    white-space: nowrap;\n}\n.ytc-info-version {\n    display: inline-flex;\n    align-items: center;\n    font-size: 11px;\n    font-weight: 600;\n    color: #ff4e45;\n    background: rgba(255, 78, 69, 0.12);\n    border: 1px solid rgba(255, 78, 69, 0.25);\n    padding: 2px 8px;\n    border-radius: 6px;\n    letter-spacing: 0.5px;\n    user-select: none;\n    white-space: nowrap;\n}\nhtml:not([dark]) .ytc-info-version {\n    color: #cc0000;\n    background: rgba(204, 0, 0, 0.08);\n    border-color: rgba(204, 0, 0, 0.25);\n}\n.ytc-update-btn {\n    display: inline-flex;\n    align-items: center;\n    justify-content: center;\n    gap: 5px;\n    padding: 5px 10px;\n    background: rgba(255, 255, 255, 0.08);\n    border: 1px solid rgba(255, 255, 255, 0.12);\n    color: #eee;\n    border-radius: 6px;\n    font-size: 11.5px;\n    font-weight: 500;\n    cursor: pointer;\n    transition: all 0.2s ease;\n    white-space: nowrap;\n    flex-shrink: 0;\n}\n.ytc-update-btn:hover {\n    background: rgba(255, 255, 255, 0.15);\n    color: #fff;\n    border-color: rgba(255, 255, 255, 0.2);\n}\n.ytc-update-btn svg {\n    width: 13px;\n    height: 13px;\n    fill: currentColor;\n    flex-shrink: 0;\n}\n.ytc-update-btn.ytc-btn-loading {\n    opacity: 0.8;\n    cursor: wait;\n}\n.ytc-update-btn.ytc-btn-success {\n    background: rgba(46, 204, 113, 0.15) !important;\n    color: #2ecc71 !important;\n    border-color: rgba(46, 204, 113, 0.35) !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-success {\n    background: rgba(39, 174, 96, 0.1) !important;\n    color: #27ae60 !important;\n    border-color: rgba(39, 174, 96, 0.3) !important;\n}\n.ytc-update-btn.ytc-btn-has-update {\n    background: rgba(62, 166, 255, 0.12) !important;\n    color: #3ea6ff !important;\n    border: 1px solid rgba(62, 166, 255, 0.25) !important;\n    cursor: pointer !important;\n}\n.ytc-update-btn.ytc-btn-has-update:hover {\n    background: #3ea6ff !important;\n    color: #0f0f0f !important;\n    border-color: #3ea6ff !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-has-update {\n    background: rgba(6, 95, 212, 0.08) !important;\n    color: #065fd4 !important;\n    border-color: rgba(6, 95, 212, 0.25) !important;\n}\nhtml:not([dark]) .ytc-update-btn.ytc-btn-has-update:hover {\n    background: #065fd4 !important;\n    color: #ffffff !important;\n    border-color: #065fd4 !important;\n}\nhtml:not([dark]) .ytc-update-btn {\n    background: rgba(0, 0, 0, 0.05);\n    border-color: rgba(0, 0, 0, 0.1);\n    color: #0f0f0f;\n}\nhtml:not([dark]) .ytc-update-btn:hover {\n    background: rgba(0, 0, 0, 0.1);\n}\n\n/* ==========================================================================\n   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) TỰ ĐỘNG TỐI ƯU\n   ========================================================================== */\n/* ==========================================================================\n   HIỆU ỨNG ÁNH SÁNG PHÒNG (AMBIENT LIGHT / AMBILIGHT) FULL-SCREEN CINEMA\n   - 4-Border Edge Bleeding: Khung màu ăn khớp 100% mép viền video tiếp giáp\n   - Vertical Glow Columns: Dải màu dọc lan sâu xuống giữa trang (chuẩn Ảnh 4)\n   - Zero Horizontal Scrollbar: Triệt tiêu hoàn toàn thanh cuộn ngang\n   - Masthead Translucent: Trong suốt xuyên thấu ở đỉnh trang, đen lại khi cuộn\n   - OLED Depth Shadow & Glass UI: Giao diện kính mờ sang trọng, video nổi bật\n   ========================================================================== */\n\n/* Chỉ chống tràn ngang khi bật Ambilight để không ép layout root toàn cục */\nhtml.ytc-ambient-lighting,\nhtml.ytc-ambient-lighting body {\n    overflow-x: clip !important;\n}\n\nhtml.ytc-ambient-lighting ytd-app,\nhtml.ytc-ambient-lighting #page-manager,\nhtml.ytc-ambient-lighting ytd-watch-flexy {\n    overflow-x: clip !important;\n    max-width: 100% !important;\n}\n\n/* Khi tính năng TẮT (không có class ytc-ambient-lighting): Triệt tiêu 100% hiển thị Ambilight */\nhtml:not(.ytc-ambient-lighting) #ytc-ambient-wrapper,\nbody:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {\n    display: none !important;\n    opacity: 0 !important;\n    visibility: hidden !important;\n    pointer-events: none !important;\n}\n\n#ytc-ambient-wrapper {\n    position: absolute !important;\n    top: -56px !important;\n    left: 0 !important;\n    right: 0 !important;\n    width: 100% !important;\n    height: 1150px !important;\n    pointer-events: none !important;\n    z-index: 0 !important;\n    overflow: hidden !important;\n    contain: paint !important;\n    opacity: 0;\n    transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);\n}\n\nhtml.ytc-ambient-lighting #ytc-ambient-wrapper.ytc-ambient-active {\n    opacity: 1;\n}\n\n/* Lớp Canvas Ambilight: Canvas đã làm mờ trước ở độ phân giải nhỏ để GPU chỉ scale nhẹ */\n#ytc-ambient-spread-canvas {\n    position: absolute !important;\n    inset: 0 !important;\n    width: 100% !important;\n    height: 100% !important;\n    pointer-events: none !important;\n    opacity: 0.92;\n}\n\n/* Chỉ ẩn Ambilight mặc định của YouTube khi BẬT Ánh sáng phòng của script để tránh xung đột */\nhtml.ytc-ambient-lighting #cinematic-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #cinematic-container {\n    display: none !important;\n}\n\n/* Giữ nguyên hình dạng gốc của #movie_player để trình duyệt ưu tiên Hardware Video Overlay khi phóng to */\nhtml[fullscreen] #movie_player,\n.ytp-fullscreen #movie_player {\n    border-radius: 0 !important;\n    box-shadow: none !important;\n    border: none !important;\n    outline: none !important;\n}\n\n/* Phủ dải đen khi toàn màn hình bằng bản nền mờ siêu nhẹ; video chính giữ nguyên tỷ lệ & hardware overlay */\n#movie_player.ytc-letterbox-backdrop-active {\n    background: #000 !important;\n}\n#movie_player.ytc-letterbox-backdrop-active > .ytc-letterbox-backdrop {\n    position: absolute !important;\n    inset: -4% !important;\n    z-index: 0 !important;\n    width: 108% !important;\n    height: 108% !important;\n    object-fit: fill !important;\n    opacity: 0.42 !important;\n    pointer-events: none !important;\n}\n#movie_player.ytc-letterbox-backdrop-active > .html5-video-container {\n    z-index: 1 !important;\n}\n\n/* Làm trong suốt các khung chứa video, cột nội dung & bình luận để ánh sáng xuyên thấu sâu xuống trang */\nhtml.ytc-ambient-lighting ytd-watch-flexy,\nhtml.ytc-ambient-lighting ytd-watch-flexy #columns,\nhtml.ytc-ambient-lighting ytd-watch-flexy #primary,\nhtml.ytc-ambient-lighting ytd-watch-flexy #primary-inner,\nhtml.ytc-ambient-lighting ytd-watch-flexy #secondary,\nhtml.ytc-ambient-lighting ytd-watch-flexy #secondary-inner,\nhtml.ytc-ambient-lighting ytd-watch-flexy #panels,\nhtml.ytc-ambient-lighting ytd-watch-flexy #playlist,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container-outer,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-container-inner,\nhtml.ytc-ambient-lighting #full-bleed-container,\nhtml.ytc-ambient-lighting #player-full-bleed-container,\nhtml.ytc-ambient-lighting #player-theater-container,\nhtml.ytc-ambient-lighting #below,\nhtml.ytc-ambient-lighting ytd-comments,\nhtml.ytc-ambient-lighting #comments,\nhtml.ytc-ambient-lighting ytd-item-section-renderer#sections {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    outline: none !important;\n}\n\n/* Đảm bảo cột nội dung và khung video nổi trên tầng ambient light */\nhtml.ytc-ambient-lighting ytd-watch-flexy #columns,\nhtml.ytc-ambient-lighting ytd-watch-flexy #full-bleed-container,\nhtml.ytc-ambient-lighting ytd-watch-flexy #player-theater-container {\n    z-index: 1 !important;\n}\n\n/* Playlist / Danh sách kết hợp: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer {\n    --yt-spec-base-background: transparent !important;\n    --yt-spec-raised-background: transparent !important;\n    --yt-spec-menu-background: transparent !important;\n    --yt-spec-additive-background: transparent !important;\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n}\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #container.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #header,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer .header.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #header.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer .playlist-items,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items.ytd-playlist-panel-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer iron-list,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #items-container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #contents,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer #playlist-actions,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #content,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer a#wc-endpoint,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer #container,\nhtml.ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer .yt-lockup-view-model-wiz {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Dải Filter Chips: Nền trong suốt */\nhtml.ytc-ambient-lighting yt-related-chip-cloud-renderer,\nhtml.ytc-ambient-lighting yt-chip-cloud-renderer,\nhtml.ytc-ambient-lighting #chip-bar,\nhtml.ytc-ambient-lighting iron-selector#chips,\nhtml.ytc-ambient-lighting #chips.yt-chip-cloud-renderer,\nhtml.ytc-ambient-lighting #chips.iron-selector {\n    background: transparent !important;\n    background-color: transparent !important;\n}\n\n/* Description box: TRONG SUỐT HOÀN TOÀN, KHÔNG HIỆN KHUNG */\nhtml.ytc-ambient-lighting ytd-watch-metadata #description,\nhtml.ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata,\nhtml.ytc-ambient-lighting #description-inner,\nhtml.ytc-ambient-lighting ytd-expandable-metadata-renderer,\nhtml.ytc-ambient-lighting #description-and-actions,\nhtml.ytc-ambient-lighting ytd-text-inline-expander {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* ==========================================================================\n   1. QUY TẮC RIÊNG CHO GIAO DIỆN TỐI (DARK THEME)\n   ========================================================================== */\n\n/* Khi ở đỉnh trang: Masthead trong suốt cho ánh sáng xuyên qua */\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Khung tìm kiếm Dark theme ở đỉnh trang */\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    border-color: rgba(255, 255, 255, 0.15) !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {\n    background: transparent !important;\n    background-color: transparent !important;\n    border-color: rgba(255, 255, 255, 0.15) !important;\n    box-shadow: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {\n    background: transparent !important;\n    color: #fff !important;\n}\n\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,\nhtml[dark].ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {\n    background: transparent !important;\n    border: 1px solid rgba(255, 255, 255, 0.15) !important;\n}\n\n/* KHI CUỘN XUỐNG Ở DARK THEME: Masthead quay về màu ĐEN #0f0f0f */\nhtml[dark].ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,\nhtml[dark].ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {\n    background: #0f0f0f !important;\n    background-color: #0f0f0f !important;\n    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;\n    transition: background-color 0.25s ease, border-color 0.25s ease;\n}\n\n/* Các thành phần phụ trong Dark theme */\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {\n    background: rgba(255, 255, 255, 0.08) !important;\n    border-radius: 8px !important;\n}\n\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,\nhtml[dark].ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {\n    background: rgba(255, 255, 255, 0.12) !important;\n    border-radius: 8px !important;\n}\n\nhtml[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {\n    background: rgba(255, 255, 255, 0.06) !important;\n    border-radius: 8px !important;\n    border: none !important;\n}\n\nhtml[dark].ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {\n    background: rgba(255, 255, 255, 0.14) !important;\n}\n\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #description:hover,\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {\n    background: rgba(255, 255, 255, 0.04) !important;\n    border-radius: 12px !important;\n}\n\nhtml[dark].ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,\nhtml[dark].ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,\nhtml[dark].ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {\n    background: rgba(255, 255, 255, 0.06) !important;\n    border: none !important;\n}\n\nhtml[dark].ytc-ambient-ready ytd-watch-metadata #title h1,\nhtml[dark].ytc-ambient-lighting ytd-watch-metadata #title h1 {\n    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);\n}\n\n/* ==========================================================================\n   2. QUY TẮC RIÊNG CHO GIAO DIỆN SÁNG (LIGHT THEME)\n   ========================================================================== */\n\n/* Độ mờ Ambilight trên nền trắng (bão hòa màu xử lý trực tiếp trên canvas nhỏ, 0 CSS filter toàn màn hình) */\nhtml:not([dark]) #ytc-ambient-spread-canvas {\n    opacity: 0.85;\n}\n\n/* Khi ở đỉnh trang: Masthead trong suốt */\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #masthead-container.ytd-app,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #background,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #background.ytd-masthead,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #end,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #start,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #center,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-masthead #buttons {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    border-bottom: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* Khung tìm kiếm Light theme ở đỉnh trang: 100% trong suốt xuyên thấu */\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) yt-searchbox,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) form.ytSearchboxComponentSearchForm {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: none !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-form.ytd-searchbox #container,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #search-input,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentInputBox {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n    border-color: rgba(0, 0, 0, 0.15) !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox #search-icon-legacy,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) .ytSearchboxComponentSearchButton {\n    background: transparent !important;\n    background-color: transparent !important;\n    border-color: rgba(0, 0, 0, 0.15) !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) ytd-searchbox input#search,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input#search,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) input.ytSearchboxComponentInput {\n    background: transparent !important;\n    background-color: transparent !important;\n    box-shadow: none !important;\n    color: #0f0f0f !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button button,\nhtml:not([dark]).ytc-ambient-lighting:not(.ytc-masthead-scrolled) #voice-search-button yt-button-shape button {\n    background: transparent !important;\n    background-color: transparent !important;\n    border: 1px solid rgba(0, 0, 0, 0.15) !important;\n    box-shadow: none !important;\n    backdrop-filter: none !important;\n    -webkit-backdrop-filter: none !important;\n}\n\n/* KHI CUỘN XUỐNG Ở LIGHT THEME: Masthead TRỞ VỀ MÀU TRẮNG #ffffff (CHUẨN XÁC) */\nhtml:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled #masthead-container,\nhtml:not([dark]).ytc-ambient-lighting.ytc-masthead-scrolled ytd-masthead {\n    background: #ffffff !important;\n    background-color: #ffffff !important;\n    border-bottom: 1px solid rgba(0, 0, 0, 0.1) !important;\n    transition: background-color 0.25s ease, border-color 0.25s ease;\n}\n\n/* Các thành phần phụ trong Light theme: Màu tối dịu nhẹ trên nền sáng */\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover #content,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer:hover a#wc-endpoint {\n    background: rgba(0, 0, 0, 0.05) !important;\n    border-radius: 8px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected],\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #content,\nhtml:not([dark]).ytc-ambient-lighting ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] a#wc-endpoint {\n    background: rgba(0, 0, 0, 0.08) !important;\n    border-radius: 8px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]) {\n    background: rgba(0, 0, 0, 0.05) !important;\n    color: #0f0f0f !important;\n    border-radius: 8px !important;\n    border: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting yt-chip-cloud-chip-renderer:not([selected]):hover {\n    background: rgba(0, 0, 0, 0.1) !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description:hover,\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #description.ytd-watch-metadata:hover {\n    background: rgba(0, 0, 0, 0.03) !important;\n    border-radius: 12px !important;\n}\n\nhtml:not([dark]).ytc-ambient-lighting #actions ytd-button-renderer yt-button-shape button,\nhtml:not([dark]).ytc-ambient-lighting #actions ytd-menu-renderer yt-button-shape button,\nhtml:not([dark]).ytc-ambient-lighting #top-level-buttons-computed yt-button-shape button {\n    background: rgba(0, 0, 0, 0.05) !important;\n    border: none !important;\n}\n\nhtml:not([dark]).ytc-ambient-ready ytd-watch-metadata #title h1,\nhtml:not([dark]).ytc-ambient-lighting ytd-watch-metadata #title h1 {\n    text-shadow: none !important;\n}\n\n/* Tự động ẩn khi fullscreen hoàn toàn để tiết kiệm 100% GPU */\nhtml[fullscreen] #ytc-ambient-wrapper,\nytd-watch-flexy[fullscreen] #ytc-ambient-wrapper,\n.ytp-fullscreen #ytc-ambient-wrapper {\n    display: none !important;\n}\n\n/* Ẩn khi không bật tính năng */\nhtml:not(.ytc-ambient-lighting) #ytc-ambient-wrapper {\n    display: none !important;\n}\n\n/* ==========================================================================\n   KHÓA NÚT TOÀN MÀN HÌNH KHI ĐANG NẠP LUỒNG PHÁT (BUFFERING FULLSCREEN LOCK)\n   ========================================================================== */\nhtml.ytc-fs-locked .ytp-fullscreen-button,\nbody.ytc-fs-locked .ytp-fullscreen-button {\n    pointer-events: none !important;\n    opacity: 0.35 !important;\n    cursor: not-allowed !important;\n    transition: opacity 0.2s ease;\n}\n\n/* ==========================================================================\n   TRIỆT TIÊU THÔNG BÁO GIÁN ĐOẠN ANTI-ADBLOCK (YOUTUBE SNACKBAR & TOAST & BUBBLE)\n   ========================================================================== */\nyt-bubble-hint-renderer,\nytd-bubble-hint-renderer,\n.paper-toast-open.yt-notification-action-renderer,\n.toast-button.style-scope.yt-notification-action-renderer,\n.ytp-suggested-action-badge[data-tooltip-target-id*="interrupt" i],\n.ytp-suggested-action-badge-expanded,\n.ytc-dismissed-interruption {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* Khi bật tính năng tự động đóng banner tiếp thị & khảo sát (autoDismissPromos) */\nhtml.ytc-auto-dismiss snackbar-container,\nhtml.ytc-auto-dismiss snackbar-view-model,\nhtml.ytc-auto-dismiss .ytSnackbarContainerHost,\nhtml.ytc-auto-dismiss .ytSnackbarContainerSnackbarContainer,\nhtml.ytc-auto-dismiss ytd-rich-section-renderer.ytc-shelf-promo,\nhtml.ytc-auto-dismiss ytd-rich-item-renderer.ytc-item-promo,\nhtml.ytc-auto-dismiss ytd-mealbar-promo-renderer,\nhtml.ytc-auto-dismiss yt-mealbar-promo-renderer,\nhtml.ytc-auto-dismiss ytd-upsell-dialog-renderer {\n    display: none !important;\n    opacity: 0 !important;\n    pointer-events: none !important;\n    visibility: hidden !important;\n}\n\n/* ==========================================================================\n   KHUNG THÔNG SỐ TRANG & HIỆU NĂNG HỆ THỐNG (WEB PERFORMANCE MONITOR)\n   ========================================================================== */\n.ytc-perf-card {\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.09);\n    border-radius: 10px;\n    padding: 8px;\n    margin-top: 10px;\n    user-select: none;\n    box-sizing: border-box;\n    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);\n}\nhtml:not([dark]) .ytc-perf-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.09);\n    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);\n}\n\n.ytc-perf-grid {\n    display: grid;\n    grid-template-columns: repeat(2, 1fr);\n    gap: 6px 8px;\n}\n\n.ytc-perf-item {\n    display: flex;\n    flex-direction: column;\n    gap: 3px;\n    background: rgba(255, 255, 255, 0.03);\n    padding: 6px 8px;\n    border-radius: 6px;\n    border: 1px solid rgba(255, 255, 255, 0.05);\n    box-sizing: border-box;\n    min-width: 0;\n}\nhtml:not([dark]) .ytc-perf-item {\n    background: rgba(0, 0, 0, 0.02);\n    border-color: rgba(0, 0, 0, 0.05);\n}\n\n.ytc-perf-label {\n    font-size: 10px;\n    color: var(--yt-spec-text-secondary, #aaa);\n    font-weight: 500;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\nhtml:not([dark]) .ytc-perf-label {\n    color: #606060;\n}\n\n.ytc-perf-value {\n    font-size: 12px;\n    font-weight: 600;\n    color: var(--yt-spec-text-primary, #fff);\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\nhtml:not([dark]) .ytc-perf-value {\n    color: #0f0f0f;\n}\n\n.ytc-stat-accent {\n    color: #3ea6ff !important;\n}\nhtml:not([dark]) .ytc-stat-accent {\n    color: #065fd4 !important;\n}\n\n.ytc-stat-green {\n    color: #2ba640 !important;\n}\n\n.ytc-stat-yellow {\n    color: #f1c40f !important;\n}\nhtml:not([dark]) .ytc-stat-yellow {\n    color: #b78103 !important;\n}\n\n.ytc-stat-red {\n    color: #ff4e45 !important;\n}\nhtml:not([dark]) .ytc-stat-red {\n    color: #cc0000 !important;\n}\n\n/* ==========================================================================\n   CPU TAMER ANIMATION TICK DRIVER (CHỈ CHÈN KHI BẬT)\n   ========================================================================== */\n@keyframes ytcAfTick {\n    0% { order: 0; }\n    100% { order: 1; }\n}\n#ytc-af-tick[id] {\n    visibility: collapse !important;\n    position: fixed !important;\n    display: block !important;\n    top: -100px !important;\n    left: -100px !important;\n    margin: 0 !important;\n    padding: 0 !important;\n    outline: 0 !important;\n    border: 0 !important;\n    z-index: -1 !important;\n    width: 0 !important;\n    height: 0 !important;\n    contain: strict !important;\n    pointer-events: none !important;\n    animation: 1ms steps(2, jump-none) 0ms infinite alternate forwards running ytcAfTick !important;\n}\n\n/* ==========================================================================\n   AI API CONFIGURATION CARD (TAB THÔNG TIN)\n   ========================================================================== */\n.ytc-ai-card {\n    display: flex;\n    flex-direction: column;\n    gap: 8px;\n    padding: 10px 12px;\n    border-radius: 10px;\n    background: rgba(255, 255, 255, 0.04);\n    border: 1px solid rgba(255, 255, 255, 0.08);\n    margin-bottom: 8px;\n}\nhtml:not([dark]) .ytc-ai-card {\n    background: rgba(0, 0, 0, 0.03);\n    border-color: rgba(0, 0, 0, 0.1);\n}\n.ytc-ai-card-head {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 8px;\n}\n.ytc-ai-card-title {\n    font-size: 12.5px;\n    font-weight: 600;\n    color: var(--yt-spec-text-primary, #f1f1f1);\n}\n.ytc-ai-input-wrap {\n    display: flex;\n    align-items: center;\n    gap: 6px;\n}\n.ytc-ai-input {\n    flex: 1;\n    min-width: 0;\n    height: 30px;\n    padding: 0 9px;\n    border-radius: 7px;\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    background: rgba(0, 0, 0, 0.25);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 12px;\n    font-family: inherit;\n    outline: none;\n    box-sizing: border-box;\n}\n.ytc-ai-input:focus {\n    border-color: #3ea6ff;\n}\nhtml:not([dark]) .ytc-ai-input {\n    background: #ffffff;\n    border-color: rgba(0, 0, 0, 0.18);\n    color: #0f0f0f;\n}\n.ytc-ai-eye-btn,\n.ytc-ai-test-btn {\n    height: 30px;\n    padding: 0 10px;\n    border-radius: 7px;\n    border: 1px solid rgba(255, 255, 255, 0.14);\n    background: rgba(255, 255, 255, 0.08);\n    color: var(--yt-spec-text-primary, #f1f1f1);\n    font-size: 11.5px;\n    font-weight: 600;\n    cursor: pointer;\n    white-space: nowrap;\n    flex-shrink: 0;\n}\n.ytc-ai-eye-btn:hover,\n.ytc-ai-test-btn:hover {\n    background: rgba(255, 255, 255, 0.16);\n}\n.ytc-ai-test-btn.is-ok {\n    background: rgba(43, 166, 64, 0.22);\n    border-color: rgba(43, 166, 64, 0.6);\n    color: #4ade80;\n}\n.ytc-ai-test-btn.is-err {\n    background: rgba(255, 78, 69, 0.2);\n    border-color: rgba(255, 78, 69, 0.55);\n    color: #ff6b6b;\n}\n.ytc-ai-custom-fields {\n    display: flex;\n    flex-direction: column;\n    gap: 6px;\n}\n.ytc-ai-custom-fields .ytc-ai-input {\n    flex: none;\n    width: 100%;\n    height: 30px;\n}\n.ytc-ai-custom-fields.ytc-hidden,\n.ytc-ai-key-row.ytc-hidden {\n    display: none;\n}\n\n\n';
 
   // src/index.js
   init_config();

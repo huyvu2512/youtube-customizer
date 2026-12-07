@@ -1318,15 +1318,7 @@ html:not([dark]) .ytc-sub-stop-btn {
 .ytc-sub-status.is-error {
     color: #ff6b6b;
 }
-.ytc-sub-inline-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-.ytc-sub-mode-btn,
-.ytc-sub-rate-btn,
-.ytc-sub-duck-btn {
+.ytc-sub-mode-btn {
     padding: 4px 7px;
     border: none;
     border-radius: 5px;
@@ -1336,17 +1328,14 @@ html:not([dark]) .ytc-sub-stop-btn {
     font-weight: 500;
     cursor: pointer;
 }
-.ytc-sub-mode-btn.active,
-.ytc-sub-rate-btn.active,
-.ytc-sub-duck-btn.active {
+.ytc-sub-mode-btn.active {
     background: #3ea6ff;
     color: #0f0f0f;
     font-weight: 600;
 }
 
 .ytc-sub-card.ytc-disabled,
-#ytc-row-sub-mode.ytc-disabled,
-#ytc-row-sub-tts.ytc-disabled {
+#ytc-row-sub-mode.ytc-disabled {
     opacity: 0.42 !important;
     pointer-events: none !important;
     user-select: none;

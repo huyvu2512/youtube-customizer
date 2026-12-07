@@ -49,7 +49,6 @@ import {
     GLOBE_SVG,
     AMBIENT_LIGHT_SVG,
     SUBTITLES_TAB_SVG,
-    TTS_SVG,
     KEY_SVG
 } from '../core/constants.js';
 import { SUPPORTED_LANGUAGES, getLanguageInfo, t } from '../core/i18n.js';
@@ -61,19 +60,13 @@ import {
     resolveDefaultTargetLang,
     hasSubtitleSupport,
     getSubtitleCapabilityState,
-    getTtsUiContext,
     getAvailableCaptionTracks,
     getLiveSpeechLanguageChoices,
-    getVoicesForLanguage,
     getSubtitleStatus,
     onSubtitleStatusChange,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
-    refreshSubtitleDisplay,
-    stopTtsPlayback,
-    syncNativeCaptionTtsMode,
-    syncActiveTtsPlaybackRate,
-    applyAudioDucking
+    refreshSubtitleDisplay
 } from '../subtitles/subtitleEngine.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
 
@@ -121,7 +114,6 @@ const FLOATING_MENU_IDS = [
     'ytc-lang-menu',
     'ytc-sub-source-menu',
     'ytc-sub-target-menu',
-    'ytc-sub-voice-menu',
     'ytc-ai-provider-menu'
 ];
 
@@ -189,20 +181,13 @@ export function syncSubtitlesTabUI(targetPanel) {
     const sourceLabel = panel.querySelector('#ytc-sub-source-label');
     const targetTrigger = panel.querySelector('#ytc-sub-target-trigger');
     const targetLabel = panel.querySelector('#ytc-sub-target-label');
-    const voiceTrigger = panel.querySelector('#ytc-sub-voice-trigger');
-    const voiceLabel = panel.querySelector('#ytc-sub-voice-label');
     const translateBtn = panel.querySelector('#ytc-sub-translate-btn');
     const stopBtn = panel.querySelector('#ytc-sub-stop-btn');
     const status = getSubtitleStatus();
     const capState = getSubtitleCapabilityState();
     const subSupported = capState === 'native' || capState === 'speech';
-    const ttsCtx = getTtsUiContext();
     const displayModeEnabled = Boolean(status.isActive);
-    const ttsEnabled = Boolean(ttsCtx.enabled);
     const modeRow = panel.querySelector('#ytc-row-sub-mode');
-    const ttsRow = panel.querySelector('#ytc-row-sub-tts');
-    const ttsBox = panel.querySelector('#ytc-sub-tts-box');
-    const ttsCheckbox = panel.querySelector('#ytc-chk-sub-tts');
 
     if (mainCard) {
         mainCard.classList.toggle('ytc-disabled', !subSupported);
@@ -212,16 +197,6 @@ export function syncSubtitlesTabUI(targetPanel) {
         modeRow.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
             btn.disabled = !displayModeEnabled;
         });
-    }
-    if (ttsRow) {
-        ttsRow.classList.toggle('ytc-disabled', !ttsEnabled);
-    }
-    if (ttsBox) {
-        ttsBox.classList.toggle('ytc-disabled', !ttsEnabled);
-    }
-    if (ttsCheckbox) {
-        ttsCheckbox.disabled = !ttsEnabled;
-        ttsCheckbox.checked = Boolean(ttsEnabled && currentConfig.subtitleTts);
     }
 
     // 1. Nạp danh sách phụ đề gốc (hoặc danh sách Ngôn ngữ nói trực tiếp nếu video/live không có CC và trình duyệt >= Chrome 135)
@@ -329,54 +304,7 @@ export function syncSubtitlesTabUI(targetPanel) {
         targetTrigger.classList.remove('ytc-dropdown-single');
     }
 
-    // 3. Nạp danh sách giọng đọc TTS CHỈ KHỚP NGÔN NGỮ ĐANG CHỌN (bản dịch hoặc CC gốc trên video)
-    const voiceLang = ttsCtx.lang || resolvedTarget;
-    const langVoices = ttsEnabled ? getVoicesForLanguage(voiceLang) : [];
-    const selectedVoice = currentConfig.subtitleTtsVoice || '';
-    const voiceMenu = ensureFloatingSubMenu('ytc-sub-voice-menu');
-    voiceMenu.replaceChildren();
-    if (!ttsEnabled || langVoices.length <= 1) {
-        const only = ttsEnabled ? langVoices[0] : null;
-        if (voiceLabel) voiceLabel.textContent = only ? only.name : t('sub_tts_voice_auto');
-        if (voiceTrigger) {
-            voiceTrigger.disabled = true;
-            voiceTrigger.classList.add('ytc-dropdown-single');
-        }
-    } else {
-        let voiceDisplayText = t('sub_tts_voice_auto');
-        const addVoiceItem = (val, label) => {
-            const isActive = val === selectedVoice;
-            if (isActive) voiceDisplayText = label;
-            const item = document.createElement('div');
-            item.className = `ytc-dropdown-item${isActive ? ' active' : ''}`;
-            item.setAttribute('data-value', val);
-            item.textContent = label;
-            item.addEventListener('click', (e) => {
-                e.stopPropagation();
-                currentConfig.subtitleTtsVoice = val;
-                saveConfig(currentConfig);
-                closeAllFloatingMenus();
-                syncSubtitlesTabUI(panel);
-                if (currentConfig.subtitleTts) {
-                    stopTtsPlayback();
-                    syncNativeCaptionTtsMode();
-                }
-            });
-            voiceMenu.appendChild(item);
-        };
-        addVoiceItem('', t('sub_tts_voice_auto'));
-        for (const v of langVoices.slice(0, 25)) {
-            addVoiceItem(v.id, v.name);
-        }
-        const hasSelected = selectedVoice && langVoices.some(v => v.id === selectedVoice);
-        if (voiceLabel) voiceLabel.textContent = hasSelected ? voiceDisplayText : t('sub_tts_voice_auto');
-        if (voiceTrigger) {
-            voiceTrigger.disabled = false;
-            voiceTrigger.classList.remove('ytc-dropdown-single');
-        }
-    }
-
-    // 4. Gộp trạng thái & tiến độ trực tiếp vào nút Dịch toàn bộ (đổi ngôn ngữ -> quay về nút xanh dương để bấm lại)
+    // 3. Gộp trạng thái & tiến độ trực tiếp vào nút Dịch toàn bộ (đổi ngôn ngữ -> quay về nút xanh dương để bấm lại)
     const isBusy = status.status === 'fetching' || status.status === 'translating';
     const currentEffectiveTarget = resolvedTarget;
     const isSameSelectionAsTranslated =
@@ -413,20 +341,10 @@ export function syncSubtitlesTabUI(targetPanel) {
         stopBtn.disabled = !subSupported || (!status.isActive && !isBusy);
     }
 
-    // 5. Đồng bộ các nút chọn chế độ hiển thị, tốc độ đọc & âm lượng gốc khi lồng tiếng
+    // 4. Đồng bộ các nút chọn chế độ hiển thị
     const curMode = currentConfig.subtitleDisplayMode || 'replace';
     panel.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
-    });
-    const rawRate = Number(currentConfig.subtitleTtsRate);
-    const curRate = [0.85, 1, 1.25, 1.5].includes(rawRate) ? rawRate : 1;
-    panel.querySelectorAll('.ytc-sub-rate-btn').forEach(btn => {
-        btn.classList.toggle('active', Number(btn.getAttribute('data-rate')) === curRate);
-    });
-    const rawDuck = Number(currentConfig.subtitleTtsDuckVolume);
-    const curDuck = [0, 15, 30, 50].includes(rawDuck) ? rawDuck : 50;
-    panel.querySelectorAll('.ytc-sub-duck-btn').forEach(btn => {
-        btn.classList.toggle('active', Number(btn.getAttribute('data-duck')) === curDuck);
     });
 }
 
@@ -925,45 +843,6 @@ export function createSettingsPanel() {
                         <button class="ytc-sub-mode-btn ${currentConfig.subtitleDisplayMode === 'dual' ? 'active' : ''}" data-sub-mode="dual" data-i18n="sub_mode_dual">Song ngữ</button>
                     </div>
                 </div>
-
-                <div class="ytc-item" id="ytc-row-sub-tts" data-toggle="subtitleTts" data-i18n-title="sub_tts_enable">
-                    <div class="ytc-item-left">
-                        ${TTS_SVG}
-                        <span data-i18n="sub_tts_enable">Lồng tiếng phụ đề (TTS)</span>
-                    </div>
-                    <label class="ytc-switch" for="ytc-chk-sub-tts">
-                        <input type="checkbox" id="ytc-chk-sub-tts" name="subtitleTts" aria-label="Lồng tiếng phụ đề" ${currentConfig.subtitleTts ? 'checked' : ''}>
-                        <span class="ytc-slider"></span>
-                    </label>
-                </div>
-
-                <div class="ytc-sub-card ytc-sub-tts-box" id="ytc-sub-tts-box">
-                    <div class="ytc-sub-field">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_voice">Giọng đọc</span>
-                        <button type="button" class="ytc-dropdown-trigger ytc-sub-dropdown-trigger" id="ytc-sub-voice-trigger" aria-haspopup="listbox" aria-expanded="false">
-                            <span class="ytc-sub-dropdown-label" id="ytc-sub-voice-label">${t('sub_tts_voice_auto')}</span>
-                            <span class="ytc-dropdown-arrow">▼</span>
-                        </button>
-                    </div>
-                    <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
-                        <div class="ytc-mode-group">
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.85 ? 'active' : ''}" data-rate="0.85">0.85x</button>
-                            <button class="ytc-sub-rate-btn ${![0.85, 1.25, 1.5].includes(Number(currentConfig.subtitleTtsRate)) ? 'active' : ''}" data-rate="1">1.0x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.25 ? 'active' : ''}" data-rate="1.25">1.25x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.5 ? 'active' : ''}" data-rate="1.5">1.5x</button>
-                        </div>
-                    </div>
-                    <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
-                        <div class="ytc-mode-group">
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? 'active' : ''}" data-duck="0">0%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 15 ? 'active' : ''}" data-duck="15">15%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 30 ? 'active' : ''}" data-duck="30">30%</button>
-                            <button class="ytc-sub-duck-btn ${![0, 15, 30].includes(Number(currentConfig.subtitleTtsDuckVolume)) ? 'active' : ''}" data-duck="50">50%</button>
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
@@ -1106,7 +985,6 @@ export function createSettingsPanel() {
         };
         bindSubDropdown('ytc-sub-source-trigger', 'ytc-sub-source-menu');
         bindSubDropdown('ytc-sub-target-trigger', 'ytc-sub-target-menu');
-        bindSubDropdown('ytc-sub-voice-trigger', 'ytc-sub-voice-menu');
 
         const subTranslateBtn = panel.querySelector('#ytc-sub-translate-btn');
         const subStopBtn = panel.querySelector('#ytc-sub-stop-btn');
@@ -1141,40 +1019,9 @@ export function createSettingsPanel() {
 
         panel.addEventListener('scroll', () => closeAllFloatingMenus(), { passive: true });
 
-        panel.querySelectorAll('.ytc-sub-rate-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const rate = parseFloat(btn.getAttribute('data-rate'));
-                currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1;
-                saveConfig(currentConfig);
-                panel.querySelectorAll('.ytc-sub-rate-btn').forEach(b => b.classList.toggle('active', b === btn));
-                if (currentConfig.subtitleTts) {
-                    syncActiveTtsPlaybackRate();
-                }
-            });
-        });
-
-        panel.querySelectorAll('.ytc-sub-duck-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const duck = parseInt(btn.getAttribute('data-duck'), 10);
-                currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 50;
-                saveConfig(currentConfig);
-                panel.querySelectorAll('.ytc-sub-duck-btn').forEach(b => b.classList.toggle('active', b === btn));
-                if (currentConfig.subtitleTts) {
-                    applyAudioDucking(true);
-                }
-            });
-        });
-
         onSubtitleStatusChange(() => {
             syncSubtitlesTabUI(panel);
         });
-        if (typeof window !== 'undefined' && window.speechSynthesis) {
-            try {
-                window.speechSynthesis.addEventListener?.('voiceschanged', () => syncSubtitlesTabUI(panel));
-            } catch (e) {}
-        }
 
         // ------------------------------------------------------------------
         // SỰ KIỆN CẤU HÌNH AI API (TAB THÔNG TIN)
@@ -1227,7 +1074,6 @@ export function createSettingsPanel() {
                 item.addEventListener('click', (e) => {
                     e.stopPropagation();
                     currentConfig.aiProvider = p.id;
-                    currentConfig.subtitleTtsVoice = '';
                     saveConfig(currentConfig);
                     closeAllFloatingMenus();
                     if (aiTestBtn) aiTestBtn.classList.remove('is-ok', 'is-err');
@@ -1489,9 +1335,6 @@ export function createSettingsPanel() {
                             m.applyAmbientLightingState();
                         }
                     }).catch(() => {});
-                }
-                if (key === 'subtitleTts') {
-                    syncNativeCaptionTtsMode();
                 }
                 if (key === 'chatMemoryGc' && checkbox.checked) {
                     import('../optimization/chatMemoryGc.js').then(m => {

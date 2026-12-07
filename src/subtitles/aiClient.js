@@ -1,34 +1,12 @@
 // ==========================================================================
-// AI CLIENT: CONTEXT-AWARE SUBTITLE TRANSLATION & AI TTS (GEMINI / OPENAI / CUSTOM)
+// AI CLIENT: CONTEXT-AWARE SUBTITLE TRANSLATION (GEMINI / OPENAI / CUSTOM)
 // ==========================================================================
 import { currentConfig } from '../core/config.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const GEMINI_CHAT_MODEL = 'gemini-2.5-flash';
-const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 const OPENAI_API_BASE = 'https://api.openai.com/v1';
 const OPENAI_CHAT_MODEL = 'gpt-4o-mini';
-const OPENAI_TTS_MODEL = 'gpt-4o-mini-tts';
-
-export const AI_PROVIDER_VOICES = {
-    openai: [
-        { id: 'ai:openai:coral', voice: 'coral', name: 'OpenAI Coral (Nữ AI)', engine: 'ai', provider: 'openai' },
-        { id: 'ai:openai:marin', voice: 'marin', name: 'OpenAI Marin (Nữ AI)', engine: 'ai', provider: 'openai' },
-        { id: 'ai:openai:nova', voice: 'nova', name: 'OpenAI Nova (Nữ AI)', engine: 'ai', provider: 'openai' },
-        { id: 'ai:openai:cedar', voice: 'cedar', name: 'OpenAI Cedar (Nam AI)', engine: 'ai', provider: 'openai' },
-        { id: 'ai:openai:onyx', voice: 'onyx', name: 'OpenAI Onyx (Nam AI)', engine: 'ai', provider: 'openai' }
-    ],
-    gemini: [
-        { id: 'ai:gemini:Aoede', voice: 'Aoede', name: 'Gemini Aoede (Nữ AI)', engine: 'ai', provider: 'gemini' },
-        { id: 'ai:gemini:Kore', voice: 'Kore', name: 'Gemini Kore (Nữ AI)', engine: 'ai', provider: 'gemini' },
-        { id: 'ai:gemini:Puck', voice: 'Puck', name: 'Gemini Puck (Nam AI)', engine: 'ai', provider: 'gemini' },
-        { id: 'ai:gemini:Charon', voice: 'Charon', name: 'Gemini Charon (Nam AI)', engine: 'ai', provider: 'gemini' }
-    ],
-    custom: [
-        { id: 'ai:custom:alloy', voice: 'alloy', name: 'Custom AI (Alloy)', engine: 'ai', provider: 'custom' },
-        { id: 'ai:custom:nova', voice: 'nova', name: 'Custom AI (Nova)', engine: 'ai', provider: 'custom' }
-    ]
-};
 
 const LANG_NAME_MAP = {
     vi: 'Vietnamese',
@@ -293,97 +271,6 @@ export async function translateBatchWithAI({
         throw new Error('AI returned malformed translation JSON');
     }
     return parsed;
-}
-
-/** Chuyển dữ liệu PCM 16-bit mono (Gemini TTS audio/L16) sang WAV Blob để <audio> phát ngay. */
-export function pcmBase64ToWavBlob(b64, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
-    const bin = atob(b64);
-    const dataLen = bin.length;
-    const buffer = new ArrayBuffer(44 + dataLen);
-    const view = new DataView(buffer);
-    const writeStr = (offset, s) => {
-        for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
-    };
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + dataLen, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
-    view.setUint16(22, numChannels, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * numChannels * (bitsPerSample / 8), true);
-    view.setUint16(32, numChannels * (bitsPerSample / 8), true);
-    view.setUint16(34, bitsPerSample, true);
-    writeStr(36, 'data');
-    view.setUint32(40, dataLen, true);
-
-    const out = new Uint8Array(buffer, 44);
-    for (let i = 0; i < dataLen; i++) out[i] = bin.charCodeAt(i);
-    return new Blob([buffer], { type: 'audio/wav' });
-}
-
-export async function fetchAiTtsBlob({ text, voice, provider, config = currentConfig }) {
-    if (!isAiConfigured(config)) return null;
-    const activeProvider = provider || config.aiProvider;
-    const apiKey = String(config.aiApiKey || '').trim();
-
-    if (activeProvider === 'openai' || activeProvider === 'custom') {
-        const baseUrl = activeProvider === 'custom'
-            ? normalizeCustomBaseUrl(config.aiCustomBaseUrl)
-            : OPENAI_API_BASE;
-        const headers = { 'content-type': 'application/json' };
-        if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-
-        const res = await fetch(`${baseUrl}/audio/speech`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-                model: activeProvider === 'openai' ? OPENAI_TTS_MODEL : 'tts-1',
-                input: text,
-                voice: voice || 'coral',
-                response_format: 'mp3'
-            })
-        });
-        if (!res.ok) return null;
-        return await res.blob();
-    }
-
-    if (activeProvider === 'gemini') {
-        const url = `${GEMINI_API_BASE}/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text }] }],
-                generationConfig: {
-                    responseModalities: ['AUDIO'],
-                    speechConfig: {
-                        voiceConfig: {
-                            prebuiltVoiceConfig: { voiceName: voice || 'Aoede' }
-                        }
-                    }
-                }
-            })
-        });
-        if (!res.ok) return null;
-        const json = await res.json();
-        const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!inline?.data) return null;
-
-        const mime = String(inline.mimeType || '').toLowerCase();
-        if (mime.includes('l16') || mime.includes('pcm')) {
-            const rateMatch = mime.match(/rate=(\d+)/);
-            const rate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-            return pcmBase64ToWavBlob(inline.data, rate);
-        }
-        const bin = atob(inline.data);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return new Blob([bytes], { type: inline.mimeType || 'audio/mpeg' });
-    }
-
-    return null;
 }
 
 export async function testAiConnection(config = currentConfig) {

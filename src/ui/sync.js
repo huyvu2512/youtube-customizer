@@ -85,6 +85,6 @@ export function syncPanelState(targetPanel, options = {}) {
         });
     }
 
-    // 6. Đồng bộ Tab Phụ đề (track gốc, ngôn ngữ đích, trạng thái dịch & TTS)
+    // 6. Đồng bộ Tab Phụ đề (track gốc, ngôn ngữ đích & trạng thái dịch)
     syncSubtitlesTabUI(panel);
 }
