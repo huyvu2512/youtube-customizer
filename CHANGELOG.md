@@ -1,3 +1,7 @@
+## v3.9.72 — 07/12/2026 16:58
+
+- **[279932c](https://github.com/huyvu2512/youtube-customizer/commit/279932cfad9f6daf31a9711d75969ec5d938b5f3)** Thêm chỉnh Tốc độ đọc TTS 1.0x–1.6x, không tự chậm câu.
+
 ## v3.9.71 — 07/12/2026 16:47
 
 - **[00fe77b](https://github.com/huyvu2512/youtube-customizer/commit/00fe77b7f57fcf7dbd78bf5d961e74801efdea41)** Nạp trước TTS cuốn chiếu 10 câu, giữ một giọng đồng nhất.
