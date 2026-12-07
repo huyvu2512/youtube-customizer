@@ -1,3 +1,7 @@
+## v3.9.65 — 07/12/2026 15:15
+
+- **[fcc8968](https://github.com/huyvu2512/youtube-customizer/commit/fcc8968ee2b7fe01934ea29345e63f5a27243e32)** Đổi sang giọng Google Tiếng Việt chuẩn, tự căn tốc độ theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
+
 ## v3.9.64 — 07/12/2026 14:54
 
 - **[676640a](https://github.com/huyvu2512/youtube-customizer/commit/676640a66ff7607340d9078fb9eddadc6e9a1c92)** Sửa vòng lặp hủy câu TTS gây mất tiếng, tải trước 3 câu và chuẩn hóa `Âm thanh gốc`.
