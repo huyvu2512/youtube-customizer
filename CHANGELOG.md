@@ -1,3 +1,7 @@
+## v3.9.62 — 07/12/2026 14:42
+
+- **[dd8bc37](https://github.com/huyvu2512/youtube-customizer/commit/dd8bc375f1b8884ff8249a508d143d06212dfbaa)** Sửa mất tiếng TTS bằng giọng TikTok Nam/Nữ, hạ âm lượng player, đọc CC gốc và giãn menu ngôn ngữ.
+
 ## v3.9.61 — 07/12/2026 14:31
 
 - **[64683a3](https://github.com/huyvu2512/youtube-customizer/commit/64683a3e7e77ae7f1a19b0a407abc65300540f83)** Thêm giọng đọc Google Tiếng Việt miễn phí và lọc chặt giọng theo ngôn ngữ đang chọn.
