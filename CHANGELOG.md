@@ -1,3 +1,7 @@
+## v3.9.78 — 07/12/2026 22:28
+
+- **[a9dfba1](https://github.com/huyvu2512/youtube-customizer/commit/a9dfba179e71543eac397fc8555ab0b8b52da901)** Gỡ bỏ hoàn toàn tính năng lồng tiếng TTS & mã Worker.
+
 ## v3.9.77 — 07/12/2026 17:51
 
 - **[3691c92](https://github.com/huyvu2512/youtube-customizer/commit/3691c92960e963db640806b48ad8b18be80ec3c6)** Tốc độ đọc thích ứng tối đa +0.5 câu sau, nhân setting.
