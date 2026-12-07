@@ -32,7 +32,7 @@ import {
     requestExistingMessages,
     resetChatCollapseState
 } from '../src/chat/chatObserver.js';
-import { danmakuQueue } from '../src/chat/danmaku.js';
+import { danmakuQueue, preserveDanmakuAnimations } from '../src/chat/danmaku.js';
 import { seenMessageIds } from '../src/chat/chatState.js';
 import { createUpdateReturnWatcher } from '../src/ui/notifier.js';
 
@@ -888,5 +888,38 @@ test('syncNativeChatState never hides fullscreen comments on normal VODs or when
         globalThis.location = prevLoc;
         globalThis.document = prevDoc;
         globalThis.window = prevWin;
+    }
+});
+
+test('preserveDanmakuAnimations restores animation progress on reparent/zoom and container queries keep subtitle/danmaku smooth', () => {
+    const prevDoc = globalThis.document;
+    let removedExpired = false;
+    const now = Date.now();
+    const activeAnim = { currentTime: 0 };
+    const activeItem = {
+        _ytcSpawnAt: now - 3200,
+        style: {},
+        getAnimations: () => [activeAnim],
+        remove() {}
+    };
+    const expiredItem = {
+        _ytcSpawnAt: now - 9000,
+        style: {},
+        getAnimations: () => [],
+        remove() { removedExpired = true; }
+    };
+    globalThis.document = {
+        getElementById: (id) => (id === 'ytc-danmaku-container' ? { children: [activeItem, expiredItem] } : null)
+    };
+    try {
+        preserveDanmakuAnimations();
+        assert.equal(removedExpired, true);
+        assert.equal(activeAnim.currentTime >= 3100 && activeAnim.currentTime <= 3400, true);
+
+        const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+        assert.equal(css.includes('clamp(13px, min(2.5cqh, 1.9cqi), 26px)'), true);
+        assert.equal(css.includes('calc(max(12px, min(3.6cqh, 2.025cqw)) * var(--ytc-sub-font-scale, 1))'), true);
+    } finally {
+        globalThis.document = prevDoc;
     }
 });

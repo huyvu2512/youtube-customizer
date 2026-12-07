@@ -9,7 +9,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.9.80-red)](https://github.com/huyvu2512/youtube-customizer)
+[![Version](https://img.shields.io/badge/Version-3.9.81-red)](https://github.com/huyvu2512/youtube-customizer)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
@@ -53,7 +53,7 @@
 
 **YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
 
-Phiên bản **v3.9.80** tối giản hàng nạp file phụ đề ngoài thành 1 dòng gọn gàng (ô chọn/thả file bên trái kèm 2 nút Bật/Tắt bên phải), hỗ trợ đa định dạng (`.srt`, `.vtt`, `.ass`, `.ssa`, `.sbv`, `.sub`, `.lrc`, `.ttml`, `.xml`, `.json`, `.txt`) và đồng bộ khung nền phụ đề chuẩn YouTube. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
+Phiên bản **v3.9.81** giúp phụ đề dịch co giãn tức thì 60fps theo kích thước trình phát qua Container Queries (hết chập chờn khi thu/phóng hoặc đổi rạp chiếu phim/toàn màn hình) và giữ nguyên tiến độ trôi của Danmaku Live Chat khi thu phóng video. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
 
 ---
 

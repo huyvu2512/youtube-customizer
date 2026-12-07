@@ -30,7 +30,8 @@ import {
     setLastDanmakuSpawnTime,
     setLastSpawnedLane,
     startDanmakuScheduler,
-    stopDanmakuScheduler
+    stopDanmakuScheduler,
+    preserveDanmakuAnimations
 } from './danmaku.js';
 import { extractMessageData, displayChatMessage } from './chatParser.js';
 import {
@@ -895,8 +896,12 @@ export function onTheaterModeChanged(isTheater) {
         applyChatBoxPos(streamerBox, player);
     }
 
-    // 2. Đồng bộ luồng Live Chat Overlay đang bật
+    // 2. Đồng bộ luồng Live Chat Overlay đang bật (giữ nguyên các tin đang bay, chống dồn mép phải chạy lại)
     if (mode === 'danmaku') {
+        preserveDanmakuAnimations();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => preserveDanmakuAnimations());
+        }
         startDanmakuScheduler();
     }
 
@@ -905,23 +910,17 @@ export function onTheaterModeChanged(isTheater) {
         ensureChatOverlayContainers();
         const p = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (p && streamerBox && currentConfig.chatOverlay === 'streamer') applyChatBoxPos(streamerBox, p);
+        if (currentConfig.chatOverlay === 'danmaku') preserveDanmakuAnimations();
         findAndObserveItems();
-        requestExistingMessages();
-    }, 150);
+    }, 80);
     scheduleSessionTimeout(() => {
         if ((currentConfig.chatOverlay || 'off') === 'off') return;
         ensureChatOverlayContainers();
         const p = document.querySelector('#movie_player:not(#inline-preview-player)');
         if (p && streamerBox && currentConfig.chatOverlay === 'streamer') applyChatBoxPos(streamerBox, p);
+        if (currentConfig.chatOverlay === 'danmaku') preserveDanmakuAnimations();
         findAndObserveItems();
-    }, 600);
-    scheduleSessionTimeout(() => {
-        if ((currentConfig.chatOverlay || 'off') === 'off') return;
-        ensureChatOverlayContainers();
-        const p = document.querySelector('#movie_player:not(#inline-preview-player)');
-        if (p && streamerBox && currentConfig.chatOverlay === 'streamer') applyChatBoxPos(streamerBox, p);
-        findAndObserveItems();
-    }, 1500);
+    }, 450);
 
     ensureBackgroundLiveChat();
 }
@@ -1354,8 +1353,13 @@ function syncChatKeepAliveInterval() {
     }
 }
 
+let lastAppliedChatOverlayMode = null;
+
 export function updateChatOverlayVisibility() {
     const mode = currentConfig.chatOverlay || 'off';
+    const modeChanged = mode !== lastAppliedChatOverlayMode;
+    lastAppliedChatOverlayMode = mode;
+
     syncChatKeepAliveInterval();
     if (mode === 'off') {
         replayNativeOpenRequestedVideoId = null;
@@ -1399,25 +1403,28 @@ export function updateChatOverlayVisibility() {
 
     if (danmaku) {
         danmaku.style.display = showDanmaku ? 'block' : 'none';
-        danmaku.replaceChildren();
-        setLastDanmakuSpawnTime(Date.now() + 400);
-        setLastSpawnedLane(-1);
+        if (modeChanged) {
+            danmaku.replaceChildren();
+            setLastDanmakuSpawnTime(Date.now() + 400);
+            setLastSpawnedLane(-1);
+        }
         if (showDanmaku) {
-            stopDanmakuScheduler();
             startDanmakuScheduler();
         }
     }
     if (streamer) {
         streamer.style.display = showStreamer ? 'flex' : 'none';
-        const msgs = streamer.querySelector('.ytc-box-messages');
-        if (msgs) {
-            msgs.replaceChildren();
-            if (showStreamer) {
-                const loading = document.createElement('div');
-                loading.className = 'ytc-box-item ytc-box-loading';
-                loading.style.cssText = 'padding:8px;text-align:center;color:#fff;font-size:12px;font-style:italic;';
-                loading.textContent = t('chat_connecting');
-                msgs.appendChild(loading);
+        if (modeChanged) {
+            const msgs = streamer.querySelector('.ytc-box-messages');
+            if (msgs) {
+                msgs.replaceChildren();
+                if (showStreamer) {
+                    const loading = document.createElement('div');
+                    loading.className = 'ytc-box-item ytc-box-loading';
+                    loading.style.cssText = 'padding:8px;text-align:center;color:#fff;font-size:12px;font-style:italic;';
+                    loading.textContent = t('chat_connecting');
+                    msgs.appendChild(loading);
+                }
             }
         }
 
@@ -1429,12 +1436,14 @@ export function updateChatOverlayVisibility() {
     }
 
     if (mode !== 'off') {
-        seenMessageIds.clear();
         const isReplay = hasLiveChatReplaySupport();
         ensureBackgroundLiveChat();
-        if (!isReplay) {
-            ensureNativeLiveChatRunning();
-            requestExistingMessages();
+        if (modeChanged) {
+            seenMessageIds.clear();
+            if (!isReplay) {
+                ensureNativeLiveChatRunning();
+                requestExistingMessages();
+            }
         }
     } else {
         setNativeChatHiddenState(false);
@@ -1984,13 +1993,25 @@ export function initChatOverlay() {
         syncReplayNativeChatPresentation();
         syncFullscreenNonChatPanelClass();
         syncPlayerFullscreenSize();
+        if (currentConfig.chatOverlay === 'danmaku') {
+            preserveDanmakuAnimations();
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => preserveDanmakuAnimations());
+            }
+        }
     });
     let windowResizeTimer = null;
     window.addEventListener('resize', () => {
+        if (currentConfig.chatOverlay === 'danmaku') {
+            preserveDanmakuAnimations();
+        }
         nativeClearTimeout(windowResizeTimer);
         windowResizeTimer = nativeSetTimeout(() => {
             syncPlayerFullscreenSize();
             syncReplayNativeChatPresentation();
+            if (currentConfig.chatOverlay === 'danmaku') {
+                preserveDanmakuAnimations();
+            }
         }, 150);
     });
 

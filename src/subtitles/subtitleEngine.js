@@ -981,7 +981,12 @@ function readYouTubeCaptionDisplaySettings(player) {
 }
 
 function resolveYouTubeCaptionStyles(player) {
-    // 1. Ưu tiên đọc trực tiếp inline style từ .ytp-caption-segment & .caption-window đang hiển thị trên YouTube
+    const data = readYouTubeCaptionDisplaySettings(player);
+    const fontScale = typeof data?.fontSizeIncrement === 'number'
+        ? Math.max(0.5, 1 + data.fontSizeIncrement * 0.25)
+        : 1;
+
+    // 1. Ưu tiên đọc trực tiếp màu nền/chữ/viền từ .ytp-caption-segment & .caption-window đang hiển thị trên YouTube
     if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         const nativeContainer = document.querySelector('#movie_player .ytp-caption-window-container:not(.ytc-sub-overlay)');
         const nativeSeg = nativeContainer?.querySelector?.('.ytp-caption-segment');
@@ -1008,19 +1013,17 @@ function resolveYouTubeCaptionStyles(player) {
                     ];
                     if (shadow) parts.push(`text-shadow:${shadow}`);
                     const winBg = nativeWin?.style?.backgroundColor || '';
-                    return { segStyle: parts.join(';'), winBg };
+                    return { segStyle: parts.join(';'), winBg, fontScale };
                 }
             } catch (e) {}
         }
     }
 
-    // 2. Đọc cài đặt gốc từ YouTube player / localStorage để dựng đúng rgba(), cỡ chữ & nền cửa sổ
-    const data = readYouTubeCaptionDisplaySettings(player);
-    const scale = typeof data?.fontSizeIncrement === 'number' ? Math.max(0.5, 1 + data.fontSizeIncrement * 0.25) : 1;
+    // 2. Đọc cài đặt gốc từ YouTube player / localStorage để dựng đúng rgba(), tỷ lệ chữ & nền cửa sổ
     const playerH = player?.getBoundingClientRect?.()?.height || player?.clientHeight || 0;
     const fontSize = playerH > 60
-        ? `${(Math.max(12, playerH * 0.036) * scale).toFixed(2)}px`
-        : `${(2.2 * scale).toFixed(2)}em`;
+        ? `${(Math.max(12, playerH * 0.036) * fontScale).toFixed(2)}px`
+        : `${(2.2 * fontScale).toFixed(2)}em`;
 
     const bgHex = data?.background || data?.backgroundColor || '#080808';
     const bgOp = normalizeCaptionOpacity(data?.backgroundOpacity, 0.75);
@@ -1046,7 +1049,8 @@ function resolveYouTubeCaptionStyles(player) {
 
     return {
         segStyle: parts.join(';'),
-        winBg: winOp > 0 ? colorToRgba(winHex, winOp) : ''
+        winBg: winOp > 0 ? colorToRgba(winHex, winOp) : '',
+        fontScale
     };
 }
 
@@ -1067,7 +1071,7 @@ function renderCueInYouTubeStyle(origText, transText) {
     const host = player || nativeContainer;
     if (!host) return;
 
-    const { segStyle, winBg } = resolveYouTubeCaptionStyles(player);
+    const { segStyle, winBg, fontScale } = resolveYouTubeCaptionStyles(player);
     const displayMode = currentConfig.subtitleDisplayMode || 'replace';
 
     // Ẩn trực quan cửa sổ phụ đề gốc của YouTube bằng class trên #movie_player & container,
@@ -1087,6 +1091,9 @@ function renderCueInYouTubeStyle(origText, transText) {
         host.appendChild(overlay);
     }
     overlay.style.display = '';
+    if (typeof overlay.style?.setProperty === 'function') {
+        overlay.style.setProperty('--ytc-sub-font-scale', String(fontScale));
+    }
 
     let customWin = overlay.querySelector?.('.ytc-sub-window');
     if (!customWin) {

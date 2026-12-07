@@ -15,6 +15,7 @@ export let lastSpawnedLane = -1;
 export function setLastSpawnedLane(l) { lastSpawnedLane = l; }
 
 const MIN_GLOBAL_INTERVAL = 480; // Khoảng cách tối thiểu giữa 2 tin bất kỳ (ms) để luôn THƯA THỚT, chống dính chùm
+const DANMAKU_DURATION_MS = 8500;
 
 function getAvailableLane(now) {
     const freeLanes = [];
@@ -49,6 +50,7 @@ function spawnDanmakuItem(data, laneIndex) {
 
     const item = document.createElement('div');
     item.className = 'ytc-danmaku-item';
+    item._ytcSpawnAt = Date.now();
 
     const topPercent = 6 + laneIndex * 8.2;
     item.style.top = `${topPercent}%`;
@@ -108,6 +110,32 @@ function processDanmakuQueue() {
 export function startDanmakuScheduler() {
     if (!danmakuSchedulerTimer) {
         danmakuSchedulerTimer = nativeSetInterval(processDanmakuQueue, 50);
+    }
+}
+
+export function preserveDanmakuAnimations() {
+    const container = danmakuContainer || (typeof document !== 'undefined' ? document.getElementById('ytc-danmaku-container') : null);
+    if (!container || !container.children || container.children.length === 0) return;
+
+    const now = Date.now();
+    for (const item of Array.from(container.children)) {
+        const spawnAt = item._ytcSpawnAt;
+        if (!spawnAt) continue;
+        const elapsed = now - spawnAt;
+        if (elapsed >= DANMAKU_DURATION_MS) {
+            item.remove();
+            continue;
+        }
+        const anims = typeof item.getAnimations === 'function' ? item.getAnimations() : null;
+        if (anims && anims.length > 0) {
+            for (const anim of anims) {
+                if (Math.abs((Number(anim.currentTime) || 0) - elapsed) > 120) {
+                    try { anim.currentTime = elapsed; } catch (e) {}
+                }
+            }
+        } else {
+            item.style.animationDelay = `-${elapsed}ms`;
+        }
     }
 }
 
