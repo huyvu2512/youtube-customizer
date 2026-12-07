@@ -184,8 +184,10 @@ let isTtsSpeaking = false;
 let pendingTtsJob = null;
 let ttsPlaybackGen = 0;
 let edgeTtsBlobCache = new Map();
+let edgeTtsInFlight = new Map();
 let aiTtsBlobCache = new Map();
 let soundOfTextUrlCache = new Map();
+let activeTtsCueEndMs = 0;
 let noRefTtsIframe = null;
 let boundSyncVideo = null;
 let nativeTtsObserver = null;
@@ -395,19 +397,30 @@ function recordTimedtextResponse(urlStr, responseText) {
         const tlang = u.searchParams.get('tlang') || '';
         const pot = u.searchParams.get('pot') || '';
 
+        const isPartialSegment = u.searchParams.has('sq') || u.searchParams.has('start') || u.searchParams.has('range');
         if (vid && u.pathname.includes('/api/timedtext')) {
-            capturedTimedtextUrlByVideo.set(vid, u.toString());
+            const cleanUrl = new URL(u.toString());
+            cleanUrl.searchParams.delete('sq');
+            cleanUrl.searchParams.delete('start');
+            cleanUrl.searchParams.delete('dur');
+            cleanUrl.searchParams.delete('range');
+            cleanUrl.searchParams.delete('offset');
+            cleanUrl.searchParams.delete('t');
+            capturedTimedtextUrlByVideo.set(vid, cleanUrl.toString());
         }
         if (vid && pot) {
             capturedPotByVideo.set(vid, pot);
         }
-        // Chỉ lưu bản gốc (không phải bản tlang tự dịch bị cắt ở 6h của YouTube)
-        if (vid && lang && !tlang && responseText && responseText.length > 20) {
+        // Chỉ lưu bản gốc ĐẦY ĐỦ từ 00:00 (không lưu phân đoạn cục bộ sq/start và không lưu bản tlang tự dịch cắt ở 6h)
+        if (vid && lang && !tlang && !isPartialSegment && responseText && responseText.length > 20) {
             const cues = parseTimedtextPayload(responseText);
             if (cues.length > 0) {
                 const key = `${vid}:${lang}:${kind}`;
-                capturedCuesByKey.set(key, cues);
-                capturedCuesByKey.set(`${vid}:${lang}:`, cues);
+                const prev = capturedCuesByKey.get(key);
+                if (!prev || cues.length >= prev.length) {
+                    capturedCuesByKey.set(key, cues);
+                    capturedCuesByKey.set(`${vid}:${lang}:`, cues);
+                }
                 for (const waiter of [...pendingTimedtextWaiters]) {
                     if (waiter.videoId === vid && (!waiter.lang || waiter.lang === lang)) {
                         pendingTimedtextWaiters.delete(waiter);
@@ -492,6 +505,13 @@ function buildTimedtextFetchUrl(baseOrCapturedUrl, track, videoId) {
     const u = new URL(baseOrCapturedUrl, typeof location !== 'undefined' ? location.origin : 'https://www.youtube.com');
     u.searchParams.set('fmt', 'json3');
     u.searchParams.delete('tlang');
+    // Xóa mọi tham số cắt đoạn theo mốc hiện tại để LUÔN tải trọn phụ đề từ 00:00 đến hết video
+    u.searchParams.delete('sq');
+    u.searchParams.delete('start');
+    u.searchParams.delete('dur');
+    u.searchParams.delete('range');
+    u.searchParams.delete('offset');
+    u.searchParams.delete('t');
     if (track?.languageCode) {
         u.searchParams.set('lang', track.languageCode);
     }
@@ -1019,19 +1039,30 @@ async function fetchEdgeWorkerBlobCached(text, voiceCode) {
     if (edgeTtsBlobCache.has(cacheKey)) {
         return edgeTtsBlobCache.get(cacheKey);
     }
-    const params = new URLSearchParams({ voice: voiceCode, text });
-    const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    if (blob && blob.size > 0) {
-        if (edgeTtsBlobCache.size > 120) {
-            const first = edgeTtsBlobCache.keys().next().value;
-            edgeTtsBlobCache.delete(first);
-        }
-        edgeTtsBlobCache.set(cacheKey, blob);
-        return blob;
+    if (edgeTtsInFlight.has(cacheKey)) {
+        return edgeTtsInFlight.get(cacheKey);
     }
-    return null;
+    const promise = (async () => {
+        try {
+            const params = new URLSearchParams({ voice: voiceCode, text });
+            const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
+            if (!res.ok) return null;
+            const blob = await res.blob();
+            if (blob && blob.size > 0) {
+                if (edgeTtsBlobCache.size > 160) {
+                    const first = edgeTtsBlobCache.keys().next().value;
+                    edgeTtsBlobCache.delete(first);
+                }
+                edgeTtsBlobCache.set(cacheKey, blob);
+                return blob;
+            }
+            return null;
+        } finally {
+            edgeTtsInFlight.delete(cacheKey);
+        }
+    })();
+    edgeTtsInFlight.set(cacheKey, promise);
+    return promise;
 }
 
 function buildGoogleTtsUrl(text, langCode) {
@@ -1159,8 +1190,8 @@ function prefetchUpcomingTtsCues(cues, fromIdx, targetLang) {
 
     if (chosen.engine !== 'edge') return;
 
-    // Tải trước 3 câu kế tiếp từ Cloudflare Worker Edge TTS vào RAM để khi tới mốc là đọc 0ms
-    for (let offset = 1; offset <= 3; offset++) {
+    // Tải trước 5 câu (gồm cả câu hiện tại) từ Cloudflare Worker vào RAM kèm gộp Promise trùng lặp để phát 0ms
+    for (let offset = 0; offset <= 5; offset++) {
         const cue = cues[fromIdx + offset];
         if (!cue?.transText) continue;
         const cleaned = cleanTextForTts(cue.transText);
@@ -1270,6 +1301,24 @@ function onVideoVolumeChange() {
     applyAudioDucking(true);
 }
 
+function onVideoSeeked() {
+    if (!currentConfig.subtitleTts) return;
+    // Khi người dùng tua video: ngắt ngay câu cũ, nạp & đọc khớp ngay mốc thời gian mới
+    ttsPlaybackGen++;
+    isTtsSpeaking = false;
+    pendingTtsJob = null;
+    activeTtsCueEndMs = 0;
+    releaseActiveTtsAudio();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    lastSpokenCueKey = '';
+    lastRenderedCueIdx = -1;
+    if (activeTranslatedCues?.length) {
+        onSubtitlePlaybackTick();
+    }
+}
+
 function bindVideoSyncListeners() {
     const video = getWatchVideo();
     if (!video || boundSyncVideo === video) return;
@@ -1277,6 +1326,7 @@ function bindVideoSyncListeners() {
     boundSyncVideo = video;
     video.addEventListener('ratechange', onVideoRateChange);
     video.addEventListener('volumechange', onVideoVolumeChange);
+    video.addEventListener('seeked', onVideoSeeked);
 }
 
 function unbindVideoSyncListeners() {
@@ -1284,6 +1334,7 @@ function unbindVideoSyncListeners() {
         try {
             boundSyncVideo.removeEventListener('ratechange', onVideoRateChange);
             boundSyncVideo.removeEventListener('volumechange', onVideoVolumeChange);
+            boundSyncVideo.removeEventListener('seeked', onVideoSeeked);
         } catch (e) {}
         boundSyncVideo = null;
     }
@@ -1404,15 +1455,16 @@ export function computeTimelineAdaptiveRate({
     return Number(Math.max(0.75, Math.min(maxSafeRate, neededRate)).toFixed(2));
 }
 
-function getAvailableWindowMs(cues, idx) {
+function getAvailableWindowMs(cues, idx, nowMs = null) {
     const cue = cues?.[idx];
     if (!cue) return 3000;
     const cueDur = Math.max(800, (cue.endMs || 0) - (cue.startMs || 0));
     const nextCue = cues[idx + 1];
-    if (nextCue && typeof nextCue.startMs === 'number' && nextCue.startMs > cue.startMs) {
-        return Math.max(cueDur, nextCue.startMs - cue.startMs);
-    }
-    return cueDur + 1500;
+    const targetEndMs = (nextCue && typeof nextCue.startMs === 'number' && nextCue.startMs > cue.startMs)
+        ? Math.max(cue.endMs || 0, nextCue.startMs)
+        : (cue.endMs || 0) + 1200;
+    const baseMs = (typeof nowMs === 'number' && nowMs > cue.startMs) ? nowMs : cue.startMs;
+    return Math.max(700, targetEndMs - baseMs);
 }
 
 function finishCurrentTtsJob(myGen) {
@@ -1469,10 +1521,14 @@ async function runTtsJob(job) {
 
     const myGen = ++ttsPlaybackGen;
     isTtsSpeaking = true;
+    activeTtsCueEndMs = job.cueEndMs || 0;
     applyAudioDucking(true);
 
     const cueDur = job.durationMs || 2500;
-    const availWindow = job.availableWindowMs || cueDur;
+    const liveNowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
+    const availWindow = (job.nextCueStartMs && liveNowMs > 0)
+        ? Math.max(700, job.nextCueStartMs - liveNowMs)
+        : (job.availableWindowMs || cueDur);
 
     if (chosen.engine === 'speech') {
         speakWithBrowserSpeech(cleaned, job.targetLang, cueDur, availWindow, chosen.voiceObj, myGen);
@@ -1498,10 +1554,14 @@ async function runTtsJob(job) {
         const applyRate = () => {
             const v = getWatchVideo();
             const actualSec = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+            const curNowMs = v ? Math.floor((v.currentTime || 0) * 1000) : 0;
+            const liveWindowMs = (job.nextCueStartMs && curNowMs > 0 && chunks.length === 1)
+                ? Math.max(700, job.nextCueStartMs - curNowMs)
+                : chunkWindowMs;
             const r = computeTimelineAdaptiveRate({
                 text: chunkText,
                 cueDurationMs: cueDur,
-                availableWindowMs: chunkWindowMs,
+                availableWindowMs: liveWindowMs,
                 actualAudioSec: actualSec,
                 videoPlaybackRate: v?.playbackRate || 1
             });
@@ -1609,7 +1669,7 @@ async function runTtsJob(job) {
     playChunk(0);
 }
 
-function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0) {
+function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0, meta = null) {
     if (!currentConfig.subtitleTts || !text) return;
     const video = getWatchVideo();
     if (video && video.paused) return;
@@ -1618,11 +1678,19 @@ function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0
         text,
         targetLang,
         durationMs,
-        availableWindowMs: availableWindowMs || durationMs
+        availableWindowMs: availableWindowMs || durationMs,
+        cueEndMs: meta?.cueEndMs || 0,
+        nextCueStartMs: meta?.nextCueStartMs || 0
     };
-    // Không bao giờ hủy ngang câu đang nạp/đang đọc (tránh vòng lặp hủy liên tục gây mất tiếng!);
-    // xếp câu mới nhất vào hàng chờ phát ngay sau khi câu hiện tại kết thúc.
+
     if (isTtsSpeaking) {
+        const nowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
+        // Nếu câu đang đọc đã quá hạn > 700ms so với mốc video hiện tại -> cắt ngay sang câu hiện tại để không trễ dây chuyền!
+        if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + 700) {
+            pendingTtsJob = null;
+            runTtsJob(job);
+            return;
+        }
         pendingTtsJob = job;
         return;
     }
@@ -1708,7 +1776,7 @@ export function syncNativeCaptionTtsMode() {
 }
 
 // --------------------------------------------------------------------------
-// ĐỒNG BỘ PHÁT PHỤ ĐỀ ĐÃ DỊCH (0 API CALLS KHI XEM / TUA)
+// ĐỒNG BỘ PHÁT PHỤ ĐỀ ĐÃ DỊCH (0 API CALLS KHI XEM / TUA, LOOKAHEAD 250MS CHỐNG TRỄ TTS)
 // --------------------------------------------------------------------------
 function onSubtitlePlaybackTick() {
     if (!activeTranslatedCues || activeTranslatedCues.length === 0) return;
@@ -1718,27 +1786,43 @@ function onSubtitlePlaybackTick() {
     const nowMs = Math.max(0, Math.floor((video.currentTime || 0) * 1000));
     const idx = findCueAtTime(activeTranslatedCues, nowMs);
 
-    if (idx === lastRenderedCueIdx) {
-        if (video.paused && savedVideoVolume !== null) {
+    if (idx !== lastRenderedCueIdx) {
+        lastRenderedCueIdx = idx;
+        if (idx < 0) {
+            renderCueInYouTubeStyle('', '');
+        } else {
+            const cue = activeTranslatedCues[idx];
+            renderCueInYouTubeStyle(cue.origText, cue.transText);
+        }
+    }
+
+    if (video.paused) {
+        if (savedVideoVolume !== null && isTtsSpeaking) {
             stopTtsPlayback();
         }
         return;
     }
 
-    lastRenderedCueIdx = idx;
-    if (idx < 0) {
-        renderCueInYouTubeStyle('', '');
-        return;
-    }
+    if (!currentConfig.subtitleTts) return;
 
-    const cue = activeTranslatedCues[idx];
-    renderCueInYouTubeStyle(cue.origText, cue.transText);
-
-    const speakKey = `${idx}:${cue.transText}`;
-    if (currentConfig.subtitleTts && !video.paused && speakKey !== lastSpokenCueKey) {
-        lastSpokenCueKey = speakKey;
-        prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
-        speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs, getAvailableWindowMs(activeTranslatedCues, idx));
+    // Kích hoạt TTS sớm 250ms (lookahead) so với mốc phụ đề để giọng lồng khớp sát tiếng gốc, không bị đọc sau sub!
+    const ttsIdx = findCueAtTime(activeTranslatedCues, nowMs + 250);
+    if (ttsIdx >= 0) {
+        const ttsCue = activeTranslatedCues[ttsIdx];
+        const speakKey = `${ttsIdx}:${ttsCue.transText}`;
+        if (speakKey !== lastSpokenCueKey) {
+            lastSpokenCueKey = speakKey;
+            prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
+            const nextCue = activeTranslatedCues[ttsIdx + 1];
+            const nextStart = nextCue?.startMs || (ttsCue.endMs + 1200);
+            speakCueText(
+                ttsCue.transText,
+                activeTargetLang,
+                ttsCue.endMs - ttsCue.startMs,
+                getAvailableWindowMs(activeTranslatedCues, ttsIdx, nowMs),
+                { cueEndMs: ttsCue.endMs, nextCueStartMs: nextStart }
+            );
+        }
     }
 }
 
@@ -1746,7 +1830,7 @@ function startPlaybackSyncLoop() {
     if (playbackTimer !== null) return;
     lastRenderedCueIdx = -1;
     onSubtitlePlaybackTick();
-    playbackTimer = nativeSetInterval(onSubtitlePlaybackTick, 180);
+    playbackTimer = nativeSetInterval(onSubtitlePlaybackTick, 100);
 }
 
 // --------------------------------------------------------------------------
