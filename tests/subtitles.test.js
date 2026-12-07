@@ -42,15 +42,14 @@ test('getVoicesForLanguage strictly filters by target language, uses genuine Vie
     };
     try {
         const viVoices = getVoicesForLanguage('vi');
+        assert.equal(viVoices.some(v => v.id === 'edge:vi-VN-HoaiMyNeural' && v.engine === 'edge'), true);
+        assert.equal(viVoices.some(v => v.id === 'edge:vi-VN-NamMinhNeural' && v.engine === 'edge'), true);
         assert.equal(viVoices.some(v => v.id === 'google:vi' && v.engine === 'google'), true);
-        assert.equal(viVoices.some(v => v.id === 'tiktok:BV074_streaming'), false);
-        assert.equal(viVoices.some(v => v.id === 'hoaimy' && v.name.includes('Nữ')), true);
-        assert.equal(viVoices.some(v => v.id === 'namminh' && v.name.includes('Nam')), true);
         assert.equal(viVoices.some(v => v.lang === 'nl-NL' || v.lang === 'en-US'), false);
 
         const jaVoices = getVoicesForLanguage('ja');
         assert.equal(jaVoices.length, 3);
-        assert.equal(jaVoices[0].id, 'tiktok:jp_001');
+        assert.equal(jaVoices[0].id, 'edge:ja-JP-NanamiNeural');
 
         const longText = 'Đây là một câu tiếng Việt khá dài để kiểm tra bộ tách đoạn giọng đọc sao cho không bao giờ bị cắt giữa từ hay vượt quá giới hạn ký tự khi phát âm thanh liên tục.';
         const chunks = splitTtsChunks(longText, 90);

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.67
-// @description  YouTube Customizer v3.9.67 — Tối giản thẻ API, rút gọn "Ngôn ngữ / Language" và dịch đầy đủ Tab Phụ đề, API, "Tự động" sang toàn bộ 20 ngôn ngữ.
+// @version      3.9.68
+// @description  YouTube Customizer v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS mặc định (Hoài My Nữ, Nam Minh Nam & dàn giọng AI tự nhiên 15 ngôn ngữ, chạy mọi trình duyệt không cần API key).
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS (Hoài My, Nam Minh & 15 ngôn ngữ) mặc định.
  * v3.9.67 — Tối giản thẻ API, rút gọn Ngôn ngữ và dịch đủ Tab Phụ đề/API/Tự động sang 20 ngôn ngữ.
  * v3.9.66 — Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
  * v3.9.65 — Giọng Google Tiếng Việt chuẩn, tốc độ đọc theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
@@ -23,7 +24,6 @@
  * v3.9.61 — Thêm giọng đọc Google Tiếng Việt miễn phí và lọc chặt giọng theo ngôn ngữ đang chọn.
  * v3.9.60 — Gộp trạng thái vào nút Dịch, rút gọn Tự động và cân đối cỡ chữ Song ngữ.
  * v3.9.59 — Sửa phụ đề bị ép thành gạch dọc 1px và nhân bản trọn URL /api/timedtext.
- * v3.9.58 — Dùng lại khung chọn mặc định Tab Phụ đề và khóa mở danh sách khi chỉ có 1 mục.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, SUBTITLES_TAB_SVG, TTS_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.67";
+      APP_VERSION = "3.9.68";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -7363,30 +7363,29 @@ ${ctxParts.join("\n")}
     }
     const aiVoice = list.find((v) => v.engine === "ai");
     if (aiVoice) return aiVoice;
+    const edgeVoice = list.find((v) => v.engine === "edge");
+    if (edgeVoice) return edgeVoice;
     const naturalNative = list.find((v) => v.engine === "speech" && /natural|online|hoaimy|namminh/i.test(v.voiceObj?.name || v.name));
     return naturalNative || list[0];
   }
-  async function fetchTikTokTtsBase64(text, voiceCode) {
+  async function fetchEdgeWorkerBlobCached(text, voiceCode) {
     const cacheKey = `${voiceCode}:${text}`;
-    if (ttsAudioBase64Cache.has(cacheKey)) {
-      return ttsAudioBase64Cache.get(cacheKey);
+    if (edgeTtsBlobCache.has(cacheKey)) {
+      return edgeTtsBlobCache.get(cacheKey);
     }
-    const res = await fetch(TIKTOK_TTS_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, voice: voiceCode })
-    });
-    if (!res.ok) return "";
-    const json = await res.json();
-    const b64 = json?.success && typeof json.data === "string" ? json.data : "";
-    if (b64) {
-      if (ttsAudioBase64Cache.size > 120) {
-        const first = ttsAudioBase64Cache.keys().next().value;
-        ttsAudioBase64Cache.delete(first);
+    const params = new URLSearchParams({ voice: voiceCode, text });
+    const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (blob && blob.size > 0) {
+      if (edgeTtsBlobCache.size > 120) {
+        const first = edgeTtsBlobCache.keys().next().value;
+        edgeTtsBlobCache.delete(first);
       }
-      ttsAudioBase64Cache.set(cacheKey, b64);
+      edgeTtsBlobCache.set(cacheKey, blob);
+      return blob;
     }
-    return b64;
+    return null;
   }
   function buildGoogleTtsUrl(text, langCode) {
     const tl = normalizeLangCode(langCode) || "vi";
@@ -7505,31 +7504,21 @@ ${ctxParts.join("\n")}
       }
       return;
     }
-    if (chosen.engine !== "tiktok") return;
-    for (let offset = 0; offset <= 3; offset++) {
+    if (chosen.engine !== "edge") return;
+    for (let offset = 1; offset <= 3; offset++) {
       const cue = cues[fromIdx + offset];
       if (!cue?.transText) continue;
       const cleaned = cleanTextForTts(cue.transText);
       if (!cleaned) continue;
-      const chunks = splitTtsChunks(cleaned, 190);
+      const chunks = splitTtsChunks(cleaned, 240);
       if (chunks.length > 0) {
-        fetchTikTokTtsBase64(chunks[0], chosen.voice).catch(() => {
+        fetchEdgeWorkerBlobCached(chunks[0], chosen.voice).catch(() => {
         });
       }
     }
   }
   function cleanTextForTts(text) {
     return String(text || "").replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ").replace(/♪+/g, " ").replace(/\s+/g, " ").trim();
-  }
-  function base64ToAudioBlobUrl(b64) {
-    if (typeof atob !== "function" || typeof Blob === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-      return `data:audio/mpeg;base64,${b64}`;
-    }
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: "audio/mpeg" });
-    return URL.createObjectURL(blob);
   }
   function releaseActiveTtsAudio() {
     if (activeTtsAudio) {
@@ -7923,17 +7912,17 @@ ${ctxParts.join("\n")}
           await playGoogleFallbackChunk();
           return;
         }
-        const b64 = await fetchTikTokTtsBase64(chunkText, chosen.voice);
+        const edgeBlob = await fetchEdgeWorkerBlobCached(chunkText, chosen.voice).catch(() => null);
         if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
-        if (!b64) {
-          speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
+        if (!edgeBlob || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+          await playGoogleFallbackChunk();
           return;
         }
         releaseActiveTtsAudio();
-        const blobUrl = base64ToAudioBlobUrl(b64);
+        const blobUrl = URL.createObjectURL(edgeBlob);
         activeTtsBlobUrl = blobUrl;
         const audio = new Audio(blobUrl);
-        await attachAudioAndPlay(audio, chunkText, chunkWindowMs, () => playChunk(idx + 1), () => playChunk(idx + 1));
+        await attachAudioAndPlay(audio, chunkText, chunkWindowMs, () => playChunk(idx + 1), playGoogleFallbackChunk);
       } catch (e) {
         if (myGen === ttsPlaybackGen) {
           speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
@@ -8329,7 +8318,7 @@ ${ctxParts.join("\n")}
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, TIKTOK_TTS_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsAudioBase64Cache, aiTtsBlobCache, soundOfTextUrlCache, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText;
+  var SUBTITLE_TARGET_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, edgeTtsBlobCache, aiTtsBlobCache, soundOfTextUrlCache, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -8356,7 +8345,7 @@ ${ctxParts.join("\n")}
       GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single";
       GOOGLE_TTS_URL = "https://translate.googleapis.com/translate_tts";
       SOUNDOFTEXT_API_URL = "https://api.soundoftext.com/sounds";
-      TIKTOK_TTS_URL = "https://tiktok-tts.weilnet.workers.dev/api/generation";
+      EDGE_TTS_WORKER_URL = "https://youtube-customizer.quanghuy25121995.workers.dev";
       MAX_BATCH_CHARS = 3200;
       MAX_CONCURRENCY = 3;
       SOUNDOFTEXT_VOICE_MAP = {
@@ -8378,65 +8367,85 @@ ${ctxParts.join("\n")}
       };
       BUILTIN_TTS_VOICES = {
         vi: [
+          { id: "edge:vi-VN-HoaiMyNeural", voice: "vi-VN-HoaiMyNeural", name: "Hoài My (Nữ)", lang: "vi", engine: "edge" },
+          { id: "edge:vi-VN-NamMinhNeural", voice: "vi-VN-NamMinhNeural", name: "Nam Minh (Nam)", lang: "vi", engine: "edge" },
           { id: "google:vi", voice: "vi", name: "Google Tiếng Việt (Nữ)", lang: "vi", engine: "google" }
         ],
         en: [
-          { id: "tiktok:en_us_001", voice: "en_us_001", name: "TikTok Jessie (Nữ)", lang: "en", engine: "tiktok" },
-          { id: "tiktok:en_us_006", voice: "en_us_006", name: "TikTok Joey (Nam)", lang: "en", engine: "tiktok" },
-          { id: "tiktok:en_uk_001", voice: "en_uk_001", name: "TikTok Arthur (Nam UK)", lang: "en", engine: "tiktok" },
-          { id: "google:en", voice: "en", name: "Google English (Nữ)", lang: "en", engine: "google" }
+          { id: "edge:en-US-EmmaMultilingualNeural", voice: "en-US-EmmaMultilingualNeural", name: "Emma (Female US)", lang: "en", engine: "edge" },
+          { id: "edge:en-US-AndrewMultilingualNeural", voice: "en-US-AndrewMultilingualNeural", name: "Andrew (Male US)", lang: "en", engine: "edge" },
+          { id: "edge:en-US-AvaMultilingualNeural", voice: "en-US-AvaMultilingualNeural", name: "Ava (Female US)", lang: "en", engine: "edge" },
+          { id: "edge:en-US-BrianMultilingualNeural", voice: "en-US-BrianMultilingualNeural", name: "Brian (Male US)", lang: "en", engine: "edge" },
+          { id: "edge:en-GB-SoniaNeural", voice: "en-GB-SoniaNeural", name: "Sonia (Female UK)", lang: "en", engine: "edge" },
+          { id: "edge:en-GB-RyanNeural", voice: "en-GB-RyanNeural", name: "Ryan (Male UK)", lang: "en", engine: "edge" },
+          { id: "google:en", voice: "en", name: "Google English", lang: "en", engine: "google" }
         ],
         ja: [
-          { id: "tiktok:jp_001", voice: "jp_001", name: "TikTok Miho (Nữ)", lang: "ja", engine: "tiktok" },
-          { id: "tiktok:jp_006", voice: "jp_006", name: "TikTok Kenji (Nam)", lang: "ja", engine: "tiktok" },
-          { id: "google:ja", voice: "ja", name: "Google 日本語 (Nữ)", lang: "ja", engine: "google" }
+          { id: "edge:ja-JP-NanamiNeural", voice: "ja-JP-NanamiNeural", name: "Nanami (女性)", lang: "ja", engine: "edge" },
+          { id: "edge:ja-JP-KeitaNeural", voice: "ja-JP-KeitaNeural", name: "Keita (男性)", lang: "ja", engine: "edge" },
+          { id: "google:ja", voice: "ja", name: "Google 日本語", lang: "ja", engine: "google" }
         ],
         ko: [
-          { id: "tiktok:kr_003", voice: "kr_003", name: "TikTok Jiyeon (Nữ)", lang: "ko", engine: "tiktok" },
-          { id: "tiktok:kr_002", voice: "kr_002", name: "TikTok Minho (Nam)", lang: "ko", engine: "tiktok" },
-          { id: "google:ko", voice: "ko", name: "Google 한국어 (Nữ)", lang: "ko", engine: "google" }
+          { id: "edge:ko-KR-SunHiNeural", voice: "ko-KR-SunHiNeural", name: "SunHi (여성)", lang: "ko", engine: "edge" },
+          { id: "edge:ko-KR-InJoonNeural", voice: "ko-KR-InJoonNeural", name: "InJoon (남성)", lang: "ko", engine: "edge" },
+          { id: "google:ko", voice: "ko", name: "Google 한국어", lang: "ko", engine: "google" }
         ],
         "zh-CN": [
-          { id: "google:zh-CN", voice: "zh-CN", name: "Google 中文 简体 (Nữ)", lang: "zh-CN", engine: "google" }
+          { id: "edge:zh-CN-XiaoxiaoNeural", voice: "zh-CN-XiaoxiaoNeural", name: "Xiaoxiao (女)", lang: "zh-CN", engine: "edge" },
+          { id: "edge:zh-CN-YunxiNeural", voice: "zh-CN-YunxiNeural", name: "Yunxi (男)", lang: "zh-CN", engine: "edge" },
+          { id: "edge:zh-CN-YunjianNeural", voice: "zh-CN-YunjianNeural", name: "Yunjian (男 2)", lang: "zh-CN", engine: "edge" },
+          { id: "google:zh-CN", voice: "zh-CN", name: "Google 中文 简体", lang: "zh-CN", engine: "google" }
         ],
         "zh-TW": [
-          { id: "google:zh-TW", voice: "zh-TW", name: "Google 中文 繁體 (Nữ)", lang: "zh-TW", engine: "google" }
+          { id: "edge:zh-TW-HsiaoChenNeural", voice: "zh-TW-HsiaoChenNeural", name: "HsiaoChen (女)", lang: "zh-TW", engine: "edge" },
+          { id: "edge:zh-TW-YunJheNeural", voice: "zh-TW-YunJheNeural", name: "YunJhe (男)", lang: "zh-TW", engine: "edge" },
+          { id: "google:zh-TW", voice: "zh-TW", name: "Google 中文 繁體", lang: "zh-TW", engine: "google" }
         ],
         es: [
-          { id: "tiktok:es_002", voice: "es_002", name: "TikTok Mateo (Nam)", lang: "es", engine: "tiktok" },
-          { id: "tiktok:es_mx_002", voice: "es_mx_002", name: "TikTok Diego (Nam MX)", lang: "es", engine: "tiktok" },
-          { id: "google:es", voice: "es", name: "Google Español (Nữ)", lang: "es", engine: "google" }
+          { id: "edge:es-ES-ElviraNeural", voice: "es-ES-ElviraNeural", name: "Elvira (F)", lang: "es", engine: "edge" },
+          { id: "edge:es-ES-AlvaroNeural", voice: "es-ES-AlvaroNeural", name: "Alvaro (M)", lang: "es", engine: "edge" },
+          { id: "edge:es-MX-DaliaNeural", voice: "es-MX-DaliaNeural", name: "Dalia (F MX)", lang: "es", engine: "edge" },
+          { id: "google:es", voice: "es", name: "Google Español", lang: "es", engine: "google" }
         ],
         fr: [
-          { id: "tiktok:fr_001", voice: "fr_001", name: "TikTok Lucas (Nam)", lang: "fr", engine: "tiktok" },
-          { id: "tiktok:fr_002", voice: "fr_002", name: "TikTok Hugo (Nam 2)", lang: "fr", engine: "tiktok" },
-          { id: "google:fr", voice: "fr", name: "Google Français (Nữ)", lang: "fr", engine: "google" }
+          { id: "edge:fr-FR-DeniseNeural", voice: "fr-FR-DeniseNeural", name: "Denise (F)", lang: "fr", engine: "edge" },
+          { id: "edge:fr-FR-HenriNeural", voice: "fr-FR-HenriNeural", name: "Henri (M)", lang: "fr", engine: "edge" },
+          { id: "google:fr", voice: "fr", name: "Google Français", lang: "fr", engine: "google" }
         ],
         de: [
-          { id: "tiktok:de_001", voice: "de_001", name: "TikTok Anna (Nữ)", lang: "de", engine: "tiktok" },
-          { id: "tiktok:de_002", voice: "de_002", name: "TikTok Felix (Nam)", lang: "de", engine: "tiktok" },
-          { id: "google:de", voice: "de", name: "Google Deutsch (Nữ)", lang: "de", engine: "google" }
+          { id: "edge:de-DE-KatjaNeural", voice: "de-DE-KatjaNeural", name: "Katja (F)", lang: "de", engine: "edge" },
+          { id: "edge:de-DE-ConradNeural", voice: "de-DE-ConradNeural", name: "Conrad (M)", lang: "de", engine: "edge" },
+          { id: "google:de", voice: "de", name: "Google Deutsch", lang: "de", engine: "google" }
         ],
         pt: [
-          { id: "tiktok:br_003", voice: "br_003", name: "TikTok Sofia (Nữ)", lang: "pt", engine: "tiktok" },
-          { id: "tiktok:br_005", voice: "br_005", name: "TikTok Pedro (Nam)", lang: "pt", engine: "tiktok" },
-          { id: "google:pt", voice: "pt", name: "Google Português (Nữ)", lang: "pt", engine: "google" }
+          { id: "edge:pt-BR-FranciscaNeural", voice: "pt-BR-FranciscaNeural", name: "Francisca (F BR)", lang: "pt", engine: "edge" },
+          { id: "edge:pt-BR-AntonioNeural", voice: "pt-BR-AntonioNeural", name: "Antonio (M BR)", lang: "pt", engine: "edge" },
+          { id: "google:pt", voice: "pt", name: "Google Português", lang: "pt", engine: "google" }
         ],
         ru: [
-          { id: "google:ru", voice: "ru", name: "Google Русский (Nữ)", lang: "ru", engine: "google" }
+          { id: "edge:ru-RU-SvetlanaNeural", voice: "ru-RU-SvetlanaNeural", name: "Svetlana (Ж)", lang: "ru", engine: "edge" },
+          { id: "edge:ru-RU-DmitryNeural", voice: "ru-RU-DmitryNeural", name: "Dmitry (М)", lang: "ru", engine: "edge" },
+          { id: "google:ru", voice: "ru", name: "Google Русский", lang: "ru", engine: "google" }
         ],
         th: [
-          { id: "google:th", voice: "th", name: "Google ไทย (Nữ)", lang: "th", engine: "google" }
+          { id: "edge:th-TH-PremwadeeNeural", voice: "th-TH-PremwadeeNeural", name: "Premwadee (หญิง)", lang: "th", engine: "edge" },
+          { id: "edge:th-TH-NiwatNeural", voice: "th-TH-NiwatNeural", name: "Niwat (ชาย)", lang: "th", engine: "edge" },
+          { id: "google:th", voice: "th", name: "Google ไทย", lang: "th", engine: "google" }
         ],
         id: [
-          { id: "tiktok:id_001", voice: "id_001", name: "TikTok Sari (Nữ)", lang: "id", engine: "tiktok" },
-          { id: "google:id", voice: "id", name: "Google Bahasa Indonesia (Nữ)", lang: "id", engine: "google" }
+          { id: "edge:id-ID-GadisNeural", voice: "id-ID-GadisNeural", name: "Gadis (P)", lang: "id", engine: "edge" },
+          { id: "edge:id-ID-ArdiNeural", voice: "id-ID-ArdiNeural", name: "Ardi (L)", lang: "id", engine: "edge" },
+          { id: "google:id", voice: "id", name: "Google Indonesia", lang: "id", engine: "google" }
         ],
         hi: [
-          { id: "google:hi", voice: "hi", name: "Google हिन्दी (Nữ)", lang: "hi", engine: "google" }
+          { id: "edge:hi-IN-SwaraNeural", voice: "hi-IN-SwaraNeural", name: "Swara (F)", lang: "hi", engine: "edge" },
+          { id: "edge:hi-IN-MadhurNeural", voice: "hi-IN-MadhurNeural", name: "Madhur (M)", lang: "hi", engine: "edge" },
+          { id: "google:hi", voice: "hi", name: "Google हिन्दी", lang: "hi", engine: "google" }
         ],
         it: [
-          { id: "google:it", voice: "it", name: "Google Italiano (Nữ)", lang: "it", engine: "google" }
+          { id: "edge:it-IT-ElsaNeural", voice: "it-IT-ElsaNeural", name: "Elsa (F)", lang: "it", engine: "edge" },
+          { id: "edge:it-IT-DiegoNeural", voice: "it-IT-DiegoNeural", name: "Diego (M)", lang: "it", engine: "edge" },
+          { id: "google:it", voice: "it", name: "Google Italiano", lang: "it", engine: "google" }
         ]
       };
       capturedPotByVideo = /* @__PURE__ */ new Map();
@@ -8474,7 +8483,7 @@ ${ctxParts.join("\n")}
       isTtsSpeaking = false;
       pendingTtsJob = null;
       ttsPlaybackGen = 0;
-      ttsAudioBase64Cache = /* @__PURE__ */ new Map();
+      edgeTtsBlobCache = /* @__PURE__ */ new Map();
       aiTtsBlobCache = /* @__PURE__ */ new Map();
       soundOfTextUrlCache = /* @__PURE__ */ new Map();
       noRefTtsIframe = null;
