@@ -1,23 +1,24 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.58
-// @description  YouTube Customizer v3.9.58 — Dùng lại khung chọn gọn mặc định ở Tab Phụ đề và tự khóa không mở danh sách khi chỉ có 1 lựa chọn.
+// @version      3.9.59
+// @description  YouTube Customizer v3.9.59 — Sửa dứt điểm lỗi phụ đề bị ép thành gạch dọc 1px và nhân bản trọn URL /api/timedtext để dịch mượt toàn video.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
-// @require      https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/youtube_customizer.js?v=3.9.58
+// @require      https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/youtube_customizer.js?v=3.9.59
 // @match        https://www.youtube.com/*
 // @run-at       document-start
 // @grant        none
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
-// @updateURL    https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js?v=3.9.58
-// @downloadURL  https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js?v=3.9.58
+// @updateURL    https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js?v=3.9.59
+// @downloadURL  https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js?v=3.9.59
 // ==/UserScript==
 
 /*
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.59 — Sửa phụ đề bị ép thành gạch dọc 1px và nhân bản trọn URL /api/timedtext.
  * v3.9.58 — Dùng lại khung chọn mặc định Tab Phụ đề và khóa mở danh sách khi chỉ có 1 mục.
  * v3.9.57 — Sửa phụ đề dịch tịt sau 1-2 dòng, ưu tiên sub chủ kênh và đồng bộ dropdown Tab Phụ đề.
  * v3.9.56 — Tự đồng bộ nạp tin nhắn khi bấm icon mở khung Live Chat Replay gốc bị trống.
@@ -27,6 +28,5 @@
  * v3.9.52 — Sửa khung đen Bình luận và chặn tự tắt Live Chat gốc sau 1s khi Fullscreen.
  * v3.9.51 — Chạy ngầm Live Chat Replay bằng API độc lập, sửa dứt điểm lag & vỡ Bình luận Fullscreen.
  * v3.9.50 — Sửa lỗi không mở được Bình luận và panel phải khi phóng to toàn màn hình.
- * v3.9.49 — Mở lại Live Chat Replay khi khung gốc đóng và cân đối chữ Chỉ Âm Thanh.
  * ============================================================================
  */

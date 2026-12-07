@@ -27,8 +27,9 @@ const GOOGLE_TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/singl
 const MAX_BATCH_CHARS = 3200;
 const MAX_CONCURRENCY = 3;
 
-// Bộ nhớ đệm bắt từ /api/timedtext của chính YouTube (kèm PO Token hợp lệ)
+// Bộ nhớ đệm bắt từ /api/timedtext của chính YouTube (kèm trọn vẹn PO Token & tham số hợp lệ)
 const capturedPotByVideo = new Map();
+const capturedTimedtextUrlByVideo = new Map();
 const capturedCuesByKey = new Map();
 const translatedTracksCache = new Map();
 const livePhraseCache = new Map();
@@ -52,9 +53,8 @@ let liveDomObserver = null;
 let liveDebounceTimer = null;
 let lastLiveRawText = '';
 
-// Lưu lại style inline chuẩn của .ytp-caption-segment trên YouTube
+// Chỉ lưu các thuộc tính chữ/màu/nền an toàn của .ytp-caption-segment (KHÔNG bao giờ copy width/left của .caption-window)
 let capturedSegmentStyle = '';
-let capturedWindowStyle = '';
 
 // Trạng thái Audio Ducking cho TTS
 let savedVideoVolume = null;
@@ -263,6 +263,9 @@ function recordTimedtextResponse(urlStr, responseText) {
         const tlang = u.searchParams.get('tlang') || '';
         const pot = u.searchParams.get('pot') || '';
 
+        if (vid && u.pathname.includes('/api/timedtext')) {
+            capturedTimedtextUrlByVideo.set(vid, u.toString());
+        }
         if (vid && pot) {
             capturedPotByVideo.set(vid, pot);
         }
@@ -336,7 +339,7 @@ export function initSubtitleInterceptor() {
     }
 }
 
-function findPotFromPerformanceEntries(videoId) {
+function findTimedtextUrlFromPerformanceEntries(videoId) {
     if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return '';
     try {
         const entries = performance.getEntriesByType('resource') || [];
@@ -345,13 +348,31 @@ function findPotFromPerformanceEntries(videoId) {
             if (!name.includes('/api/timedtext')) continue;
             const u = new URL(name);
             const v = u.searchParams.get('v');
-            const pot = u.searchParams.get('pot');
-            if (pot && (!videoId || !v || v === videoId)) {
-                return pot;
+            if (!videoId || !v || v === videoId) {
+                return u.toString();
             }
         }
     } catch (e) {}
     return '';
+}
+
+function buildTimedtextFetchUrl(baseOrCapturedUrl, track, videoId) {
+    const u = new URL(baseOrCapturedUrl, typeof location !== 'undefined' ? location.origin : 'https://www.youtube.com');
+    u.searchParams.set('fmt', 'json3');
+    u.searchParams.delete('tlang');
+    if (track?.languageCode) {
+        u.searchParams.set('lang', track.languageCode);
+    }
+    if (track?.kind) {
+        u.searchParams.set('kind', track.kind);
+    } else {
+        u.searchParams.delete('kind');
+    }
+    const pot = capturedPotByVideo.get(videoId);
+    if (pot && !u.searchParams.has('pot')) {
+        u.searchParams.set('pot', pot);
+    }
+    return u.toString();
 }
 
 export function getCurrentWatchVideoId() {
@@ -544,41 +565,45 @@ function waitForInterceptedTimedtext(videoId, lang, timeoutMs = 4000) {
     });
 }
 
+async function tryFetchTimedtextCues(url, videoId, track, signal) {
+    if (!url) return [];
+    try {
+        const res = await fetch(url, { credentials: 'same-origin', signal });
+        if (!res.ok) return [];
+        const txt = await res.text();
+        const parsed = parseTimedtextPayload(txt);
+        if (parsed.length > 0) {
+            capturedCuesByKey.set(`${videoId}:${track.languageCode}:${track.kind}`, parsed);
+            return parsed;
+        }
+    } catch (e) {
+        if (signal?.aborted) throw e;
+    }
+    return [];
+}
+
 async function acquireFullTrackCues(videoId, track, signal) {
-    // 1. Đã bắt được từ chính player YouTube (nhanh nhất, đủ 9h+ với PO Token hợp lệ)
+    // 1. Đã bắt được trực tiếp từ response /api/timedtext của chính player YouTube
     const cached =
         capturedCuesByKey.get(`${videoId}:${track.languageCode}:${track.kind}`) ||
         capturedCuesByKey.get(`${videoId}:${track.languageCode}:`);
     if (cached && cached.length > 0) return cached;
 
-    // 2. Thử fetch trực tiếp baseUrl (gắn kèm PO Token từ interceptor hoặc Performance API nếu có)
-    if (track.baseUrl) {
-        try {
-            const urlObj = new URL(track.baseUrl);
-            urlObj.searchParams.set('fmt', 'json3');
-            urlObj.searchParams.delete('tlang');
-            const pot = capturedPotByVideo.get(videoId) || findPotFromPerformanceEntries(videoId);
-            if (pot) {
-                capturedPotByVideo.set(videoId, pot);
-                if (!urlObj.searchParams.has('pot')) {
-                    urlObj.searchParams.set('pot', pot);
-                }
-            }
-            const res = await fetch(urlObj.toString(), { credentials: 'same-origin', signal });
-            if (res.ok) {
-                const txt = await res.text();
-                const parsed = parseTimedtextPayload(txt);
-                if (parsed.length > 0) {
-                    capturedCuesByKey.set(`${videoId}:${track.languageCode}:${track.kind}`, parsed);
-                    return parsed;
-                }
-            }
-        } catch (e) {
-            if (signal?.aborted) throw e;
-        }
+    // 2. Nhân bản chính URL /api/timedtext đầy đủ (giữ nguyên toàn bộ pot/potc/c/cver/xorb/signature của YouTube)
+    const knownFullUrl = capturedTimedtextUrlByVideo.get(videoId) || findTimedtextUrlFromPerformanceEntries(videoId);
+    if (knownFullUrl) {
+        capturedTimedtextUrlByVideo.set(videoId, knownFullUrl);
+        const cloned = await tryFetchTimedtextCues(buildTimedtextFetchUrl(knownFullUrl, track, videoId), videoId, track, signal);
+        if (cloned.length > 0) return cloned;
     }
 
-    // 3. Kích hoạt YouTube player nạp track gốc (kèm PO Token chuẩn) và bắt qua interceptor
+    // 3. Thử fetch trực tiếp track.baseUrl (cho video không ép PO Token)
+    if (track.baseUrl) {
+        const direct = await tryFetchTimedtextCues(buildTimedtextFetchUrl(track.baseUrl, track, videoId), videoId, track, signal);
+        if (direct.length > 0) return direct;
+    }
+
+    // 4. Kích hoạt YouTube player nạp track gốc (kèm PO Token chuẩn) và bắt qua interceptor / Performance API
     const player = getWatchPlayer();
     if (player) {
         const waitPromise = waitForInterceptedTimedtext(videoId, track.languageCode, 4500);
@@ -601,26 +626,10 @@ async function acquireFullTrackCues(videoId, track, signal) {
             return intercepted;
         }
 
-        // Thử lại lần cuối với PO Token vừa mới xuất hiện trong Performance entries sau khi bật CC
-        const latePot = capturedPotByVideo.get(videoId) || findPotFromPerformanceEntries(videoId);
-        if (latePot && track.baseUrl) {
-            try {
-                const urlObj = new URL(track.baseUrl);
-                urlObj.searchParams.set('fmt', 'json3');
-                urlObj.searchParams.delete('tlang');
-                urlObj.searchParams.set('pot', latePot);
-                const res = await fetch(urlObj.toString(), { credentials: 'same-origin', signal });
-                if (res.ok) {
-                    const txt = await res.text();
-                    const parsed = parseTimedtextPayload(txt);
-                    if (parsed.length > 0) {
-                        capturedCuesByKey.set(`${videoId}:${track.languageCode}:${track.kind}`, parsed);
-                        return parsed;
-                    }
-                }
-            } catch (e) {
-                if (signal?.aborted) throw e;
-            }
+        const lateFullUrl = capturedTimedtextUrlByVideo.get(videoId) || findTimedtextUrlFromPerformanceEntries(videoId);
+        if (lateFullUrl) {
+            const fromLate = await tryFetchTimedtextCues(buildTimedtextFetchUrl(lateFullUrl, track, videoId), videoId, track, signal);
+            if (fromLate.length > 0) return fromLate;
         }
     }
 
@@ -628,15 +637,24 @@ async function acquireFullTrackCues(videoId, track, signal) {
 }
 
 function captureNativeCaptionStyle() {
-    if (typeof document === 'undefined') return;
-    const seg = document.querySelector('#movie_player .ytp-caption-window-container .ytp-caption-segment:not(.ytc-sub-seg)');
-    if (seg && seg.getAttribute('style')) {
-        capturedSegmentStyle = seg.getAttribute('style');
-    }
-    const win = document.querySelector('#movie_player .ytp-caption-window-container .caption-window:not(.ytc-sub-window)');
-    if (win && win.getAttribute('style')) {
-        capturedWindowStyle = win.getAttribute('style');
-    }
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const seg = document.querySelector('#movie_player .ytp-caption-window-container:not(.ytc-sub-overlay) .ytp-caption-segment');
+    if (!seg) return;
+    try {
+        const cs = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(seg) : null;
+        if (cs && cs.fontFamily && cs.fontSize && cs.fontSize !== '0px') {
+            const parts = [
+                'display:inline-block',
+                'white-space:pre-wrap',
+                `font-family:${cs.fontFamily}`,
+                `font-size:${cs.fontSize}`,
+                `color:${cs.color || 'rgb(255,255,255)'}`,
+                `background:${cs.backgroundColor || 'rgba(8,8,8,0.75)'}`
+            ];
+            if (cs.textShadow && cs.textShadow !== 'none') parts.push(`text-shadow:${cs.textShadow}`);
+            capturedSegmentStyle = parts.join(';');
+        }
+    } catch (e) {}
 }
 
 function getFallbackSegmentStyle() {
@@ -713,8 +731,7 @@ function renderCueInYouTubeStyle(origText, transText) {
         overlay.appendChild(customWin);
     }
 
-    const baseWinStyle = capturedWindowStyle || 'touch-action:none;text-align:center;overflow:hidden;left:50%;transform:translateX(-50%);bottom:8%;max-width:90%;position:absolute;';
-    customWin.setAttribute('style', baseWinStyle);
+    // KHÔNG bao giờ copy inline width/left của .caption-window gốc YouTube (gây ép thành gạch dọc 1px!)
     customWin.style.display = '';
 
     let captionsText = customWin.querySelector?.('.captions-text');

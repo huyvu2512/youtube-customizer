@@ -1353,6 +1353,23 @@ html:not([dark]) .ytc-sub-stop-btn {
     pointer-events: none !important;
     z-index: 35 !important;
 }
+.ytc-sub-overlay .ytc-sub-window {
+    position: absolute !important;
+    left: 50% !important;
+    bottom: 9% !important;
+    transform: translateX(-50%) !important;
+    width: max-content !important;
+    max-width: 86% !important;
+    text-align: center !important;
+    pointer-events: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+}
+.ytc-sub-overlay .ytc-sub-seg {
+    padding: 0.1em 0.35em !important;
+    border-radius: 3px !important;
+    line-height: 1.35 !important;
+}
 
 /* Khi đang hiển thị phụ đề dịch chuẩn YouTube: ẩn dòng gốc YouTube, giữ nguyên overlay phụ đề dịch trong #movie_player */
 #movie_player.ytc-sub-override-native .ytp-caption-window-container:not(.ytc-sub-overlay),
