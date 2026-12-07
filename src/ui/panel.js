@@ -60,7 +60,9 @@ import {
     SUBTITLE_TARGET_LANGUAGES,
     resolveDefaultTargetLang,
     hasSubtitleSupport,
+    getSubtitleCapabilityState,
     getAvailableCaptionTracks,
+    getLiveSpeechLanguageChoices,
     getVoicesForLanguage,
     getSubtitleStatus,
     onSubtitleStatusChange,
@@ -191,22 +193,55 @@ export function syncSubtitlesTabUI(targetPanel) {
     const translateBtn = panel.querySelector('#ytc-sub-translate-btn');
     const stopBtn = panel.querySelector('#ytc-sub-stop-btn');
     const status = getSubtitleStatus();
-    const subSupported = hasSubtitleSupport();
+    const capState = getSubtitleCapabilityState();
+    const subSupported = capState === 'native' || capState === 'speech';
 
     if (mainCard) {
         mainCard.classList.toggle('ytc-disabled', !subSupported);
     }
 
-    // 1. Nạp danh sách phụ đề gốc (ưu tiên sub chủ kênh trước; <= 1 mục thì khóa không mở khung)
+    // 1. Nạp danh sách phụ đề gốc (hoặc danh sách Ngôn ngữ nói trực tiếp nếu video/live không có CC và trình duyệt >= Chrome 135)
     const tracks = getAvailableCaptionTracks();
     const sourceMenu = ensureFloatingSubMenu('ytc-sub-source-menu');
     sourceMenu.replaceChildren();
     if (tracks.length === 0) {
-        selectedSubSourceKey = '';
-        if (sourceLabel) sourceLabel.textContent = t('sub_no_tracks');
-        if (sourceTrigger) {
-            sourceTrigger.disabled = true;
-            sourceTrigger.classList.add('ytc-dropdown-single');
+        if (capState === 'speech') {
+            const speechChoices = getLiveSpeechLanguageChoices();
+            if (!selectedSubSourceKey || !speechChoices.some(c => c.key === selectedSubSourceKey)) {
+                selectedSubSourceKey = (status.sourceKey && speechChoices.some(c => c.key === status.sourceKey))
+                    ? status.sourceKey
+                    : speechChoices[0].key;
+            }
+            const activeSpeech = speechChoices.find(c => c.key === selectedSubSourceKey) || speechChoices[0];
+            if (sourceLabel) sourceLabel.textContent = `🎙️ ${activeSpeech.label}`;
+            if (sourceTrigger) {
+                sourceTrigger.disabled = false;
+                sourceTrigger.classList.remove('ytc-dropdown-single');
+            }
+            for (const sc of speechChoices) {
+                const item = document.createElement('div');
+                item.className = `ytc-dropdown-item${sc.key === selectedSubSourceKey ? ' active' : ''}`;
+                item.setAttribute('data-value', sc.key);
+                item.textContent = `🎙️ ${sc.label}`;
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectedSubSourceKey = sc.key;
+                    closeAllFloatingMenus();
+                    syncSubtitlesTabUI(panel);
+                });
+                sourceMenu.appendChild(item);
+            }
+        } else {
+            selectedSubSourceKey = '';
+            if (sourceLabel) {
+                sourceLabel.textContent = capState === 'browser_unsupported'
+                    ? t('sub_speech_unsupported')
+                    : t('sub_no_tracks');
+            }
+            if (sourceTrigger) {
+                sourceTrigger.disabled = true;
+                sourceTrigger.classList.add('ytc-dropdown-single');
+            }
         }
     } else {
         if (!selectedSubSourceKey || !tracks.some(tr => tr.key === selectedSubSourceKey)) {
@@ -321,7 +356,7 @@ export function syncSubtitlesTabUI(targetPanel) {
     const currentEffectiveTarget = resolvedTarget;
     const isSameSelectionAsTranslated =
         (status.status === 'ready' && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || status.sourceKey === selectedSubSourceKey)) ||
-        (status.status === 'live' && status.targetLang === currentEffectiveTarget);
+        (status.status === 'live' && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || !status.sourceKey || status.sourceKey === selectedSubSourceKey));
 
     if (translateBtn) {
         translateBtn.classList.remove('is-ready', 'is-error', 'is-busy');

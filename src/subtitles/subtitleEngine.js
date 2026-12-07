@@ -31,6 +31,23 @@ export const SUBTITLE_TARGET_LANGUAGES = [
     { code: 'hi', label: 'हिन्दी (hi)' }
 ];
 
+export const LIVE_SPEECH_LANGUAGES = [
+    { key: 'speech:en-US', lang: 'en-US', label: 'English (en-US)' },
+    { key: 'speech:ja-JP', lang: 'ja-JP', label: '日本語 (ja-JP)' },
+    { key: 'speech:ko-KR', lang: 'ko-KR', label: '한국어 (ko-KR)' },
+    { key: 'speech:zh-CN', lang: 'zh-CN', label: '中文 简体 (zh-CN)' },
+    { key: 'speech:zh-TW', lang: 'zh-TW', label: '中文 繁體 (zh-TW)' },
+    { key: 'speech:es-ES', lang: 'es-ES', label: 'Español (es-ES)' },
+    { key: 'speech:fr-FR', lang: 'fr-FR', label: 'Français (fr-FR)' },
+    { key: 'speech:de-DE', lang: 'de-DE', label: 'Deutsch (de-DE)' },
+    { key: 'speech:ru-RU', lang: 'ru-RU', label: 'Русский (ru-RU)' },
+    { key: 'speech:pt-BR', lang: 'pt-BR', label: 'Português (pt-BR)' },
+    { key: 'speech:vi-VN', lang: 'vi-VN', label: 'Tiếng Việt (vi-VN)' },
+    { key: 'speech:th-TH', lang: 'th-TH', label: 'ไทย (th-TH)' },
+    { key: 'speech:id-ID', lang: 'id-ID', label: 'Bahasa Indonesia (id-ID)' },
+    { key: 'speech:hi-IN', lang: 'hi-IN', label: 'हिन्दी (hi-IN)' }
+];
+
 const GOOGLE_TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
 const GOOGLE_TTS_URL = 'https://translate.googleapis.com/translate_tts';
 const SOUNDOFTEXT_API_URL = 'https://api.soundoftext.com/sounds';
@@ -199,6 +216,18 @@ let boundSyncVideo = null;
 let nativeTtsObserver = null;
 let nativeTtsDebounceTimer = null;
 let lastNativeTtsText = '';
+const liveSpeechState = {
+    active: false,
+    gen: 0,
+    recognition: null,
+    restartTimer: null,
+    flushTimer: null,
+    videoEl: null,
+    onVideoPlay: null,
+    onVideoPause: null,
+    useLocal: false,
+    lang: 'en-US'
+};
 
 function notifyStatus() {
     const snapshot = getSubtitleStatus();
@@ -559,9 +588,51 @@ export function isActiveLiveStream() {
     return false;
 }
 
-export function hasSubtitleSupport() {
-    if (typeof location === 'undefined') return false;
-    if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return false;
+export function getChromiumMajorVersion(
+    ua = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    uaData = typeof navigator !== 'undefined' ? navigator.userAgentData : null
+) {
+    const brands = Array.isArray(uaData?.brands) ? uaData.brands : [];
+    for (const b of brands) {
+        if (/Google Chrome|Chromium|Microsoft Edge/i.test(String(b?.brand || ''))) {
+            const ver = parseInt(String(b?.version || ''), 10);
+            if (Number.isFinite(ver) && ver > 0) return ver;
+        }
+    }
+    const uaStr = String(ua || '');
+    if (!uaStr || /(?:Firefox|FxiOS)\//i.test(uaStr)) return 0;
+    const match = uaStr.match(/(?:Chrome|CriOS|Edg|EdgA|EdgBiOS)\/(\d+)/i);
+    return match ? (parseInt(match[1], 10) || 0) : 0;
+}
+
+export function getLiveSpeechCapability({
+    win = typeof window !== 'undefined' ? window : null,
+    nav = typeof navigator !== 'undefined' ? navigator : null
+} = {}) {
+    const SpeechRecognitionCtor = win?.SpeechRecognition || win?.webkitSpeechRecognition || null;
+    const chromiumMajor = getChromiumMajorVersion(nav?.userAgent, nav?.userAgentData);
+    const hasLocalFeatureApi = Boolean(
+        SpeechRecognitionCtor &&
+        ((SpeechRecognitionCtor.prototype && 'processLocally' in SpeechRecognitionCtor.prototype) ||
+            typeof SpeechRecognitionCtor.available === 'function')
+    );
+    const hasMediaCapture = typeof HTMLMediaElement === 'undefined'
+        ? Boolean(SpeechRecognitionCtor)
+        : Boolean('captureStream' in HTMLMediaElement.prototype || 'mozCaptureStream' in HTMLMediaElement.prototype);
+    const supportsTrackInput = Boolean(SpeechRecognitionCtor && (chromiumMajor >= 135 || hasLocalFeatureApi));
+    const supportsLocalSoda = Boolean(SpeechRecognitionCtor && (chromiumMajor >= 139 || hasLocalFeatureApi));
+    return {
+        SpeechRecognitionCtor,
+        chromiumMajor,
+        hasMediaCapture,
+        hasLocalFeatureApi,
+        supportsTrackInput,
+        supportsLocalSoda,
+        supported: Boolean(supportsTrackInput && hasMediaCapture)
+    };
+}
+
+export function hasNativeCaptions() {
     if (getAvailableCaptionTracks().length > 0) return true;
     const player = getWatchPlayer();
     const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
@@ -569,6 +640,44 @@ export function hasSubtitleSupport() {
         return true;
     }
     return false;
+}
+
+export function getSubtitleCapabilityState({ win, nav } = {}) {
+    if (typeof location === 'undefined') return 'unavailable';
+    if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return 'unavailable';
+    if (hasNativeCaptions()) return 'native';
+    const speechCap = getLiveSpeechCapability({ win, nav });
+    return speechCap.supported ? 'speech' : 'browser_unsupported';
+}
+
+export function hasSubtitleSupport() {
+    const state = getSubtitleCapabilityState();
+    return state === 'native' || state === 'speech';
+}
+
+export function getLiveSpeechLanguageChoices() {
+    let defaultLang = '';
+    try {
+        const player = getWatchPlayer();
+        const resp = player?.getPlayerResponse?.() || (typeof window !== 'undefined' ? window.ytInitialPlayerResponse : null);
+        const audioTracks = resp?.captions?.playerCaptionsTracklistRenderer?.audioTracks;
+        const captionTracks = resp?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        const defIdx = audioTracks?.[0]?.defaultCaptionTrackIndex;
+        if (typeof defIdx === 'number' && captionTracks?.[defIdx]?.languageCode) {
+            defaultLang = normalizeLangCode(captionTracks[defIdx].languageCode);
+        } else if (typeof player?.getAudioTrack === 'function') {
+            defaultLang = normalizeLangCode(player.getAudioTrack()?.languageCode || '');
+        }
+    } catch (e) {}
+
+    if (!defaultLang) return LIVE_SPEECH_LANGUAGES.slice();
+    const preferred = [];
+    const rest = [];
+    for (const item of LIVE_SPEECH_LANGUAGES) {
+        if (normalizeLangCode(item.lang) === defaultLang) preferred.push(item);
+        else rest.push(item);
+    }
+    return preferred.concat(rest);
 }
 
 /** Lấy danh sách track phụ đề gốc có sẵn trên video YouTube hiện tại. */
@@ -1464,8 +1573,10 @@ export function applyAudioDucking(enable) {
         bindVideoSyncListeners();
         const basePlayerVol = savedPlayerVolume !== null ? savedPlayerVolume : 100;
         const baseVideoVol = savedVideoVolume !== null ? savedVideoVolume : 1;
-        const targetPlayerVol = Math.round(basePlayerVol * (duckPercent / 100));
-        const targetVideoVol = Math.max(0, Math.min(1, baseVideoVol * (duckPercent / 100)));
+        const rawTargetPlayerVol = Math.round(basePlayerVol * (duckPercent / 100));
+        const rawTargetVideoVol = Math.max(0, Math.min(1, baseVideoVol * (duckPercent / 100)));
+        const targetPlayerVol = liveSpeechState.active && duckPercent === 0 ? Math.max(2, rawTargetPlayerVol) : rawTargetPlayerVol;
+        const targetVideoVol = liveSpeechState.active ? Math.max(0.02, rawTargetVideoVol) : rawTargetVideoVol;
 
         isApplyingDucking = true;
         lastAppliedDuckPlayerVol = targetPlayerVol;
@@ -2051,6 +2162,404 @@ function stopLiveDomTranslation() {
     lastLiveRawText = '';
 }
 
+/** Tách cụm câu cần dịch ngay trong luồng SpeechRecognition (không đợi streamer nói liền 15s mới ngắt). */
+export function extractSpeechClauseToCommit(transcript = '', committedLen = 0, {
+    isFinal = false,
+    elapsedMs = 0,
+    minWords = 10,
+    maxWaitWords = 6,
+    maxWaitMs = 2000
+} = {}) {
+    const full = String(transcript || '');
+    const safeStart = Math.max(0, Math.min(full.length, Number(committedLen) || 0));
+    const tail = full.slice(safeStart);
+    const trimmed = tail.trim();
+    if (!trimmed) {
+        return { text: '', nextCommittedLen: safeStart, previewText: '' };
+    }
+
+    if (isFinal) {
+        return { text: trimmed, nextCommittedLen: full.length, previewText: '' };
+    }
+
+    const tokens = [];
+    const wordRegex = /\S+/g;
+    let match;
+    while ((match = wordRegex.exec(tail)) !== null) {
+        tokens.push({ word: match[0], end: match.index + match[0].length });
+    }
+    if (tokens.length === 0) {
+        return { text: '', nextCommittedLen: safeStart, previewText: '' };
+    }
+
+    let cutTokenIdx = -1;
+    for (let i = 3; i < tokens.length; i++) {
+        if (/[.!?。！？]$/.test(tokens[i].word)) {
+            cutTokenIdx = i;
+            break;
+        }
+    }
+
+    if (cutTokenIdx < 0) {
+        if (tokens.length >= minWords || (tokens.length >= maxWaitWords && elapsedMs >= maxWaitMs)) {
+            // Giữ lại từ cuối cùng đang phát âm dở để tránh cắt ngang từ khi người nói chưa dứt
+            cutTokenIdx = tokens.length - 2;
+        }
+    }
+
+    if (cutTokenIdx >= 0) {
+        const cutEndInTail = tokens[cutTokenIdx].end;
+        const committedText = tail.slice(0, cutEndInTail).trim();
+        const nextLen = safeStart + cutEndInTail;
+        return {
+            text: committedText,
+            nextCommittedLen: nextLen,
+            previewText: full.slice(nextLen).trim()
+        };
+    }
+
+    return { text: '', nextCommittedLen: safeStart, previewText: trimmed };
+}
+
+function captureVideoAudioTrack(video) {
+    if (!video) return Promise.resolve(null);
+    const getLiveTrack = (stream) => {
+        const tracks = stream?.getAudioTracks?.() || [];
+        return tracks.find(tr => tr && tr.readyState === 'live') || null;
+    };
+
+    let stream = null;
+    try {
+        stream = typeof video.captureStream === 'function'
+            ? video.captureStream()
+            : (typeof video.mozCaptureStream === 'function' ? video.mozCaptureStream() : null);
+    } catch (e) {
+        stream = null;
+    }
+
+    const immediate = getLiveTrack(stream);
+    if (immediate) return Promise.resolve(immediate);
+
+    return new Promise((resolve) => {
+        let done = false;
+        let timer = null;
+        const finish = (track) => {
+            if (done) return;
+            done = true;
+            if (timer) nativeClearTimeout(timer);
+            try { stream?.removeEventListener?.('addtrack', onCheck); } catch (e) {}
+            try { video.removeEventListener('playing', onCheck); } catch (e) {}
+            resolve(track || null);
+        };
+        const onCheck = () => {
+            try {
+                if (!stream) {
+                    stream = typeof video.captureStream === 'function'
+                        ? video.captureStream()
+                        : (typeof video.mozCaptureStream === 'function' ? video.mozCaptureStream() : null);
+                }
+                const tr = getLiveTrack(stream);
+                if (tr) finish(tr);
+            } catch (e) {
+                finish(null);
+            }
+        };
+        stream?.addEventListener?.('addtrack', onCheck);
+        video.addEventListener('playing', onCheck);
+        timer = nativeSetTimeout(() => finish(getLiveTrack(stream)), 4000);
+    });
+}
+
+export function stopLiveSpeechTranslation() {
+    liveSpeechState.gen++;
+    liveSpeechState.active = false;
+    if (liveSpeechState.restartTimer) {
+        nativeClearTimeout(liveSpeechState.restartTimer);
+        liveSpeechState.restartTimer = null;
+    }
+    if (liveSpeechState.flushTimer) {
+        nativeClearTimeout(liveSpeechState.flushTimer);
+        liveSpeechState.flushTimer = null;
+    }
+    if (liveSpeechState.videoEl) {
+        try {
+            if (liveSpeechState.onVideoPlay) liveSpeechState.videoEl.removeEventListener('play', liveSpeechState.onVideoPlay);
+            if (liveSpeechState.onVideoPause) liveSpeechState.videoEl.removeEventListener('pause', liveSpeechState.onVideoPause);
+        } catch (e) {}
+    }
+    liveSpeechState.videoEl = null;
+    liveSpeechState.onVideoPlay = null;
+    liveSpeechState.onVideoPause = null;
+    if (liveSpeechState.recognition) {
+        const sr = liveSpeechState.recognition;
+        liveSpeechState.recognition = null;
+        try { sr.onresult = null; sr.onerror = null; sr.onend = null; sr.abort(); } catch (e) {}
+    }
+}
+
+async function startLiveSpeechTranslation(speechLang, targetLang) {
+    stopLiveSpeechTranslation();
+    const cap = getLiveSpeechCapability();
+    if (!cap.supported || !cap.SpeechRecognitionCtor) {
+        activeStatus = 'error';
+        activeError = 'speech_unsupported';
+        notifyStatus();
+        return false;
+    }
+
+    const video = getWatchVideo();
+    if (!video) {
+        activeStatus = 'error';
+        activeError = 'no_video';
+        notifyStatus();
+        return false;
+    }
+
+    const myGen = ++liveSpeechState.gen;
+    const cleanSpeechLang = speechLang || 'en-US';
+    liveSpeechState.active = true;
+    liveSpeechState.lang = cleanSpeechLang;
+    liveSpeechState.useLocal = false;
+
+    activeStatus = 'fetching';
+    activeSourceKey = `speech:${cleanSpeechLang}`;
+    activeTargetLang = targetLang;
+    activeError = '';
+    notifyStatus();
+
+    const SR = cap.SpeechRecognitionCtor;
+    if (cap.hasLocalFeatureApi && typeof SR.available === 'function') {
+        try {
+            const avail = await SR.available({ langs: [cleanSpeechLang], processLocally: true });
+            if (myGen !== liveSpeechState.gen) return false;
+            if (avail === 'available') {
+                liveSpeechState.useLocal = true;
+            } else if ((avail === 'downloadable' || avail === 'downloading') && typeof SR.install === 'function') {
+                const ok = await SR.install({ langs: [cleanSpeechLang] }).catch(() => false);
+                if (myGen !== liveSpeechState.gen) return false;
+                if (ok) liveSpeechState.useLocal = true;
+            }
+        } catch (e) {}
+    }
+
+    if (video.paused) {
+        try { video.play?.().catch?.(() => {}); } catch (e) {}
+    }
+    const audioTrack = await captureVideoAudioTrack(video);
+    if (myGen !== liveSpeechState.gen) return false;
+    if (!audioTrack) {
+        liveSpeechState.active = false;
+        activeStatus = 'error';
+        activeError = 'speech_no_audio';
+        notifyStatus();
+        return false;
+    }
+
+    activeStatus = 'live';
+    notifyStatus();
+
+    const liveVideoContext = extractVideoContextPack(getWatchPlayer());
+    const recentTranslated = [];
+    const speechTransCache = new Map();
+    let translateQueue = Promise.resolve();
+    let lastCommitAt = Date.now();
+    let restartDelayMs = 180;
+    let currentTrack = audioTrack;
+    let activeResultsRef = null;
+    let committedLenByIdx = new Map();
+
+    const enqueueClauseTranslation = (rawClause) => {
+        const cleaned = cleanCaptionNoise(rawClause);
+        if (!cleaned) return;
+        const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
+        const cacheKey = `${targetLang}:${aiTag}:${cleaned}`;
+
+        translateQueue = translateQueue.then(async () => {
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
+            let trans = speechTransCache.get(cacheKey) || '';
+            if (!trans) {
+                if (isAiConfigured(currentConfig)) {
+                    try {
+                        const res = await translateBatchWithAI({
+                            batch: [{ index: 0, text: cleaned }],
+                            prevContextLines: recentTranslated,
+                            videoContext: liveVideoContext,
+                            targetLang,
+                            config: currentConfig
+                        });
+                        trans = res?.[0]?.transText || '';
+                    } catch (e) {}
+                }
+                if (!trans) {
+                    trans = await fetchTextFromGoogleTranslate(cleaned, normalizeLangCode(cleanSpeechLang) || 'auto', targetLang);
+                }
+                if (trans) {
+                    if (speechTransCache.size > 300) {
+                        const oldest = speechTransCache.keys().next().value;
+                        speechTransCache.delete(oldest);
+                    }
+                    speechTransCache.set(cacheKey, trans);
+                    recentTranslated.push(trans);
+                    if (recentTranslated.length > 6) recentTranslated.shift();
+                }
+            }
+            if (!trans || myGen !== liveSpeechState.gen || activeStatus !== 'live') return;
+            renderCueInYouTubeStyle(cleaned, trans);
+            if (currentConfig.subtitleTts) {
+                const speakKey = `${cacheKey}:${lastCommitAt}`;
+                if (speakKey !== lastSpokenCueKey) {
+                    lastSpokenCueKey = speakKey;
+                    speakCueText(trans, targetLang, 2800);
+                }
+            }
+        }).catch(() => {});
+    };
+
+    const scheduleTailFlush = () => {
+        if (liveSpeechState.flushTimer) nativeClearTimeout(liveSpeechState.flushTimer);
+        liveSpeechState.flushTimer = nativeSetTimeout(() => {
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active || !activeResultsRef) return;
+            for (let i = 0; i < activeResultsRef.length; i++) {
+                const res = activeResultsRef[i];
+                if (!res || res.isFinal) continue;
+                const transcript = String(res[0]?.transcript || '');
+                const prevLen = committedLenByIdx.get(i) || 0;
+                const tail = transcript.slice(prevLen).trim();
+                if (tail.length >= 2) {
+                    committedLenByIdx.set(i, transcript.length);
+                    lastCommitAt = Date.now();
+                    enqueueClauseTranslation(tail);
+                }
+            }
+        }, 1050);
+    };
+
+    const launchRecognition = async () => {
+        if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
+        if (video.paused) return;
+
+        if (!currentTrack || currentTrack.readyState !== 'live') {
+            currentTrack = await captureVideoAudioTrack(video);
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active || !currentTrack) return;
+        }
+
+        if (liveSpeechState.recognition) {
+            try { liveSpeechState.recognition.onresult = null; liveSpeechState.recognition.onerror = null; liveSpeechState.recognition.onend = null; liveSpeechState.recognition.abort(); } catch (e) {}
+            liveSpeechState.recognition = null;
+        }
+
+        const sr = new SR();
+        liveSpeechState.recognition = sr;
+        committedLenByIdx = new Map();
+        activeResultsRef = null;
+        sr.lang = cleanSpeechLang;
+        sr.continuous = true;
+        sr.interimResults = true;
+        sr.maxAlternatives = 1;
+        if (liveSpeechState.useLocal) {
+            try { sr.processLocally = true; } catch (e) {}
+        }
+
+        sr.onstart = () => {
+            restartDelayMs = 180;
+        };
+
+        sr.onresult = (event) => {
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
+            activeResultsRef = event.results;
+            let hasPendingTail = false;
+            const startIdx = Math.max(0, event.resultIndex || 0);
+            for (let i = startIdx; i < event.results.length; i++) {
+                const res = event.results[i];
+                const transcript = res?.[0]?.transcript || '';
+                const prevLen = committedLenByIdx.get(i) || 0;
+                const clause = extractSpeechClauseToCommit(transcript, prevLen, {
+                    isFinal: Boolean(res?.isFinal),
+                    elapsedMs: Date.now() - lastCommitAt
+                });
+                if (clause.text) {
+                    committedLenByIdx.set(i, clause.nextCommittedLen);
+                    lastCommitAt = Date.now();
+                    enqueueClauseTranslation(clause.text);
+                }
+                if (!res?.isFinal && clause.previewText) {
+                    hasPendingTail = true;
+                }
+            }
+            if (hasPendingTail) {
+                scheduleTailFlush();
+            } else if (liveSpeechState.flushTimer) {
+                nativeClearTimeout(liveSpeechState.flushTimer);
+                liveSpeechState.flushTimer = null;
+            }
+        };
+
+        sr.onerror = (event) => {
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
+            const code = String(event?.error || '');
+            if (code === 'language-not-supported' && liveSpeechState.useLocal) {
+                liveSpeechState.useLocal = false;
+                return;
+            }
+            if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture' || code === 'language-not-supported') {
+                stopLiveSpeechTranslation();
+                activeStatus = 'error';
+                activeError = code || 'speech_error';
+                notifyStatus();
+                return;
+            }
+            if (code === 'network') {
+                restartDelayMs = Math.min(3000, Math.max(800, restartDelayMs * 2));
+            }
+        };
+
+        sr.onend = () => {
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
+            if (liveSpeechState.recognition === sr) liveSpeechState.recognition = null;
+            if (video.paused) return;
+            if (liveSpeechState.restartTimer) nativeClearTimeout(liveSpeechState.restartTimer);
+            liveSpeechState.restartTimer = nativeSetTimeout(() => {
+                liveSpeechState.restartTimer = null;
+                launchRecognition();
+            }, restartDelayMs);
+        };
+
+        try {
+            sr.start(currentTrack);
+        } catch (err) {
+            if (liveSpeechState.useLocal) {
+                liveSpeechState.useLocal = false;
+                try {
+                    sr.processLocally = false;
+                    sr.start(currentTrack);
+                    return;
+                } catch (e2) {}
+            }
+            stopLiveSpeechTranslation();
+            activeStatus = 'error';
+            activeError = err?.message || 'speech_start_failed';
+            notifyStatus();
+        }
+    };
+
+    liveSpeechState.videoEl = video;
+    liveSpeechState.onVideoPlay = () => {
+        if (myGen === liveSpeechState.gen && liveSpeechState.active && !liveSpeechState.recognition) {
+            launchRecognition();
+        }
+    };
+    liveSpeechState.onVideoPause = () => {
+        if (liveSpeechState.recognition) {
+            try { liveSpeechState.recognition.stop(); } catch (e) {}
+        }
+    };
+    video.addEventListener('play', liveSpeechState.onVideoPlay);
+    video.addEventListener('pause', liveSpeechState.onVideoPause);
+
+    launchRecognition();
+    return true;
+}
+
 // --------------------------------------------------------------------------
 // API ĐIỀU KHIỂN CHÍNH CHO UI TAB PHỤ ĐỀ
 // --------------------------------------------------------------------------
@@ -2064,6 +2573,7 @@ export function stopSubtitleTranslation() {
         playbackTimer = null;
     }
     stopLiveDomTranslation();
+    stopLiveSpeechTranslation();
     stopTtsPlayback();
     removeCustomCaptionWindow();
 
@@ -2098,8 +2608,9 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
     const tl = normalizeLangCode(targetLang) || resolveDefaultTargetLang();
     activeTargetLang = tl;
 
-    // Nếu là Livestream đang phát trực tiếp -> chạy dịch Live cuốn chiếu từ CC gốc
-    if (isActiveLiveStream()) {
+    // Nếu đang có phụ đề gốc trên Livestream -> dùng dịch cuốn chiếu DOM
+    const nativeCc = hasNativeCaptions();
+    if (isActiveLiveStream() && nativeCc) {
         const player = getWatchPlayer();
         const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
         if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
@@ -2109,6 +2620,13 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
     }
 
     const tracks = getAvailableCaptionTracks();
+    const isExplicitSpeech = typeof sourceKey === 'string' && sourceKey.startsWith('speech:');
+    if (isExplicitSpeech || (tracks.length === 0 && !nativeCc)) {
+        const chosenSpeech = getLiveSpeechLanguageChoices().find(c => c.key === sourceKey)
+            || getLiveSpeechLanguageChoices()[0];
+        return startLiveSpeechTranslation(chosenSpeech?.lang || 'en-US', tl);
+    }
+
     const chosenTrack = tracks.find(t => t.key === sourceKey) || tracks[0];
     if (!chosenTrack) {
         activeStatus = 'error';

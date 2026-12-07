@@ -13,8 +13,13 @@ import {
     splitTtsChunks,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
-    getSubtitleStatus
+    getSubtitleStatus,
+    getChromiumMajorVersion,
+    getLiveSpeechCapability,
+    getSubtitleCapabilityState,
+    extractSpeechClauseToCommit
 } from '../src/subtitles/subtitleEngine.js';
+import { t, SUPPORTED_LANGUAGES } from '../src/core/i18n.js';
 import {
     cleanCaptionNoise,
     parseAiTranslationResponse,
@@ -328,4 +333,102 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
         globalThis.document = prevDoc;
         globalThis.window = prevWin;
     }
+});
+
+test('getChromiumMajorVersion, getLiveSpeechCapability, and getSubtitleCapabilityState detect Chrome 135+/139+ vs unsupported browsers cleanly', () => {
+    const prevWin = globalThis.window;
+    const prevDoc = globalThis.document;
+    const prevLoc = globalThis.location;
+    const prevHtmlMedia = globalThis.HTMLMediaElement;
+
+    function MockSpeechRec() {}
+    function MockLocalSpeechRec() {}
+    MockLocalSpeechRec.prototype.processLocally = false;
+    MockLocalSpeechRec.available = async () => 'available';
+
+    try {
+        assert.equal(getChromiumMajorVersion('Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36', null), 134);
+        assert.equal(getChromiumMajorVersion('Mozilla/5.0 Chrome/135.0.0.0 Safari/537.36', null), 135);
+        assert.equal(getChromiumMajorVersion('Mozilla/5.0 Firefox/136.0', null), 0);
+        assert.equal(getChromiumMajorVersion('', { brands: [{ brand: 'Chromium', version: '139' }] }), 139);
+
+        globalThis.HTMLMediaElement = class {};
+        globalThis.HTMLMediaElement.prototype.captureStream = () => ({});
+
+        const oldCap = getLiveSpeechCapability({
+            win: { SpeechRecognition: MockSpeechRec },
+            nav: { userAgent: 'Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36' }
+        });
+        assert.equal(oldCap.supported, false);
+
+        const cap135 = getLiveSpeechCapability({
+            win: { webkitSpeechRecognition: MockSpeechRec },
+            nav: { userAgent: 'Mozilla/5.0 Chrome/135.0.0.0 Safari/537.36' }
+        });
+        assert.equal(cap135.supported, true);
+        assert.equal(cap135.supportsLocalSoda, false);
+
+        const cap139 = getLiveSpeechCapability({
+            win: { SpeechRecognition: MockLocalSpeechRec },
+            nav: { userAgent: 'Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36' }
+        });
+        assert.equal(cap139.supported, true);
+        assert.equal(cap139.supportsLocalSoda, true);
+
+        // Capability state on watch page without CC reflects browser support
+        globalThis.location = { pathname: '/watch', search: '?v=liveNoCc123', href: 'https://www.youtube.com/watch?v=liveNoCc123' };
+        globalThis.document = { querySelector: () => null };
+        assert.equal(
+            getSubtitleCapabilityState({
+                win: { SpeechRecognition: MockSpeechRec },
+                nav: { userAgent: 'Mozilla/5.0 Firefox/138.0' }
+            }),
+            'browser_unsupported'
+        );
+        assert.equal(
+            getSubtitleCapabilityState({
+                win: { SpeechRecognition: MockLocalSpeechRec },
+                nav: { userAgent: 'Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36' }
+            }),
+            'speech'
+        );
+
+        // All 20 UI languages must carry their own localized sub_speech_unsupported notice for dimmed state
+        const prevLang = currentConfig.language;
+        try {
+            currentConfig.language = 'vi';
+            const viMsg = t('sub_speech_unsupported');
+            assert.equal(Boolean(viMsg) && viMsg !== 'sub_speech_unsupported', true);
+            for (const lang of SUPPORTED_LANGUAGES) {
+                if (lang.code === 'auto') continue;
+                currentConfig.language = lang.code;
+                const localized = t('sub_speech_unsupported');
+                assert.equal(Boolean(localized) && localized !== 'sub_speech_unsupported', true, `Missing sub_speech_unsupported in ${lang.code}`);
+                if (lang.code !== 'vi') {
+                    assert.notEqual(localized, viMsg, `Untranslated fallback in ${lang.code}`);
+                }
+            }
+        } finally {
+            currentConfig.language = prevLang;
+        }
+    } finally {
+        globalThis.window = prevWin;
+        globalThis.document = prevDoc;
+        globalThis.location = prevLoc;
+        globalThis.HTMLMediaElement = prevHtmlMedia;
+    }
+});
+
+test('extractSpeechClauseToCommit segments non-stop live speech cleanly without cutting mid-word or dropping words', () => {
+    // Long uninterrupted stream (>= 10 words) holds back last partial word and advances exact offset
+    const stream1 = 'yo chat what is going on today we are playin';
+    const c1 = extractSpeechClauseToCommit(stream1, 0, { isFinal: false, elapsedMs: 1200 });
+    assert.equal(c1.text, 'yo chat what is going on today we are');
+    assert.equal(c1.previewText, 'playin');
+
+    // Subsequent final result continues seamlessly from nextCommittedLen with zero duplication
+    const stream2 = 'yo chat what is going on today we are playing Minecraft right now';
+    const c2 = extractSpeechClauseToCommit(stream2, c1.nextCommittedLen, { isFinal: true });
+    assert.equal(c2.text, 'playing Minecraft right now');
+    assert.equal(c2.nextCommittedLen, stream2.length);
 });
