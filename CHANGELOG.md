@@ -1,3 +1,7 @@
+## v3.9.60 — 07/12/2026 14:15
+
+- **[4545c3f](https://github.com/huyvu2512/youtube-customizer/commit/4545c3f70b1567d00eb35a7e7f7d3864ccb7dbe0)** Gộp trạng thái vào nút Dịch, rút gọn `Tự động` và cân đối cỡ chữ Song ngữ.
+
 ## v3.9.59 — 07/12/2026 14:07
 
 - **[99a4b77](https://github.com/huyvu2512/youtube-customizer/commit/99a4b772f32ca67d26775c18b52238e89498df41)** Sửa khung phụ đề bị ép thành gạch dọc 1px và nhân bản trọn URL `/api/timedtext`.
