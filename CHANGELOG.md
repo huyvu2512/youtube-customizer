@@ -1,3 +1,7 @@
+## v3.9.66 — 07/12/2026 15:27
+
+- **[e72a611](https://github.com/huyvu2512/youtube-customizer/commit/e72a6111b63c886b17fee53155868cd4a4505c76)** Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
+
 ## v3.9.65 — 07/12/2026 15:15
 
 - **[fcc8968](https://github.com/huyvu2512/youtube-customizer/commit/fcc8968ee2b7fe01934ea29345e63f5a27243e32)** Đổi sang giọng Google Tiếng Việt chuẩn, tự căn tốc độ theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
