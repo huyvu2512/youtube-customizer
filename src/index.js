@@ -187,6 +187,7 @@ if (window.self !== window.top) {
         resetChatCollapseState();
         resetSubtitleStateOnNavigate();
         updateChatOverlayVisibility();
+        applyConfigToRoot(false);
         syncPanelState();
         if (isWatchOrLivePath()) {
             setWatchLoading(true);
@@ -195,6 +196,7 @@ if (window.self !== window.top) {
 
     window.addEventListener('popstate', () => {
         resetSubtitleStateOnNavigate();
+        applyConfigToRoot(false);
         if (!isWatchOrLivePath()) {
             currentConfig.chatOverlay = 'off';
             updateChatOverlayVisibility();

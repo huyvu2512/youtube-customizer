@@ -79,16 +79,26 @@ export function onConfigChange(fn) {
     }
 }
 
+export function isCommunityPostsPath(pathname) {
+    const p = typeof pathname === 'string'
+        ? pathname
+        : (typeof location !== 'undefined' ? location.pathname : '');
+    if (!p) return false;
+    return /^\/post(?:\/|$)/i.test(p) || /\/(?:posts|community)(?:\/|$)/i.test(p);
+}
+
 export function applyConfigToRoot(notify = true) {
     const root = document.documentElement;
     if (!root) return;
+
+    const hideCommunityActive = !!currentConfig.hideCommunity && !isCommunityPostsPath();
 
     root.classList.toggle('ytc-hide-shorts', !!currentConfig.hideShorts);
     root.classList.toggle('ytc-hide-playables', !!currentConfig.hidePlayables);
     root.classList.toggle('ytc-hide-members', !!currentConfig.hideMembersOnly);
     root.classList.toggle('ytc-hide-mixes', !!currentConfig.hideMixes);
     root.classList.toggle('ytc-hide-explore', !!currentConfig.hideExploreTopics);
-    root.classList.toggle('ytc-hide-community', !!currentConfig.hideCommunity);
+    root.classList.toggle('ytc-hide-community', hideCommunityActive);
     root.classList.toggle('ytc-hide-endscreen', !!currentConfig.hideEndscreen);
     root.classList.toggle('ytc-hide-watermark', !!currentConfig.hideWatermark);
     root.classList.toggle('ytc-hide-shopping', !!currentConfig.hideShopping);
@@ -109,7 +119,7 @@ export function applyConfigToRoot(notify = true) {
         document.body.classList.toggle('ytc-hide-members', !!currentConfig.hideMembersOnly);
         document.body.classList.toggle('ytc-hide-mixes', !!currentConfig.hideMixes);
         document.body.classList.toggle('ytc-hide-explore', !!currentConfig.hideExploreTopics);
-        document.body.classList.toggle('ytc-hide-community', !!currentConfig.hideCommunity);
+        document.body.classList.toggle('ytc-hide-community', hideCommunityActive);
         document.body.classList.toggle('ytc-hide-endscreen', !!currentConfig.hideEndscreen);
         document.body.classList.toggle('ytc-hide-watermark', !!currentConfig.hideWatermark);
         document.body.classList.toggle('ytc-hide-shopping', !!currentConfig.hideShopping);

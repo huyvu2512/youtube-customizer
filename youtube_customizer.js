@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.53
-// @description  YouTube Customizer v3.9.53 — Thêm Tab Phụ đề dịch trọn bộ vượt giới hạn 6h, dịch Live trực tiếp và lồng tiếng TTS miễn phí.
+// @version      3.9.54
+// @description  YouTube Customizer v3.9.54 — Sửa lỗi ẩn bài đăng cộng đồng gây xoay vòng vô hạn trên tab Bài đăng (/posts, /community) của kênh.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.54 — Không ẩn bài đăng cộng đồng khi xem tab Bài đăng (/posts, /community) của kênh.
  * v3.9.53 — Thêm Tab Phụ đề dịch trọn bộ vượt giới hạn 6h, dịch Live và lồng tiếng TTS.
  * v3.9.52 — Sửa khung đen Bình luận và chặn tự tắt Live Chat gốc sau 1s khi Fullscreen.
  * v3.9.51 — Chạy ngầm Live Chat Replay bằng API độc lập, sửa dứt điểm lag & vỡ Bình luận Fullscreen.
@@ -23,7 +24,6 @@
  * v3.9.47 — Khóa chat live cũ, dọn lag phát lại, vạch vàng SponsorBlock và nạp 2K đúng 0s.
  * v3.9.46 — Sửa nhảy đầu Live DVR, chạy ngầm Chat Replay, xóa khoảng đen và tự F5 khi cập nhật.
  * v3.9.45 — Chuyển Tắt chia đoạn sang Trình phát và SponsorBlock sang Lọc.
- * v3.9.44 — Phát hành v3.9.44 đồng bộ SponsorBlock, CPU Tamer và chuẩn hóa tài liệu.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, SUBTITLES_TAB_SVG, TTS_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.53";
+      APP_VERSION = "3.9.54";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -121,15 +121,21 @@
       configListeners.push(fn);
     }
   }
+  function isCommunityPostsPath(pathname) {
+    const p = typeof pathname === "string" ? pathname : typeof location !== "undefined" ? location.pathname : "";
+    if (!p) return false;
+    return /^\/post(?:\/|$)/i.test(p) || /\/(?:posts|community)(?:\/|$)/i.test(p);
+  }
   function applyConfigToRoot(notify = true) {
     const root = document.documentElement;
     if (!root) return;
+    const hideCommunityActive = !!currentConfig.hideCommunity && !isCommunityPostsPath();
     root.classList.toggle("ytc-hide-shorts", !!currentConfig.hideShorts);
     root.classList.toggle("ytc-hide-playables", !!currentConfig.hidePlayables);
     root.classList.toggle("ytc-hide-members", !!currentConfig.hideMembersOnly);
     root.classList.toggle("ytc-hide-mixes", !!currentConfig.hideMixes);
     root.classList.toggle("ytc-hide-explore", !!currentConfig.hideExploreTopics);
-    root.classList.toggle("ytc-hide-community", !!currentConfig.hideCommunity);
+    root.classList.toggle("ytc-hide-community", hideCommunityActive);
     root.classList.toggle("ytc-hide-endscreen", !!currentConfig.hideEndscreen);
     root.classList.toggle("ytc-hide-watermark", !!currentConfig.hideWatermark);
     root.classList.toggle("ytc-hide-shopping", !!currentConfig.hideShopping);
@@ -149,7 +155,7 @@
       document.body.classList.toggle("ytc-hide-members", !!currentConfig.hideMembersOnly);
       document.body.classList.toggle("ytc-hide-mixes", !!currentConfig.hideMixes);
       document.body.classList.toggle("ytc-hide-explore", !!currentConfig.hideExploreTopics);
-      document.body.classList.toggle("ytc-hide-community", !!currentConfig.hideCommunity);
+      document.body.classList.toggle("ytc-hide-community", hideCommunityActive);
       document.body.classList.toggle("ytc-hide-endscreen", !!currentConfig.hideEndscreen);
       document.body.classList.toggle("ytc-hide-watermark", !!currentConfig.hideWatermark);
       document.body.classList.toggle("ytc-hide-shopping", !!currentConfig.hideShopping);
@@ -846,7 +852,7 @@
     return text.includes("Danh sách kết hợp") || text.includes("YouTube tạo danh sách phát này") || text.includes("Xem toàn bộ danh sách phát") || text.includes("View full playlist") || text.includes("Xem toàn bộ khoá học") || text.includes("Xem toàn bộ khóa học");
   }
   function isItemHiddenByActiveFilter(item) {
-    return currentConfig.hideMembersOnly && item.classList.contains("ytc-item-members") || currentConfig.hideMixes && item.classList.contains("ytc-item-mix") || currentConfig.cleanSearch && item.classList.contains("ytc-item-ad") || currentConfig.hidePlayables && item.classList.contains("ytc-item-playables") || currentConfig.hideCommunity && item.classList.contains("ytc-item-community") || currentConfig.autoDismissPromos && item.classList.contains("ytc-item-promo");
+    return currentConfig.hideMembersOnly && item.classList.contains("ytc-item-members") || currentConfig.hideMixes && item.classList.contains("ytc-item-mix") || currentConfig.cleanSearch && item.classList.contains("ytc-item-ad") || currentConfig.hidePlayables && item.classList.contains("ytc-item-playables") || currentConfig.hideCommunity && !isCommunityPostsPath() && item.classList.contains("ytc-item-community") || currentConfig.autoDismissPromos && item.classList.contains("ytc-item-promo");
   }
   function isShelfEmptiedByFilters(sec, sig) {
     const shelfItems = sec.querySelectorAll("ytd-rich-item-renderer");
@@ -886,7 +892,7 @@
     syncClass(sec, "ytc-shelf-ad", currentConfig.cleanSearch && sec.querySelector("ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-brand-video-singleton-renderer"));
     syncClass(sec, "ytc-shelf-members", currentConfig.hideMembersOnly && isMembersSection(sec));
     syncClass(sec, "ytc-shelf-explore", currentConfig.hideExploreTopics && isExploreSection(sec));
-    syncClass(sec, "ytc-shelf-community", currentConfig.hideCommunity && sec.querySelector("ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer, ytd-post-multi-image-renderer, ytd-poll-renderer"));
+    syncClass(sec, "ytc-shelf-community", currentConfig.hideCommunity && !isCommunityPostsPath() && sec.querySelector("ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer, ytd-post-multi-image-renderer, ytd-poll-renderer"));
     syncClass(sec, "ytc-shelf-mix", currentConfig.hideMixes && isMixSection(sec));
     syncClass(sec, "ytc-shelf-promo", currentConfig.autoDismissPromos && sec.querySelector("ytd-in-feed-survey-renderer, ytd-single-option-survey-renderer, ytd-inline-survey-renderer, ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer"));
     syncClass(sec, "ytc-shelf-empty", isShelfEmptiedByFilters(sec, sig));
@@ -909,7 +915,7 @@
     syncClass(card, "ytc-item-mix", currentConfig.hideMixes && isMixCard(card));
     syncClass(card, "ytc-item-ad", currentConfig.cleanSearch && card.querySelector("ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, .badge-style-type-ad"));
     syncClass(card, "ytc-item-playables", currentConfig.hidePlayables && card.querySelector('[is-mini-game-card-shelf], ytd-mini-game-card-view-model, a[href*="playables"]'));
-    syncClass(card, "ytc-item-community", currentConfig.hideCommunity && card.querySelector("ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer"));
+    syncClass(card, "ytc-item-community", currentConfig.hideCommunity && !isCommunityPostsPath() && card.querySelector("ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer"));
     syncClass(card, "ytc-item-promo", currentConfig.autoDismissPromos && card.querySelector("ytd-in-feed-survey-renderer, ytd-single-option-survey-renderer, ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer"));
     card.setAttribute("data-ytc-feed-sig", sig);
   }
@@ -12779,6 +12785,7 @@
       resetChatCollapseState();
       resetSubtitleStateOnNavigate();
       updateChatOverlayVisibility();
+      applyConfigToRoot(false);
       syncPanelState();
       if (isWatchOrLivePath()) {
         setWatchLoading(true);
@@ -12786,6 +12793,7 @@
     });
     window.addEventListener("popstate", () => {
       resetSubtitleStateOnNavigate();
+      applyConfigToRoot(false);
       if (!isWatchOrLivePath()) {
         currentConfig.chatOverlay = "off";
         updateChatOverlayVisibility();

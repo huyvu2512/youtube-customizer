@@ -2,7 +2,7 @@
 // BỘ LỌC NỘI DUNG FEED (SHORTS, PLAYABLES, HỘI VIÊN, KHÁM PHÁ, CỘNG ĐỒNG)
 // ==========================================================================
 import { rafThrottle, whenElement } from '../core/utils.js';
-import { currentConfig } from '../core/config.js';
+import { currentConfig, isCommunityPostsPath } from '../core/config.js';
 import { applyHomeGridColumns, isHomeFeedPath } from './grid.js';
 
 let feedObserver = null;
@@ -309,7 +309,7 @@ function isItemHiddenByActiveFilter(item) {
         (currentConfig.hideMixes && item.classList.contains('ytc-item-mix')) ||
         (currentConfig.cleanSearch && item.classList.contains('ytc-item-ad')) ||
         (currentConfig.hidePlayables && item.classList.contains('ytc-item-playables')) ||
-        (currentConfig.hideCommunity && item.classList.contains('ytc-item-community')) ||
+        (currentConfig.hideCommunity && !isCommunityPostsPath() && item.classList.contains('ytc-item-community')) ||
         (currentConfig.autoDismissPromos && item.classList.contains('ytc-item-promo'))
     );
 }
@@ -360,7 +360,7 @@ function evaluateSection(sec, sig) {
     syncClass(sec, 'ytc-shelf-ad', currentConfig.cleanSearch && sec.querySelector('ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-brand-video-singleton-renderer'));
     syncClass(sec, 'ytc-shelf-members', currentConfig.hideMembersOnly && isMembersSection(sec));
     syncClass(sec, 'ytc-shelf-explore', currentConfig.hideExploreTopics && isExploreSection(sec));
-    syncClass(sec, 'ytc-shelf-community', currentConfig.hideCommunity && sec.querySelector('ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer, ytd-post-multi-image-renderer, ytd-poll-renderer'));
+    syncClass(sec, 'ytc-shelf-community', currentConfig.hideCommunity && !isCommunityPostsPath() && sec.querySelector('ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer, ytd-post-multi-image-renderer, ytd-poll-renderer'));
     syncClass(sec, 'ytc-shelf-mix', currentConfig.hideMixes && isMixSection(sec));
     syncClass(sec, 'ytc-shelf-promo', currentConfig.autoDismissPromos && sec.querySelector('ytd-in-feed-survey-renderer, ytd-single-option-survey-renderer, ytd-inline-survey-renderer, ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer'));
     syncClass(sec, 'ytc-shelf-empty', isShelfEmptiedByFilters(sec, sig));
@@ -390,7 +390,7 @@ function evaluateCard(card, sig) {
     syncClass(card, 'ytc-item-mix', currentConfig.hideMixes && isMixCard(card));
     syncClass(card, 'ytc-item-ad', currentConfig.cleanSearch && card.querySelector('ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, .badge-style-type-ad'));
     syncClass(card, 'ytc-item-playables', currentConfig.hidePlayables && card.querySelector('[is-mini-game-card-shelf], ytd-mini-game-card-view-model, a[href*="playables"]'));
-    syncClass(card, 'ytc-item-community', currentConfig.hideCommunity && card.querySelector('ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer'));
+    syncClass(card, 'ytc-item-community', currentConfig.hideCommunity && !isCommunityPostsPath() && card.querySelector('ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-post-thread-renderer'));
     syncClass(card, 'ytc-item-promo', currentConfig.autoDismissPromos && card.querySelector('ytd-in-feed-survey-renderer, ytd-single-option-survey-renderer, ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer'));
     card.setAttribute('data-ytc-feed-sig', sig);
 }
