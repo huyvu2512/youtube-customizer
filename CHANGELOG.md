@@ -1,3 +1,7 @@
+## v3.9.59 — 07/12/2026 14:07
+
+- **[99a4b77](https://github.com/huyvu2512/youtube-customizer/commit/99a4b772f32ca67d26775c18b52238e89498df41)** Sửa khung phụ đề bị ép thành gạch dọc 1px và nhân bản trọn URL `/api/timedtext`.
+
 ## v3.9.58 — 07/12/2026 13:58
 
 - **[640444a](https://github.com/huyvu2512/youtube-customizer/commit/640444a0cdd4d9ca39c6f3be6bc9b565afc58e51)** Dùng lại khung chọn mặc định Tab Phụ đề và khóa mở danh sách khi chỉ có 1 mục.
