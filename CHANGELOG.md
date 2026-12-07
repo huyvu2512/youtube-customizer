@@ -1,3 +1,7 @@
+## v3.9.56 — 07/12/2026 13:41
+
+- **[ace0bfb](https://github.com/huyvu2512/youtube-customizer/commit/ace0bfba23e06f1ce8942932bceedba31f41e733)** Tự đồng bộ nạp tin nhắn khi bấm icon mở khung Live Chat Replay gốc bị trống.
+
 ## v3.9.55 — 07/12/2026 13:32
 
 - **[29b2013](https://github.com/huyvu2512/youtube-customizer/commit/29b20137b63dc80bcf8e46f4f06c79ba3c0e7fb5)** Dùng `playerSeekContinuationData`, lọc tin mốc `0:00` và chặn trùng luồng khi tua Live cũ.
