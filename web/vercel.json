@@ -6,6 +6,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/collect", "destination": "/api/sync" },
     { "source": "/download", "destination": "/api/download" },
     { "source": "/dowload", "destination": "/api/download" },
     { "source": "/tampermonkey.user.js", "destination": "/api/download?mode=raw" }

@@ -11,7 +11,7 @@ import healthHandler from '../web/api/health.js';
 import versionHandler, { fetchLatestGitHubVersion, clearVersionCacheForTest } from '../web/api/version.js';
 import downloadHandler from '../web/api/download.js';
 import statsHandler from '../web/api/stats.js';
-import collectHandler from '../web/api/collect.js';
+import syncHandler from '../web/api/sync.js';
 
 function createMockRes() {
     const headers = {};
@@ -165,19 +165,19 @@ test('dedicated /api handlers validate HTTP methods and expose clean endpoints',
     assert.ok(healthJson.endpoints.includes('/api/stats'));
     assert.ok(healthJson.endpoints.includes('/api/version'));
     assert.ok(healthJson.endpoints.includes('/api/download'));
-    assert.ok(healthJson.endpoints.includes('/api/collect'));
+    assert.ok(healthJson.endpoints.includes('/api/sync'));
 
     const resStatsPost = createMockRes();
     await statsHandler({ method: 'POST', url: '/api/stats' }, resStatsPost);
     assert.equal(resStatsPost.statusCode, 405);
 
-    const resCollectGet = createMockRes();
-    await collectHandler({ method: 'GET', url: '/api/collect' }, resCollectGet);
-    assert.equal(resCollectGet.statusCode, 405);
+    const resSyncGet = createMockRes();
+    await syncHandler({ method: 'GET', url: '/api/sync' }, resSyncGet);
+    assert.equal(resSyncGet.statusCode, 405);
 
-    const resCollectBad = createMockRes();
-    await collectHandler({ method: 'POST', url: '/api/collect', body: { user: { user_id: 'bad' } } }, resCollectBad);
-    assert.equal(resCollectBad.statusCode, 400);
+    const resSyncBad = createMockRes();
+    await syncHandler({ method: 'POST', url: '/api/sync', body: { user: { user_id: 'bad' } } }, resSyncBad);
+    assert.equal(resSyncBad.statusCode, 400);
 
     const resDownloadRedirect = createMockRes();
     await downloadHandler({ method: 'GET', url: '/download' }, resDownloadRedirect);

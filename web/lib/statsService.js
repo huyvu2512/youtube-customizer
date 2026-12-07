@@ -270,6 +270,25 @@ export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now()
         getRecentLogsData(cfg, { limit: 50, fetchImpl })
     ]);
 
+    const userProfileByAlias = new Map();
+    for (const u of (lbRes.items || [])) {
+        if (u?.alias) {
+            userProfileByAlias.set(u.alias, {
+                display_name: u.display_name || null,
+                username: u.username || null
+            });
+        }
+    }
+
+    const enrichedLogs = (logsRes.items || []).map((item) => {
+        const metaUser = userProfileByAlias.get(item.user_alias);
+        return {
+            ...item,
+            user_display: metaUser?.display_name || metaUser?.username || item.user_alias,
+            user_handle: metaUser?.username || null
+        };
+    });
+
     const snapshot = {
         ok: true,
         cached: false,
@@ -279,7 +298,7 @@ export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now()
         traffic,
         leaderboard: (lbRes.items || []).slice(0, 5),
         insights: aggregateLogInsights(logsRes.rawDocs || [], lbRes.items || []),
-        recentLogs: logsRes.items || []
+        recentLogs: enrichedLogs
     };
 
     cachedSnapshot = snapshot;

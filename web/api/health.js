@@ -8,6 +8,6 @@ export default async function handler(req, res) {
         service: 'youtube-customizer-api',
         version: getAppVersion(),
         configured: isDbConfigured(),
-        endpoints: ['/api/health', '/api/version', '/api/download', '/api/stats', '/api/leaderboard', '/api/traffic', '/api/logs', '/api/collect']
+        endpoints: ['/api/health', '/api/version', '/api/download', '/api/stats', '/api/leaderboard', '/api/traffic', '/api/logs', '/api/sync']
     }, { cacheSeconds: 30 });
 }

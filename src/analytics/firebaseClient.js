@@ -5,7 +5,7 @@ import { APP_VERSION } from '../core/constants.js';
 import { currentConfig } from '../core/config.js';
 import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
-const DEFAULT_COLLECT_API = 'https://youtube.huyvu2512.io.vn/api/collect';
+const DEFAULT_COLLECT_API = 'https://youtube.huyvu2512.io.vn/api/sync';
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 const DAY_MS = 86400 * 1000;
 const GUEST_ID_STORAGE_KEY = 'ytc_guest_profile_id';
@@ -655,7 +655,7 @@ async function postCollectApi(body, { keepalive = false } = {}) {
     try {
         const res = await fetch(apiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
             body: JSON.stringify(body),
             keepalive: Boolean(keepalive)
         });

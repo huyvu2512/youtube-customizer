@@ -18,7 +18,7 @@ export function getAppVersion() {
             }
         } catch (e) {}
     }
-    return '3.9.87';
+    return '3.9.89';
 }
 
 export function setCorsHeaders(res, methods = 'GET, POST, OPTIONS') {

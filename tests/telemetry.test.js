@@ -251,7 +251,7 @@ test('First-visit YouTube login actively fetches account_menu name and handle, w
     }
 });
 
-test('Userscript telemetry client posts exclusively to web /api/collect with zero direct DB URLs', async () => {
+test('Userscript telemetry client posts exclusively to web /api/sync with zero direct DB URLs', async () => {
     const prevLS = globalThis.localStorage;
     const prevIdb = globalThis.indexedDB;
     const prevWin = globalThis.window;
@@ -290,7 +290,7 @@ test('Userscript telemetry client posts exclusively to web /api/collect with zer
 
     try {
         resetTelemetryRuntimeForTest();
-        setTelemetryApiUrlForTest('https://youtube.huyvu2512.io.vn/api/collect');
+        setTelemetryApiUrlForTest('https://youtube.huyvu2512.io.vn/api/sync');
         assert.equal(isTelemetryConfigured(), true);
 
         const feb1VnMs = Date.parse('2026-01-31T17:10:00.000Z');
@@ -303,7 +303,7 @@ test('Userscript telemetry client posts exclusively to web /api/collect with zer
         assert.equal(flushed, true);
 
         assert.equal(postedUrls.length, 2);
-        assert.ok(postedUrls.every(u => u === 'https://youtube.huyvu2512.io.vn/api/collect'));
+        assert.ok(postedUrls.every(u => u === 'https://youtube.huyvu2512.io.vn/api/sync'));
         assert.equal(payloads[0].type, 'session_start');
         assert.equal(payloads[0].user.displayName, null);
         assert.equal(payloads[0].user.username, null);

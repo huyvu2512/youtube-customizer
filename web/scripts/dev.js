@@ -9,7 +9,7 @@ import statsHandler from '../api/stats.js';
 import leaderboardHandler from '../api/leaderboard.js';
 import trafficHandler from '../api/traffic.js';
 import logsHandler from '../api/logs.js';
-import collectHandler from '../api/collect.js';
+import syncHandler from '../api/sync.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,7 +48,8 @@ const API_ROUTES = {
     '/api/leaderboard': leaderboardHandler,
     '/api/traffic': trafficHandler,
     '/api/logs': logsHandler,
-    '/api/collect': collectHandler
+    '/api/sync': syncHandler,
+    '/api/collect': syncHandler
 };
 
 const MIME = {

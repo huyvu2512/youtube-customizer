@@ -329,7 +329,7 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
     const todayParts = getVietnamDateMeta(nowMs);
     const nowIso = new Date(nowMs).toISOString();
     const vnTimeStr = getVietnamTimeStr(nowMs);
-    const appVersion = cleanNullableString(user.appVersion ?? user.app_version, 24) || '3.9.88';
+    const appVersion = cleanNullableString(user.appVersion ?? user.app_version, 24);
 
     if (type === 'session_start') {
         const remoteRaw = await fetchDoc(cfg, 'users', uid, fetchImpl);

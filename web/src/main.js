@@ -8,27 +8,36 @@ const SCRIPT_INSTALL_URL = typeof window !== 'undefined' && window.location?.ori
     ? `${window.location.origin}/download`
     : 'https://youtube.huyvu2512.io.vn/download';
 
-let currentLang = (() => {
+function getSavedValue(key) {
     try {
-        const saved = localStorage.getItem('ytc_web_lang');
-        if (saved === 'en' || saved === 'vi') return saved;
-        return (navigator.language || '').toLowerCase().startsWith('vi') ? 'vi' : 'en';
+        return localStorage.getItem(key);
     } catch (e) {
-        return 'vi';
+        return null;
     }
-})();
+}
 
-let currentTheme = (() => {
-    try {
-        return localStorage.getItem('ytc_web_theme') || 'dark';
-    } catch (e) {
-        return 'dark';
+function detectBrowserLanguage() {
+    const saved = getSavedValue('ytc_web_lang');
+    if (saved === 'en' || saved === 'vi') return saved;
+    const rawLang = (typeof navigator !== 'undefined' && (navigator.languages?.[0] || navigator.language)) || 'en';
+    return String(rawLang).toLowerCase().startsWith('vi') ? 'vi' : 'en';
+}
+
+function detectSystemTheme() {
+    const saved = getSavedValue('ytc_web_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        if (window.matchMedia('(prefers-color-scheme: light)').matches) return 'light';
+        if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
     }
-})();
+    return 'dark';
+}
+
+let currentLang = detectBrowserLanguage();
+let currentTheme = detectSystemTheme();
 
 let latestSnapshot = null;
 let activeChartMode = 'daily';
-let activeLogFilter = 'all';
 
 function t(key) {
     return WEB_DICT[currentLang]?.[key] || WEB_DICT.en[key] || key;
@@ -42,15 +51,20 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-function applyTheme(theme) {
+const SUN_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+const MOON_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+
+function applyTheme(theme, { persist = false } = {}) {
     currentTheme = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', currentTheme);
     const btn = document.getElementById('btn-theme');
-    if (btn) btn.textContent = currentTheme === 'light' ? '☾' : '☀';
-    try { localStorage.setItem('ytc_web_theme', currentTheme); } catch (e) {}
+    if (btn) btn.innerHTML = currentTheme === 'light' ? MOON_SVG : SUN_SVG;
+    if (persist) {
+        try { localStorage.setItem('ytc_web_theme', currentTheme); } catch (e) {}
+    }
 }
 
-function applyLanguage(lang) {
+function applyLanguage(lang, { persist = false } = {}) {
     currentLang = lang === 'en' ? 'en' : 'vi';
     document.documentElement.lang = currentLang;
     const btn = document.getElementById('btn-lang');
@@ -59,7 +73,9 @@ function applyLanguage(lang) {
         const k = el.getAttribute('data-i18n');
         if (k) el.textContent = t(k);
     });
-    try { localStorage.setItem('ytc_web_lang', currentLang); } catch (e) {}
+    if (persist) {
+        try { localStorage.setItem('ytc_web_lang', currentLang); } catch (e) {}
+    }
     if (latestSnapshot) renderStatsPage(latestSnapshot);
 }
 
@@ -104,6 +120,18 @@ function renderStatsPage(snap) {
     setTxt('kpi-today-events', today.events_count ?? 0);
     setTxt('kpi-today-sessions', `${today.sessions ?? 0} ${t('sessions_word')} (${today.day || ''})`);
 
+    const setMeter = (id, value, scaleMax) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const ratio = scaleMax > 0 ? Math.min(1, Math.max(0, Number(value || 0) / scaleMax)) : 0;
+        const lit = value > 0 ? Math.max(1, Math.round(ratio * 5)) : 0;
+        Array.from(el.children).forEach((seg, i) => seg.classList.toggle('on', i < lit));
+    };
+    setMeter('meter-dau', today.active_users, Math.max(5, month.mau || 5));
+    setMeter('meter-mau', month.mau, Math.max(10, (month.mau || 1) * 1.4));
+    setMeter('meter-year', year.total_sessions, Math.max(20, (year.total_sessions || 1) * 1.25));
+    setMeter('meter-events', today.events_count, Math.max(10, (today.events_count || 1) * 1.5));
+
     const chartStage = document.getElementById('traffic-chart-stage');
     const chartRows = activeChartMode === 'monthly' ? (traffic.monthly || []) : (traffic.daily || []);
     renderTrafficChart(chartStage, chartRows, activeChartMode, t);
@@ -144,10 +172,12 @@ function renderStatsPage(snap) {
 
     const lbEl = document.getElementById('leaderboard-list');
     if (lbEl) {
-        if (leaderboard.length === 0) {
-            lbEl.innerHTML = `<div class="empty-note">${escapeHtml(t('no_data'))}</div>`;
-        } else {
-            lbEl.innerHTML = leaderboard.map((row) => {
+        const maxStreak = Math.max(1, ...leaderboard.map(r => Number(r.current_streak) || 0));
+        const rowsHtml = [];
+        for (let i = 0; i < 5; i++) {
+            const row = leaderboard[i];
+            const rank = i + 1;
+            if (row) {
                 const rawDisplay = row.display_name || null;
                 const mainLabel = rawDisplay
                     ? (row.username ? `${rawDisplay} (${row.username})` : rawDisplay)
@@ -155,47 +185,88 @@ function renderStatsPage(snap) {
                 const subParts = [row.alias, row.platform || (row.is_guest ? t('guest_label') : t('yt_label'))].filter(Boolean);
                 const avatarHtml = row.avatar_url
                     ? `<img class="lb-avatar" src="${escapeHtml(row.avatar_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-                    : '';
-                return `
-                    <div class="lb-item">
-                        <div class="lb-left">
-                            <span class="lb-rank">#${row.rank}</span>
-                            ${avatarHtml}
-                            <div class="lb-user-meta">
-                                <div class="lb-name">${escapeHtml(mainLabel)}</div>
-                                <div class="lb-sub">${escapeHtml(subParts.join(' · '))}</div>
-                            </div>
+                    : `<span class="rank-avatar-spacer" aria-hidden="true"></span>`;
+                const barPct = Math.max(10, Math.round(((Number(row.current_streak) || 1) / maxStreak) * 100));
+                rowsHtml.push(`
+                    <div class="rank-row">
+                        <span class="rank-badge ${rank === 1 ? 'top1' : ''}">#${rank}</span>
+                        ${avatarHtml}
+                        <div class="rank-user">
+                            <div class="rank-name">${escapeHtml(mainLabel)}</div>
+                            <div class="rank-sub">${escapeHtml(subParts.join(' · '))}</div>
                         </div>
-                        <div class="lb-right">
-                            <div class="lb-streak tabular-nums">${row.current_streak} ${escapeHtml(t('days_unit'))}</div>
-                            <div class="lb-best tabular-nums">${escapeHtml(t('best_prefix'))}: ${row.best_streak}</div>
+                        <div class="rank-bar-track"><div class="rank-bar-fill" style="width:${barPct}%"></div></div>
+                        <div class="rank-right">
+                            <div class="rank-streak tabular-nums">${row.current_streak} ${escapeHtml(t('days_unit'))}</div>
+                            <div class="rank-best tabular-nums">${escapeHtml(t('best_prefix'))}: ${row.best_streak}</div>
                         </div>
                     </div>
-                `;
-            }).join('');
+                `);
+            } else {
+                rowsHtml.push(`
+                    <div class="rank-row empty">
+                        <span class="rank-badge">#${rank}</span>
+                        <span class="rank-avatar-spacer" aria-hidden="true"></span>
+                        <div class="rank-user">
+                            <div class="rank-name">${escapeHtml(t('lb_empty_slot'))}</div>
+                            <div class="rank-sub">${escapeHtml(t('lb_empty_sub'))}</div>
+                        </div>
+                        <div class="rank-bar-track"><div class="rank-bar-fill" style="width:0%"></div></div>
+                        <div class="rank-right">
+                            <div class="rank-streak tabular-nums">—</div>
+                        </div>
+                    </div>
+                `);
+            }
         }
+        lbEl.innerHTML = rowsHtml.join('');
     }
 
-    const logsEl = document.getElementById('logs-list');
-    if (logsEl) {
-        const filtered = activeLogFilter === 'all'
-            ? logs
-            : logs.filter(l => l.event_type === activeLogFilter);
-        if (filtered.length === 0) {
-            logsEl.innerHTML = `<div class="empty-note">${escapeHtml(t('no_data'))}</div>`;
-        } else {
-            logsEl.innerHTML = filtered.slice(0, 40).map((item) => `
-                <div class="log-item">
-                    <span class="ev-dot ${escapeHtml(item.event_type)}" title="${escapeHtml(item.event_type)}"></span>
-                    <div class="log-main">
-                        <span class="log-feature">${escapeHtml(item.feature_key)}</span>
-                        <span class="log-detail">${escapeHtml(item.user_alias)}${item.detail_value ? ` · ${escapeHtml(item.detail_value)}` : ''}</span>
-                    </div>
-                    <span class="log-time tabular-nums">${escapeHtml(formatTimeShort(item.created_at || item.log_date))}</span>
-                </div>
-            `).join('');
+    const renderTerminalFeed = (elId, items, emptyKey, lineBuilder) => {
+        const feed = document.getElementById(elId);
+        if (!feed) return;
+        if (!items || items.length === 0) {
+            feed.innerHTML = `<div class="log-line log-muted">${escapeHtml(t(emptyKey))}<span class="terminal-cursor"></span></div>`;
+            return;
         }
-    }
+        const html = items.slice(0, 25).reverse().map((item, idx, arr) => {
+            const cursor = idx === arr.length - 1 ? '<span class="terminal-cursor"></span>' : '';
+            return `<div class="log-line">${lineBuilder(item)}${cursor}</div>`;
+        }).join('');
+        feed.innerHTML = html;
+        feed.scrollTop = feed.scrollHeight;
+    };
+
+    const sessionLogs = logs.filter(l => l.event_type === 'session_start');
+    const toggleLogs = logs.filter(l => l.event_type === 'toggle_on' || l.event_type === 'toggle_off');
+    const actionLogs = logs.filter(l => l.event_type === 'action');
+
+    renderTerminalFeed('terminal-sessions-feed', sessionLogs, 'no_sessions_log', (item) => {
+        const ts = escapeHtml(formatTimeShort(item.created_at || item.log_date));
+        const actor = escapeHtml(item.user_display || item.user_alias);
+        const ver = item.app_version ? ` v${escapeHtml(item.app_version)}` : '';
+        const mode = item.detail_value ? ` (${escapeHtml(item.detail_value)})` : '';
+        return `<span class="log-time">[${ts}]</span><span class="log-tag-session">SESSION:</span><span class="log-actor">${actor}</span><span class="log-muted">${mode}${ver}</span>`;
+    });
+
+    renderTerminalFeed('terminal-toggles-feed', toggleLogs, 'no_toggles_log', (item) => {
+        const ts = escapeHtml(formatTimeShort(item.created_at || item.log_date));
+        const isOn = item.event_type === 'toggle_on';
+        const tagClass = isOn ? 'log-tag-on' : 'log-tag-off';
+        const tagLabel = isOn ? 'ENABLED:' : 'DISABLED:';
+        const actor = escapeHtml(item.user_display || item.user_alias);
+        return `<span class="log-time">[${ts}]</span><span class="${tagClass}">${tagLabel}</span><span class="log-actor">${escapeHtml(item.feature_key)}</span> <span class="log-muted">by ${actor}</span>`;
+    });
+
+    renderTerminalFeed('terminal-actions-feed', actionLogs, 'no_actions_log', (item) => {
+        const ts = escapeHtml(formatTimeShort(item.created_at || item.log_date));
+        const actor = escapeHtml(item.user_display || item.user_alias);
+        const detail = item.detail_value ? ` → ${escapeHtml(item.detail_value)}` : '';
+        return `<span class="log-time">[${ts}]</span><span class="log-tag-action">ACTION:</span><span class="log-actor">${escapeHtml(item.feature_key)}</span><span class="log-muted">${detail} (${actor})</span>`;
+    });
+
+    setTxt('health-db-state', snap.configured ? 'Online' : 'Offline');
+    setTxt('health-updated-at', snap.generatedAt ? formatTimeShort(snap.generatedAt) : '—');
 }
 
 async function fetchStatsData() {
@@ -205,7 +276,7 @@ async function fetchStatsData() {
         if (res.ok) {
             const json = await res.json();
             if (json && json.ok !== false) {
-                if (sourcePill) sourcePill.textContent = 'API /api/stats';
+                if (sourcePill) sourcePill.innerHTML = '<span class="live-dot"></span><span>API /api/stats</span>';
                 latestSnapshot = json;
                 renderStatsPage(json);
                 return json;
@@ -227,13 +298,6 @@ async function syncLatestVersionFromGitApi() {
             const verEl = document.getElementById('nav-version-badge');
             if (verEl) verEl.textContent = `v${ver}`;
         }
-        const commitSep = document.getElementById('hero-commit-sep');
-        const commitNote = document.getElementById('hero-commit-note');
-        if (commitNote && data?.latestCommit?.shortSha) {
-            commitNote.textContent = `main@${data.latestCommit.shortSha}`;
-            commitNote.hidden = false;
-            if (commitSep) commitSep.hidden = false;
-        }
     } catch (e) {}
 }
 
@@ -242,12 +306,31 @@ function initSharedHeader() {
     applyLanguage(currentLang);
 
     document.getElementById('btn-theme')?.addEventListener('click', () => {
-        applyTheme(currentTheme === 'light' ? 'dark' : 'light');
+        applyTheme(currentTheme === 'light' ? 'dark' : 'light', { persist: true });
     });
 
     document.getElementById('btn-lang')?.addEventListener('click', () => {
-        applyLanguage(currentLang === 'vi' ? 'en' : 'vi');
+        applyLanguage(currentLang === 'vi' ? 'en' : 'vi', { persist: true });
     });
+
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        const lightMq = window.matchMedia('(prefers-color-scheme: light)');
+        lightMq.addEventListener?.('change', (e) => {
+            const saved = getSavedValue('ytc_web_theme');
+            if (saved !== 'light' && saved !== 'dark') {
+                applyTheme(e.matches ? 'light' : 'dark');
+            }
+        });
+    }
+
+    if (typeof window !== 'undefined') {
+        window.addEventListener('languagechange', () => {
+            const saved = getSavedValue('ytc_web_lang');
+            if (saved !== 'vi' && saved !== 'en') {
+                applyLanguage(detectBrowserLanguage());
+            }
+        });
+    }
 
     syncLatestVersionFromGitApi();
 }
@@ -257,23 +340,50 @@ function initHomePage() {
     if (urlCodeEl) urlCodeEl.textContent = SCRIPT_INSTALL_URL;
 
     const copyBtn = document.getElementById('btn-copy-script');
-    copyBtn?.addEventListener('click', async () => {
+    const copyLabelEl = document.getElementById('copy-btn-label');
+    const linkBoxEl = document.getElementById('install-link-box');
+    const triggerCopy = async () => {
         try {
             await navigator.clipboard.writeText(SCRIPT_INSTALL_URL);
-            copyBtn.textContent = t('cta_copied');
-            setTimeout(() => { copyBtn.textContent = t('cta_copy'); }, 1800);
+            if (copyLabelEl) copyLabelEl.textContent = t('cta_copied');
+            setTimeout(() => {
+                if (copyLabelEl) copyLabelEl.textContent = t('cta_copy');
+            }, 1800);
         } catch (e) {}
-    });
+    };
+    copyBtn?.addEventListener('click', triggerCopy);
+    linkBoxEl?.addEventListener('click', triggerCopy);
 
-    document.querySelectorAll('.preview-tab').forEach((tab) => {
-        tab.addEventListener('click', () => {
-            document.querySelectorAll('.preview-tab').forEach(b => b.classList.remove('active'));
-            tab.classList.add('active');
-            const img = document.getElementById('showcase-img');
-            const shot = tab.getAttribute('data-shot');
-            if (img && shot) img.src = `./assets/${shot}`;
+    const tabs = Array.from(document.querySelectorAll('.preview-tab'));
+    const showcaseImg = document.getElementById('showcase-img');
+    if (tabs.length > 0 && showcaseImg) {
+        let activeIdx = Math.max(0, tabs.findIndex(b => b.classList.contains('active')));
+
+        const activateTab = (idx) => {
+            activeIdx = ((idx % tabs.length) + tabs.length) % tabs.length;
+            tabs.forEach(b => b.classList.remove('active'));
+            const nextTab = tabs[activeIdx];
+            if (nextTab) {
+                void nextTab.offsetWidth;
+                nextTab.classList.add('active');
+                const shot = nextTab.getAttribute('data-shot');
+                if (shot) showcaseImg.src = `./assets/${shot}`;
+            }
+        };
+
+        tabs.forEach((tab, idx) => {
+            tab.addEventListener('click', () => {
+                activateTab(idx);
+            });
+            tab.addEventListener('animationend', (e) => {
+                if (e.animationName === 'ytcTabProgress' && tab.classList.contains('active')) {
+                    activateTab(activeIdx + 1);
+                }
+            });
         });
-    });
+
+        activateTab(activeIdx);
+    }
 }
 
 function initStatsPage() {
@@ -282,15 +392,6 @@ function initStatsPage() {
             document.querySelectorAll('[data-chart-mode]').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activeChartMode = btn.getAttribute('data-chart-mode') || 'daily';
-            if (latestSnapshot) renderStatsPage(latestSnapshot);
-        });
-    });
-
-    document.querySelectorAll('[data-log-filter]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('[data-log-filter]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            activeLogFilter = btn.getAttribute('data-log-filter') || 'all';
             if (latestSnapshot) renderStatsPage(latestSnapshot);
         });
     });
