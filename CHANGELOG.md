@@ -1,3 +1,7 @@
+## v3.9.83 — 07/12/2026 23:37
+
+- **[4b25ad4](https://github.com/huyvu2512/youtube-customizer/commit/4b25ad483ea4acce384e736366613df67f6d0de5)** Giữ trọn câu live 2 dòng, căn giữa 92% và tự ẩn khi im.
+
 ## v3.9.82 — 07/12/2026 23:32
 
 - **[0fc39af](https://github.com/huyvu2512/youtube-customizer/commit/0fc39af73380350cbdb16ba30034f8b536e521d8)** Khôi phục nguyên cỡ chữ Danmaku chuẩn (18px / 25px).
