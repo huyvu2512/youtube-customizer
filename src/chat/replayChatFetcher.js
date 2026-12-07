@@ -23,6 +23,7 @@ let active = false;
 let currentVideoId = null;
 let initialContinuation = '';
 let nextContinuation = '';
+let seekContinuation = '';
 let sessionGen = 0;
 let tickTimer = null;
 let activeAbortController = null;
@@ -30,6 +31,8 @@ let isFetching = false;
 let lastFetchAt = 0;
 let lastTickMs = null;
 let lastFetchedOffsetMs = -1;
+let lastSeekAt = 0;
+let lastSeekOffsetMs = -1;
 let pendingPausedSeekFlush = false;
 let replayQueue = [];
 let queueCursor = 0;
@@ -226,18 +229,21 @@ export function parseReplayChatResponse(json, hideEmojis = !!currentConfig.hideC
 
     const nextConts = Array.isArray(continuationObj?.continuations) ? continuationObj.continuations : [];
     let nextToken = '';
+    let seekToken = '';
     for (const c of nextConts) {
-        const token =
-            c?.liveChatReplayContinuationData?.continuation ||
-            c?.playerSeekContinuationData?.continuation ||
-            c?.reloadContinuationData?.continuation;
-        if (token) {
-            nextToken = token;
-            break;
+        if (!nextToken) {
+            nextToken =
+                c?.liveChatReplayContinuationData?.continuation ||
+                c?.reloadContinuationData?.continuation ||
+                '';
+        }
+        if (!seekToken && c?.playerSeekContinuationData?.continuation) {
+            seekToken = c.playerSeekContinuationData.continuation;
         }
     }
+    if (!nextToken && seekToken) nextToken = seekToken;
 
-    return { items, nextContinuation: nextToken };
+    return { items, nextContinuation: nextToken, seekContinuation: seekToken };
 }
 
 function abortInFlightFetch() {
@@ -291,16 +297,25 @@ async function fetchReplayBatch(continuationToken, offsetMs, gen, isSeekBatch = 
         const json = await res.json();
         if (gen !== sessionGen || !active) return;
 
-        const { items, nextContinuation: nextToken } = parseReplayChatResponse(json, !!currentConfig.hideChatEmojis);
+        const { items, nextContinuation: nextToken, seekContinuation: seekToken } = parseReplayChatResponse(json, !!currentConfig.hideChatEmojis);
         if (nextToken) {
             nextContinuation = nextToken;
         } else {
             nextContinuation = '';
         }
+        if (seekToken) {
+            seekContinuation = seekToken;
+        }
 
-        if (items.length > 0) {
+        // Lọc bỏ tin nhắn mốc 0s / quá cũ so với mốc tua (tránh reloadContinuationData trả kèm chat đầu live)
+        const minAllowedOffsetMs = isSeekBatch ? Math.max(0, offsetMs - 15000) : 0;
+        const filteredItems = isSeekBatch && offsetMs > 15000
+            ? items.filter(it => it.offsetMs >= minAllowedOffsetMs)
+            : items;
+
+        if (filteredItems.length > 0) {
             if (isSeekBatch || replayQueue.length === 0) {
-                replayQueue = items;
+                replayQueue = filteredItems;
                 queueCursor = 0;
             } else {
                 // Giữ gọn queue bằng cách cắt phần đã phát
@@ -309,13 +324,13 @@ async function fetchReplayBatch(continuationToken, offsetMs, gen, isSeekBatch = 
                     queueCursor = 0;
                 }
                 const lastExisting = replayQueue.length ? replayQueue[replayQueue.length - 1].offsetMs : -Infinity;
-                for (const item of items) {
+                for (const item of filteredItems) {
                     if (item.offsetMs >= lastExisting) {
                         replayQueue.push(item);
                     }
                 }
             }
-            lastFetchedOffsetMs = items[items.length - 1].offsetMs;
+            lastFetchedOffsetMs = filteredItems[filteredItems.length - 1].offsetMs;
             if (isSeekBatch) {
                 pendingPausedSeekFlush = true;
                 const v = getWatchVideo();
@@ -346,19 +361,24 @@ function flushDueMessages(nowMs, isPaused) {
     const mode = currentConfig.chatOverlay || 'off';
     if (mode === 'off') return;
 
+    // Bỏ qua các tin quá cũ so với mốc hiện tại (chống xả tin cũ từ đầu live / trước khi tua)
+    const maxAgeMs = isPaused ? 15000 : (mode === 'streamer' ? 12000 : 8000);
+    const freshDue = due.filter(item => nowMs - item.offsetMs <= maxAgeMs);
+    if (freshDue.length === 0) return;
+
     if (isPaused) {
         if (pendingPausedSeekFlush && mode === 'streamer') {
             pendingPausedSeekFlush = false;
-            const recent = due.slice(-6);
+            const recent = freshDue.slice(-6);
             recent.forEach(item => displayChatMessage(item.payload, true, { allowPaused: true }));
         }
         return;
     }
 
     pendingPausedSeekFlush = false;
-    const isBurst = due.length > 5;
+    const isBurst = freshDue.length > 5;
     const limit = mode === 'streamer' ? 6 : 4;
-    const toEmit = isBurst ? due.slice(-limit) : due;
+    const toEmit = isBurst ? freshDue.slice(-limit) : freshDue;
     toEmit.forEach(item => displayChatMessage(item.payload, isBurst));
 }
 
@@ -394,10 +414,18 @@ function onReplayTick() {
     }
 }
 
-function resetVisualOverlayForSeek() {
+export function resetVisualOverlayForSeek() {
     seenMessageIds.clear();
     danmakuQueue.length = 0;
     laneNextAvailableTime.fill(0);
+
+    if (typeof document !== 'undefined') {
+        // Dọn sạch các chữ Danmaku cũ đang bay dở để không đè lên chat ở mốc tua mới
+        const danmakuEl = document.getElementById('ytc-danmaku-container');
+        if (danmakuEl && typeof danmakuEl.replaceChildren === 'function') {
+            danmakuEl.replaceChildren();
+        }
+    }
 
     if (currentConfig.chatOverlay === 'streamer' && typeof document !== 'undefined') {
         const msgs = streamerBox?.querySelector?.('.ytc-box-messages') || document.querySelector('#ytc-streamer-box .ytc-box-messages');
@@ -417,13 +445,22 @@ export function isReplayChatFetcherActive() {
 
 export function seekReplayChatFetcher(targetOffsetMs) {
     if (!active) return false;
-    const cont = initialContinuation || getActiveReplayContinuation();
+    // Ưu tiên playerSeekContinuationData (trả đúng mốc tua, không kèm tin nhắn 0:00 đầu live)
+    const cont = seekContinuation || initialContinuation || getActiveReplayContinuation();
     if (!cont) return false;
 
     const video = getWatchVideo();
     const offsetMs = Number.isFinite(targetOffsetMs)
         ? Math.max(0, Math.floor(targetOffsetMs))
         : Math.max(0, Math.floor((video?.currentTime || 0) * 1000));
+
+    // Chống gọi trùng liên tiếp (seeking + seeked hoặc tick cùng mốc)
+    const now = Date.now();
+    if (now - lastSeekAt < 200 && Math.abs(offsetMs - lastSeekOffsetMs) < 1500) {
+        return true;
+    }
+    lastSeekAt = now;
+    lastSeekOffsetMs = offsetMs;
 
     sessionGen++;
     abortInFlightFetch();
@@ -483,9 +520,12 @@ export function stopReplayChatFetcher() {
     currentVideoId = null;
     initialContinuation = '';
     nextContinuation = '';
+    seekContinuation = '';
     replayQueue = [];
     queueCursor = 0;
     lastTickMs = null;
     lastFetchedOffsetMs = -1;
+    lastSeekAt = 0;
+    lastSeekOffsetMs = -1;
     pendingPausedSeekFlush = false;
 }

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.54
-// @description  YouTube Customizer v3.9.54 — Sửa lỗi ẩn bài đăng cộng đồng gây xoay vòng vô hạn trên tab Bài đăng (/posts, /community) của kênh.
+// @version      3.9.55
+// @description  YouTube Customizer v3.9.55 — Sửa dứt điểm lỗi tua Live Chat cũ bị lẫn/đè tin nhắn mốc đầu video và trùng luồng iframe.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.55 — Dùng playerSeekContinuationData, lọc tin 0s và chặn trùng luồng khi tua Live cũ.
  * v3.9.54 — Không ẩn bài đăng cộng đồng khi xem tab Bài đăng (/posts, /community) của kênh.
  * v3.9.53 — Thêm Tab Phụ đề dịch trọn bộ vượt giới hạn 6h, dịch Live và lồng tiếng TTS.
  * v3.9.52 — Sửa khung đen Bình luận và chặn tự tắt Live Chat gốc sau 1s khi Fullscreen.
@@ -23,7 +24,6 @@
  * v3.9.48 — Tự tắt Live Chat Replay chuẩn khi vào video và làm mới chat theo mốc tua.
  * v3.9.47 — Khóa chat live cũ, dọn lag phát lại, vạch vàng SponsorBlock và nạp 2K đúng 0s.
  * v3.9.46 — Sửa nhảy đầu Live DVR, chạy ngầm Chat Replay, xóa khoảng đen và tự F5 khi cập nhật.
- * v3.9.45 — Chuyển Tắt chia đoạn sang Trình phát và SponsorBlock sang Lọc.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, SUBTITLES_TAB_SVG, TTS_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.54";
+      APP_VERSION = "3.9.55";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -4861,14 +4861,17 @@
     items.sort((a, b) => a.offsetMs - b.offsetMs);
     const nextConts = Array.isArray(continuationObj?.continuations) ? continuationObj.continuations : [];
     let nextToken = "";
+    let seekToken = "";
     for (const c of nextConts) {
-      const token = c?.liveChatReplayContinuationData?.continuation || c?.playerSeekContinuationData?.continuation || c?.reloadContinuationData?.continuation;
-      if (token) {
-        nextToken = token;
-        break;
+      if (!nextToken) {
+        nextToken = c?.liveChatReplayContinuationData?.continuation || c?.reloadContinuationData?.continuation || "";
+      }
+      if (!seekToken && c?.playerSeekContinuationData?.continuation) {
+        seekToken = c.playerSeekContinuationData.continuation;
       }
     }
-    return { items, nextContinuation: nextToken };
+    if (!nextToken && seekToken) nextToken = seekToken;
+    return { items, nextContinuation: nextToken, seekContinuation: seekToken };
   }
   function abortInFlightFetch() {
     if (activeAbortController) {
@@ -4915,15 +4918,20 @@
       if (gen !== sessionGen || !active || !res.ok) return;
       const json = await res.json();
       if (gen !== sessionGen || !active) return;
-      const { items, nextContinuation: nextToken } = parseReplayChatResponse(json, !!currentConfig.hideChatEmojis);
+      const { items, nextContinuation: nextToken, seekContinuation: seekToken } = parseReplayChatResponse(json, !!currentConfig.hideChatEmojis);
       if (nextToken) {
         nextContinuation = nextToken;
       } else {
         nextContinuation = "";
       }
-      if (items.length > 0) {
+      if (seekToken) {
+        seekContinuation = seekToken;
+      }
+      const minAllowedOffsetMs = isSeekBatch ? Math.max(0, offsetMs - 15e3) : 0;
+      const filteredItems = isSeekBatch && offsetMs > 15e3 ? items.filter((it) => it.offsetMs >= minAllowedOffsetMs) : items;
+      if (filteredItems.length > 0) {
         if (isSeekBatch || replayQueue.length === 0) {
-          replayQueue = items;
+          replayQueue = filteredItems;
           queueCursor = 0;
         } else {
           if (queueCursor > 0) {
@@ -4931,13 +4939,13 @@
             queueCursor = 0;
           }
           const lastExisting = replayQueue.length ? replayQueue[replayQueue.length - 1].offsetMs : -Infinity;
-          for (const item of items) {
+          for (const item of filteredItems) {
             if (item.offsetMs >= lastExisting) {
               replayQueue.push(item);
             }
           }
         }
-        lastFetchedOffsetMs = items[items.length - 1].offsetMs;
+        lastFetchedOffsetMs = filteredItems[filteredItems.length - 1].offsetMs;
         if (isSeekBatch) {
           pendingPausedSeekFlush = true;
           const v = getWatchVideo();
@@ -4963,18 +4971,21 @@
     if (due.length === 0) return;
     const mode = currentConfig.chatOverlay || "off";
     if (mode === "off") return;
+    const maxAgeMs = isPaused ? 15e3 : mode === "streamer" ? 12e3 : 8e3;
+    const freshDue = due.filter((item) => nowMs - item.offsetMs <= maxAgeMs);
+    if (freshDue.length === 0) return;
     if (isPaused) {
       if (pendingPausedSeekFlush && mode === "streamer") {
         pendingPausedSeekFlush = false;
-        const recent = due.slice(-6);
+        const recent = freshDue.slice(-6);
         recent.forEach((item) => displayChatMessage(item.payload, true, { allowPaused: true }));
       }
       return;
     }
     pendingPausedSeekFlush = false;
-    const isBurst = due.length > 5;
+    const isBurst = freshDue.length > 5;
     const limit = mode === "streamer" ? 6 : 4;
-    const toEmit = isBurst ? due.slice(-limit) : due;
+    const toEmit = isBurst ? freshDue.slice(-limit) : freshDue;
     toEmit.forEach((item) => displayChatMessage(item.payload, isBurst));
   }
   function onReplayTick() {
@@ -5002,6 +5013,12 @@
     seenMessageIds.clear();
     danmakuQueue.length = 0;
     laneNextAvailableTime.fill(0);
+    if (typeof document !== "undefined") {
+      const danmakuEl = document.getElementById("ytc-danmaku-container");
+      if (danmakuEl && typeof danmakuEl.replaceChildren === "function") {
+        danmakuEl.replaceChildren();
+      }
+    }
     if (currentConfig.chatOverlay === "streamer" && typeof document !== "undefined") {
       const msgs = streamerBox?.querySelector?.(".ytc-box-messages") || document.querySelector("#ytc-streamer-box .ytc-box-messages");
       if (msgs) {
@@ -5018,10 +5035,16 @@
   }
   function seekReplayChatFetcher(targetOffsetMs) {
     if (!active) return false;
-    const cont = initialContinuation || getActiveReplayContinuation();
+    const cont = seekContinuation || initialContinuation || getActiveReplayContinuation();
     if (!cont) return false;
     const video = getWatchVideo();
     const offsetMs = Number.isFinite(targetOffsetMs) ? Math.max(0, Math.floor(targetOffsetMs)) : Math.max(0, Math.floor((video?.currentTime || 0) * 1e3));
+    const now = Date.now();
+    if (now - lastSeekAt < 200 && Math.abs(offsetMs - lastSeekOffsetMs) < 1500) {
+      return true;
+    }
+    lastSeekAt = now;
+    lastSeekOffsetMs = offsetMs;
     sessionGen++;
     abortInFlightFetch();
     replayQueue = [];
@@ -5071,13 +5094,16 @@
     currentVideoId = null;
     initialContinuation = "";
     nextContinuation = "";
+    seekContinuation = "";
     replayQueue = [];
     queueCursor = 0;
     lastTickMs = null;
     lastFetchedOffsetMs = -1;
+    lastSeekAt = 0;
+    lastSeekOffsetMs = -1;
     pendingPausedSeekFlush = false;
   }
-  var UNICODE_EMOJI_REGEX2, TICK_INTERVAL_MS, MIN_FETCH_GAP_MS, PREFETCH_AHEAD_MS, SEEK_JUMP_THRESHOLD_MS, active, currentVideoId, initialContinuation, nextContinuation, sessionGen, tickTimer, activeAbortController, isFetching, lastFetchAt, lastTickMs, lastFetchedOffsetMs, pendingPausedSeekFlush, replayQueue, queueCursor;
+  var UNICODE_EMOJI_REGEX2, TICK_INTERVAL_MS, MIN_FETCH_GAP_MS, PREFETCH_AHEAD_MS, SEEK_JUMP_THRESHOLD_MS, active, currentVideoId, initialContinuation, nextContinuation, seekContinuation, sessionGen, tickTimer, activeAbortController, isFetching, lastFetchAt, lastTickMs, lastFetchedOffsetMs, lastSeekAt, lastSeekOffsetMs, pendingPausedSeekFlush, replayQueue, queueCursor;
   var init_replayChatFetcher = __esm({
     "src/chat/replayChatFetcher.js"() {
       init_config();
@@ -5097,6 +5123,7 @@
       currentVideoId = null;
       initialContinuation = "";
       nextContinuation = "";
+      seekContinuation = "";
       sessionGen = 0;
       tickTimer = null;
       activeAbortController = null;
@@ -5104,6 +5131,8 @@
       lastFetchAt = 0;
       lastTickMs = null;
       lastFetchedOffsetMs = -1;
+      lastSeekAt = 0;
+      lastSeekOffsetMs = -1;
       pendingPausedSeekFlush = false;
       replayQueue = [];
       queueCursor = 0;
@@ -8776,7 +8805,8 @@
     if (!currentConfig.chatOverlay || currentConfig.chatOverlay === "off") return false;
     if (!hasLiveChatReplaySupport()) return false;
     if (isReplayChatFetcherActive()) {
-      return seekReplayChatFetcher();
+      resetVisualOverlayForSeek();
+      return true;
     }
     clearSeekRefreshTimers();
     const snapshot = /* @__PURE__ */ new WeakSet();
@@ -9572,6 +9602,7 @@
         }
       }
       if (e.data && e.data.type === "YTC_LIVE_CHAT_MSG" && e.data.payload) {
+        if (isReplayChatFetcherActive()) return;
         const isBacklog = !!e.data.isBacklog || !!e.data.payload.isBacklog;
         if (displayChatMessage(e.data.payload, isBacklog)) {
           replayMessagesDisplayedSinceSeek++;

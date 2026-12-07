@@ -37,6 +37,7 @@ import {
     startReplayChatFetcher,
     stopReplayChatFetcher,
     seekReplayChatFetcher,
+    resetVisualOverlayForSeek,
     isReplayChatFetcherActive
 } from './replayChatFetcher.js';
 
@@ -1044,7 +1045,10 @@ export function handleReplaySeekStart() {
     if (!hasLiveChatReplaySupport()) return false;
 
     if (isReplayChatFetcherActive()) {
-        return seekReplayChatFetcher();
+        // Chỉ dọn sạch hàng đợi & chữ đang bay lúc bắt đầu kéo thanh tua;
+        // gọi fetch duy nhất 1 lần khi thả chuột (seeked) để tránh đè 2 luồng
+        resetVisualOverlayForSeek();
+        return true;
     }
 
     clearSeekRefreshTimers();
@@ -1995,6 +1999,9 @@ export function initChatOverlay() {
             }
         }
         if (e.data && e.data.type === 'YTC_LIVE_CHAT_MSG' && e.data.payload) {
+            // Khi Replay API Fetcher đang chạy, bỏ qua postMessage từ iframe chat gốc
+            // để tuyệt đối không bị 2 luồng tin nhắn (mốc cũ + mốc mới) đè lên nhau!
+            if (isReplayChatFetcherActive()) return;
             const isBacklog = !!e.data.isBacklog || !!e.data.payload.isBacklog;
             if (displayChatMessage(e.data.payload, isBacklog)) {
                 replayMessagesDisplayedSinceSeek++;

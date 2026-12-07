@@ -117,7 +117,9 @@ test('startReplayChatFetcher and seekReplayChatFetcher fetch InnerTube replay JS
     const prevOverlay = currentConfig.chatOverlay;
 
     const fetchedOffsets = [];
+    const fetchedContinuations = [];
     const appendedMsgs = [];
+    let danmakuClearedCount = 0;
     const mockMsgBox = {
         children: [],
         querySelector: () => null,
@@ -130,6 +132,9 @@ test('startReplayChatFetcher and seekReplayChatFetcher fetch InnerTube replay JS
             appendedMsgs.push(el);
             this.children.push(el);
         }
+    };
+    const mockDanmakuEl = {
+        replaceChildren() { danmakuClearedCount++; }
     };
 
     const mockVideo = { paused: false, currentTime: 120 };
@@ -165,7 +170,11 @@ test('startReplayChatFetcher and seekReplayChatFetcher fetch InnerTube replay JS
             replaceChildren() {},
             remove() {}
         }),
-        getElementById: (id) => (id === 'ytc-streamer-box' ? { style: {}, querySelector: () => mockMsgBox } : null),
+        getElementById: (id) => {
+            if (id === 'ytc-streamer-box') return { style: {}, querySelector: () => mockMsgBox };
+            if (id === 'ytc-danmaku-container') return mockDanmakuEl;
+            return null;
+        },
         querySelector: (sel) => {
             if (sel === 'ytd-watch-flexy') return { getAttribute: () => 'FisMc08ycSo', data: flexyData };
             if (sel.includes('#movie_player')) return { querySelector: (s) => (s === 'video' ? mockVideo : null) };
@@ -178,29 +187,52 @@ test('startReplayChatFetcher and seekReplayChatFetcher fetch InnerTube replay JS
         const body = JSON.parse(opts.body);
         const offsetMs = Number(body.currentPlayerState.playerOffsetMs);
         fetchedOffsets.push(offsetMs);
+        fetchedContinuations.push(body.continuation);
         const msgId = offsetMs >= 600000 ? 'msg-min10' : 'msg-min2';
         return {
             ok: true,
             json: async () => ({
                 continuationContents: {
                     liveChatContinuation: {
-                        continuations: [{ liveChatReplayContinuationData: { continuation: `next_${offsetMs}` } }],
-                        actions: [{
-                            replayChatItemAction: {
-                                videoOffsetTimeMsec: String(offsetMs),
-                                actions: [{
-                                    addChatItemAction: {
-                                        item: {
-                                            liveChatTextMessageRenderer: {
-                                                id: msgId,
-                                                authorName: { simpleText: '@Tester' },
-                                                message: { runs: [{ text: `Chat at ${offsetMs}` }] }
+                        continuations: [
+                            { liveChatReplayContinuationData: { continuation: `next_${offsetMs}` } },
+                            { playerSeekContinuationData: { continuation: `seek_tok_${offsetMs}` } }
+                        ],
+                        actions: [
+                            // Stale 0s message that reloadContinuationData sometimes leaks on seek
+                            {
+                                replayChatItemAction: {
+                                    videoOffsetTimeMsec: '0',
+                                    actions: [{
+                                        addChatItemAction: {
+                                            item: {
+                                                liveChatTextMessageRenderer: {
+                                                    id: 'msg-0s-stale',
+                                                    authorName: { simpleText: '@EarlyViewer' },
+                                                    message: { runs: [{ text: 'First!' }] }
+                                                }
                                             }
                                         }
-                                    }
-                                }]
+                                    }]
+                                }
+                            },
+                            {
+                                replayChatItemAction: {
+                                    videoOffsetTimeMsec: String(offsetMs),
+                                    actions: [{
+                                        addChatItemAction: {
+                                            item: {
+                                                liveChatTextMessageRenderer: {
+                                                    id: msgId,
+                                                    authorName: { simpleText: '@Tester' },
+                                                    message: { runs: [{ text: `Chat at ${offsetMs}` }] }
+                                                }
+                                            }
+                                        }
+                                    }]
+                                }
                             }
-                        }]
+                        ]
                     }
                 }
             })
@@ -217,13 +249,17 @@ test('startReplayChatFetcher and seekReplayChatFetcher fetch InnerTube replay JS
         await new Promise(r => setTimeout(r, 30));
         assert.deepEqual(fetchedOffsets, [120000]);
         assert.equal(seenMessageIds.has('msg-min2'), true);
+        assert.equal(seenMessageIds.has('msg-0s-stale'), false);
 
-        // Seek to minute 10 (600s) -> clears minute-2 state & fetches minute-10 messages
+        // Seek to minute 10 (600s) -> must use playerSeekContinuationData, clear Danmaku DOM, and drop 0s stale messages
         mockVideo.currentTime = 600;
         assert.equal(seekReplayChatFetcher(600000), true);
         await new Promise(r => setTimeout(r, 30));
         assert.deepEqual(fetchedOffsets, [120000, 600000]);
+        assert.equal(fetchedContinuations[1], 'seek_tok_120000');
+        assert.equal(danmakuClearedCount >= 1, true);
         assert.equal(seenMessageIds.has('msg-min2'), false);
+        assert.equal(seenMessageIds.has('msg-0s-stale'), false);
         assert.equal(seenMessageIds.has('msg-min10'), true);
     } finally {
         stopReplayChatFetcher();
