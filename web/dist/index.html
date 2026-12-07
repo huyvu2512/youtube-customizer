@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Customizer — Tùy biến giao diện, Tối ưu &amp; Thống kê Telemetry</title>
+    <meta name="description" content="Userscript Tampermonkey tối ưu YouTube, dịch phụ đề AI, Live Chat Danmaku, CPU Tamer và bảng thống kê người dùng real-time từ Firebase Firestore.">
+    <meta property="og:title" content="YouTube Customizer — Analytics &amp; Showcase">
+    <meta property="og:description" content="Userscript tối ưu YouTube gọn nhẹ 0% CPU khi đóng, hỗ trợ phụ đề AI, Live Chat Overlay và thống kê lưu lượng real-time.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://youtube.huyvu2512.io.vn/">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+    <div class="ambient-glow" aria-hidden="true"></div>
+
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <a class="brand" href="#top">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                        <rect x="2" y="4" width="20" height="16" rx="4.5" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/>
+                        <path d="M10 8.8L15.6 12L10 15.2V8.8Z" fill="currentColor"/>
+                    </svg>
+                </span>
+                <span class="brand-name">YouTube Customizer</span>
+                <span class="version-pill" id="nav-version-badge">v3.9.84</span>
+            </a>
+
+            <nav class="nav-links" aria-label="Main navigation">
+                <a href="#features" data-i18n="nav_features">Tính năng</a>
+                <a href="#stats" data-i18n="nav_stats">Thống kê DB</a>
+                <a href="#leaderboard" data-i18n="nav_leaderboard">BXH</a>
+                <a href="#logs" data-i18n="nav_logs">Nhật ký</a>
+                <a href="#api-explorer" data-i18n="nav_api">API</a>
+            </nav>
+
+            <div class="topbar-actions">
+                <button type="button" class="icon-btn" id="btn-lang" aria-label="Switch language">VI</button>
+                <button type="button" class="icon-btn" id="btn-theme" aria-label="Toggle theme" title="Dark / Light">☀</button>
+                <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js" target="_blank" rel="noopener noreferrer" data-i18n="cta_install_short">Cài đặt</a>
+            </div>
+        </div>
+    </header>
+
+    <main id="top">
+        <!-- HERO -->
+        <section class="hero">
+            <div class="container hero-grid">
+                <div class="hero-copy">
+                    <div class="eyebrow">
+                        <span class="pulse-dot"></span>
+                        <span data-i18n="hero_badge">Userscript • @grant none • Zero Idle CPU</span>
+                    </div>
+                    <h1 data-i18n="hero_title">Tối ưu YouTube gọn nhẹ, mượt mà và thông minh hơn.</h1>
+                    <p class="hero-lead" data-i18n="hero_desc">
+                        Tùy biến lưới trang chủ 3–5 cột, dịch phụ đề AI song ngữ, nạp file phụ đề ngoài, Live Chat Danmaku, SponsorBlock và CPU Tamer — đóng gói gọn trong một Userscript duy nhất.
+                    </p>
+
+                    <div class="hero-cta-row">
+                        <a class="btn btn-primary" href="https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js" target="_blank" rel="noopener noreferrer">
+                            <span data-i18n="cta_install">Cài đặt qua Tampermonkey</span>
+                        </a>
+                        <button type="button" class="btn btn-ghost" id="btn-copy-script" data-i18n="cta_copy">Sao chép link Script</button>
+                        <a class="btn btn-ghost" href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+                    </div>
+
+                    <div class="hero-kpi-strip" id="hero-kpi-strip">
+                        <div class="mini-kpi">
+                            <span class="mini-kpi-label" data-i18n="kpi_today_short">Hôm nay (DAU)</span>
+                            <strong class="mini-kpi-val tabular-nums" id="hero-dau">—</strong>
+                        </div>
+                        <div class="mini-kpi">
+                            <span class="mini-kpi-label" data-i18n="kpi_month_short">Tháng này (MAU)</span>
+                            <strong class="mini-kpi-val tabular-nums" id="hero-mau">—</strong>
+                        </div>
+                        <div class="mini-kpi">
+                            <span class="mini-kpi-label" data-i18n="kpi_year_short">Phiên trong năm</span>
+                            <strong class="mini-kpi-val tabular-nums" id="hero-year-sessions">—</strong>
+                        </div>
+                        <div class="mini-kpi">
+                            <span class="mini-kpi-label" data-i18n="kpi_streak_short">Chuỗi cao nhất</span>
+                            <strong class="mini-kpi-val tabular-nums" id="hero-top-streak">—</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hero-showcase">
+                    <div class="showcase-shell">
+                        <div class="showcase-bar">
+                            <div class="showcase-dots" aria-hidden="true">
+                                <span></span><span></span><span></span>
+                            </div>
+                            <div class="showcase-tabs" role="tablist">
+                                <button type="button" class="showcase-tab active" data-shot="assets/preview.png" data-i18n="shot_layout">Giao diện</button>
+                                <button type="button" class="showcase-tab" data-shot="assets/preview1.png" data-i18n="shot_filter">Bộ lọc</button>
+                                <button type="button" class="showcase-tab" data-shot="assets/preview2.png" data-i18n="shot_player">Trình phát</button>
+                                <button type="button" class="showcase-tab" data-shot="assets/preview3.png" data-i18n="shot_optimize">Tối ưu</button>
+                            </div>
+                        </div>
+                        <div class="showcase-stage">
+                            <img id="showcase-img" src="./assets/preview.png" alt="YouTube Customizer Settings Preview" loading="eager">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- FEATURES BENTO -->
+        <section class="section" id="features">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <span class="section-kicker" data-i18n="features_kicker">KIẾN TRÚC &amp; TÍNH NĂNG</span>
+                        <h2 data-i18n="features_title">Thiết kế cho tốc độ, kiểm soát tối đa</h2>
+                    </div>
+                    <p class="section-sub" data-i18n="features_sub">Mọi observer và timer đều tự dọn sạch khi không dùng để giữ mức tải CPU gần 0%.</p>
+                </div>
+
+                <div class="bento-grid">
+                    <article class="bento-card bento-wide">
+                        <div class="bento-tag">AI Subtitles</div>
+                        <h3 data-i18n="feat_sub_title">Dịch phụ đề AI song ngữ &amp; Nạp file ngoài</h3>
+                        <p data-i18n="feat_sub_desc">Hỗ trợ dịch toàn bộ track vượt giới hạn 6h, nghe-dịch trực tiếp bằng Chrome SpeechRecognition, nạp .srt/.vtt/.ass/.ttml với nền phụ đề chuẩn YouTube.</p>
+                    </article>
+
+                    <article class="bento-card">
+                        <div class="bento-tag">Live Chat</div>
+                        <h3 data-i18n="feat_chat_title">Danmaku &amp; Streamer Float</h3>
+                        <p data-i18n="feat_chat_desc">Chạy chữ ngang mượt mà hoặc khung nổi kéo thả, tự lọc Nightbot và đồng bộ tua chat replay không chạm DOM gốc.</p>
+                    </article>
+
+                    <article class="bento-card">
+                        <div class="bento-tag">Performance</div>
+                        <h3 data-i18n="feat_opt_title">CPU Tamer, Block AV1 &amp; Radio</h3>
+                        <p data-i18n="feat_opt_desc">Gom nhịp timer theo AnimationFrame, ép H.264 phần cứng cho máy yếu, chế độ chỉ phát âm thanh và dọn rác DOM chat.</p>
+                    </article>
+
+                    <article class="bento-card">
+                        <div class="bento-tag">Clean Feed</div>
+                        <h3 data-i18n="feat_filter_title">Bộ lọc sạch &amp; SponsorBlock</h3>
+                        <p data-i18n="feat_filter_desc">Ẩn Shorts, Playables, Hội viên, Mix, quảng cáo tìm kiếm và tự bỏ qua đoạn tài trợ bảo vệ quyền riêng tư bằng hash-prefix.</p>
+                    </article>
+
+                    <article class="bento-card">
+                        <div class="bento-tag">UX &amp; Layout</div>
+                        <h3 data-i18n="feat_ui_title">Lưới 3–5 cột, Ambilight &amp; Phím tắt tiện dụng</h3>
+                        <p data-i18n="feat_ui_desc">Điều chỉnh số cột trang chủ/kênh, hiệu ứng ánh sáng viền cinema, mở khóa tua Live DVR, Auto Live Sync và 20 ngôn ngữ giao diện.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- LIVE TELEMETRY DASHBOARD -->
+        <section class="section" id="stats">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <span class="section-kicker" data-i18n="stats_kicker">FIREBASE FIRESTORE TELEMETRY</span>
+                        <h2 data-i18n="stats_title">Thống kê lưu lượng &amp; sử dụng trực tiếp</h2>
+                    </div>
+                    <div class="stats-controls">
+                        <span class="source-pill" id="data-source-pill">API /api/stats</span>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-stats" data-i18n="btn_refresh">Làm mới</button>
+                    </div>
+                </div>
+
+                <!-- 4 MAIN KPI CARDS -->
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label" data-i18n="kpi_dau_title">Lưu lượng hôm nay (DAU)</div>
+                        <div class="kpi-value tabular-nums" id="kpi-dau">0</div>
+                        <div class="kpi-meta tabular-nums" id="kpi-dau-split">—</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label" data-i18n="kpi_mau_title">Người dùng tháng này (MAU)</div>
+                        <div class="kpi-value tabular-nums" id="kpi-mau">0</div>
+                        <div class="kpi-meta tabular-nums" id="kpi-mau-meta">—</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label" data-i18n="kpi_year_title">Tổng phiên trong năm</div>
+                        <div class="kpi-value tabular-nums" id="kpi-year-sessions">0</div>
+                        <div class="kpi-meta tabular-nums" id="kpi-year-meta">—</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label" data-i18n="kpi_events_title">Tương tác &amp; Sự kiện (Hôm nay)</div>
+                        <div class="kpi-value tabular-nums" id="kpi-today-events">0</div>
+                        <div class="kpi-meta tabular-nums" id="kpi-today-sessions">—</div>
+                    </div>
+                </div>
+
+                <!-- TRAFFIC CHART + FEATURE ADOPTION -->
+                <div class="analytics-grid">
+                    <div class="panel-card chart-panel">
+                        <div class="panel-head">
+                            <div>
+                                <h3 data-i18n="chart_title">Biểu đồ lưu lượng theo chu kỳ</h3>
+                                <p class="panel-sub" data-i18n="chart_sub">Theo ngày trong tháng (tối đa 30 ngày) và tổng hợp từng tháng trong năm</p>
+                            </div>
+                            <div class="segmented" role="tablist">
+                                <button type="button" class="seg-btn active" data-chart-mode="daily" data-i18n="tab_daily">Ngày (Tháng này)</button>
+                                <button type="button" class="seg-btn" data-chart-mode="monthly" data-i18n="tab_monthly">Tháng / Năm</button>
+                            </div>
+                        </div>
+                        <div class="chart-stage" id="traffic-chart-stage">
+                            <div class="empty-note" data-i18n="loading">Đang tải dữ liệu...</div>
+                        </div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-head">
+                            <div>
+                                <h3 data-i18n="features_rank_title">Tính năng dùng nhiều (7 ngày)</h3>
+                                <p class="panel-sub" data-i18n="features_rank_sub">Thống kê từ log bật/tắt &amp; thao tác gần đây</p>
+                            </div>
+                        </div>
+                        <div class="feature-bars" id="feature-bars"></div>
+                        <div class="chip-group-wrap">
+                            <div class="chip-label" data-i18n="versions_title">Phiên bản &amp; Nền tảng ghi nhận</div>
+                            <div class="chips-row" id="env-chips"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LEADERBOARD TOP 5 + 7-DAY ROLLING LOGS -->
+                <div class="bottom-grid">
+                    <div class="panel-card" id="leaderboard">
+                        <div class="panel-head">
+                            <div>
+                                <h3 data-i18n="lb_heading">BXH Top 5 Chuỗi ngày sử dụng</h3>
+                                <p class="panel-sub" data-i18n="lb_subheading">Tự động cập nhật theo giờ Việt Nam (UTC+7)</p>
+                            </div>
+                        </div>
+                        <div class="leaderboard-list" id="leaderboard-list"></div>
+                    </div>
+
+                    <div class="panel-card" id="logs">
+                        <div class="panel-head">
+                            <div>
+                                <h3 data-i18n="logs_heading">Nhật ký hoạt động 7 ngày xoay vòng</h3>
+                                <p class="panel-sub" data-i18n="logs_subheading">Log quá 7 ngày tự động xoay vòng dọn sạch</p>
+                            </div>
+                            <div class="filter-pills" id="log-filters">
+                                <button type="button" class="pill active" data-log-filter="all" data-i18n="filter_all">Tất cả</button>
+                                <button type="button" class="pill" data-log-filter="toggle_on" data-i18n="filter_on">Bật</button>
+                                <button type="button" class="pill" data-log-filter="toggle_off" data-i18n="filter_off">Tắt</button>
+                                <button type="button" class="pill" data-log-filter="action" data-i18n="filter_action">Hành động</button>
+                            </div>
+                        </div>
+                        <div class="logs-list" id="logs-list"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PUBLIC /API EXPLORER -->
+        <section class="section" id="api-explorer">
+            <div class="container">
+                <div class="panel-card">
+                    <div class="panel-head">
+                        <div>
+                            <span class="section-kicker">REST ENDPOINTS</span>
+                            <h3 data-i18n="api_heading">Truy cập dữ liệu qua /api</h3>
+                            <p class="panel-sub" data-i18n="api_sub">Các endpoint JSON công khai phục vụ dashboard và giám sát từ bên ngoài.</p>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-api">Copy URL</button>
+                    </div>
+                    <div class="api-tabs" id="api-tabs">
+                        <button type="button" class="pill active" data-endpoint="/api/stats">/api/stats</button>
+                        <button type="button" class="pill" data-endpoint="/api/leaderboard">/api/leaderboard</button>
+                        <button type="button" class="pill" data-endpoint="/api/traffic">/api/traffic</button>
+                        <button type="button" class="pill" data-endpoint="/api/logs">/api/logs</button>
+                        <button type="button" class="pill" data-endpoint="/api/health">/api/health</button>
+                    </div>
+                    <pre class="code-box" id="api-preview-json"><code>// Chọn endpoint ở trên để xem JSON trực tiếp...</code></pre>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <span>YouTube Customizer • GPL-3.0 • <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
+            <div class="footer-links">
+                <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+                <a href="https://github.com/huyvu2512/youtube-customizer/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+                <a href="https://youtube.huyvu2512.io.vn/api/stats" target="_blank" rel="noopener noreferrer">/api/stats</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+</body>
+</html>

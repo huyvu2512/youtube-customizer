@@ -74,6 +74,10 @@ import {
 } from '../subtitles/subtitleEngine.js';
 import { SUPPORTED_SUBTITLE_EXTENSIONS, decodeSubtitleBuffer } from '../subtitles/subtitleParser.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
+import {
+    trackFeatureEvent,
+    flushTelemetryQueue
+} from '../analytics/firebaseClient.js';
 
 export function updatePanelLanguage(targetPanel) {
     const panel = targetPanel || document.getElementById('ytc-settings-panel');
@@ -980,6 +984,21 @@ export function createSettingsPanel() {
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
+
+                <!-- Công tắc ẩn tên khỏi BXH trên web thống kê -->
+                <div class="ytc-item" data-toggle="hideOnLeaderboard" data-i18n-title="streak_hide_name">
+                    <div class="ytc-item-left">
+                        ${USER_SVG}
+                        <div class="ytc-item-text-group">
+                            <span class="ytc-item-main-text" data-i18n="streak_hide_name">${t('streak_hide_name')}</span>
+                            <span class="ytc-item-sub-text" data-i18n="streak_hide_sub">${t('streak_hide_sub')}</span>
+                        </div>
+                    </div>
+                    <label class="ytc-switch" for="ytc-chk-hide-lb">
+                        <input type="checkbox" id="ytc-chk-hide-lb" name="hideOnLeaderboard" aria-label="Ẩn tên trên BXH" ${currentConfig.hideOnLeaderboard ? 'checked' : ''}>
+                        <span class="ytc-slider"></span>
+                    </label>
+                </div>
             </div>
         `);
         (document.body || document.documentElement).appendChild(panel);
@@ -1032,6 +1051,7 @@ export function createSettingsPanel() {
                 e.stopPropagation();
                 closeAllFloatingMenus();
                 const targetLang = currentConfig.subtitleTargetLang || 'auto';
+                trackFeatureEvent('action', 'subtitle_translate_full', targetLang);
                 startFullSubtitleTranslation({ sourceKey: selectedSubSourceKey, targetLang });
             });
         }
@@ -1040,6 +1060,7 @@ export function createSettingsPanel() {
             subStopBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 closeAllFloatingMenus();
+                trackFeatureEvent('action', 'subtitle_stop');
                 stopSubtitleTranslation();
             });
         }
@@ -1293,6 +1314,7 @@ export function createSettingsPanel() {
                 const cols = parseInt(colBtn.getAttribute('data-cols'), 10) || 4;
                 currentConfig.columns = cols;
                 saveConfig(currentConfig);
+                trackFeatureEvent('action', 'columns', String(cols));
 
                 panel.querySelectorAll('.ytc-col-btn').forEach(b => b.classList.remove('active'));
                 colBtn.classList.add('active');
@@ -1339,6 +1361,7 @@ export function createSettingsPanel() {
                     const code = item.getAttribute('data-code') || 'auto';
                     currentConfig.language = code;
                     saveConfig(currentConfig);
+                    trackFeatureEvent('action', 'language', code);
 
                     langMenu.querySelectorAll('.ytc-dropdown-item').forEach(it => {
                         it.classList.toggle('active', it.getAttribute('data-code') === code);
@@ -1369,6 +1392,7 @@ export function createSettingsPanel() {
                 }
                 currentConfig.chatOverlay = mode;
                 saveConfig(currentConfig);
+                trackFeatureEvent('action', 'chatOverlay', mode);
 
                 panel.querySelectorAll('#ytc-row-chatoverlay .ytc-mode-btn').forEach(b => b.classList.remove('active'));
                 modeBtn.classList.add('active');
@@ -1389,6 +1413,7 @@ export function createSettingsPanel() {
                 const quality = btn.getAttribute('data-quality') || 'auto';
                 currentConfig.preferredQuality = quality;
                 saveConfig(currentConfig);
+                trackFeatureEvent('action', 'preferredQuality', quality);
 
                 panel.querySelectorAll('.ytc-quality-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
@@ -1423,6 +1448,10 @@ export function createSettingsPanel() {
                 currentConfig[key] = checkbox.checked;
                 saveConfig(currentConfig);
                 applyConfigToRoot();
+                trackFeatureEvent(checkbox.checked ? 'toggle_on' : 'toggle_off', key, checkbox.checked ? '1' : '0');
+                if (key === 'hideOnLeaderboard') {
+                    flushTelemetryQueue().catch(() => {});
+                }
                 if (key === 'hideNativeLiveChat') {
                     import('../chat/index.js').then(m => {
                         if (checkbox.checked) {

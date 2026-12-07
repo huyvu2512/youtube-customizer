@@ -2,3 +2,7 @@ node_modules/
 package-lock.json
 .DS_Store
 Thumbs.db
+.env
+.env.*
+!.env.example
+.firebase/

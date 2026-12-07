@@ -1,3 +1,7 @@
+## v3.9.85 — 08/12/2026 00:25
+
+- Tích hợp Firebase Firestore telemetry (không nhúng API Key), dựng web `/web` & `/api`.
+
 ## v3.9.83 — 07/12/2026 23:37
 
 - **[4b25ad4](https://github.com/huyvu2512/youtube-customizer/commit/4b25ad483ea4acce384e736366613df67f6d0de5)** Giữ trọn câu live 2 dòng, căn giữa 92% và tự ẩn khi im.

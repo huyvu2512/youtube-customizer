@@ -43,6 +43,7 @@ export const DEFAULT_CONFIG = {
     aiCustomModel: '',         // Tên model tùy chỉnh (vd llama-3.3-70b-versatile)
     language: 'auto',          // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
     autoUpdate: false,         // Tự động kiểm tra phiên bản; không tự mở trang cập nhật (mặc định tắt)
+    hideOnLeaderboard: false   // Ẩn tên tài khoản khỏi BXH chuỗi ngày (mặc định tắt)
 };
 
 export function loadConfig() {

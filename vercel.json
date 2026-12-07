@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "web/dist",
+  "rewrites": [
+    {
+      "source": "/api",
+      "destination": "/api/index?route=health"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index?route=$1"
+    }
+  ]
+}

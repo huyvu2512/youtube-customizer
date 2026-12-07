@@ -134,7 +134,18 @@ const TRANSLATIONS = {
         sub_status_live: 'Đang dịch phụ đề Live trực tiếp...',
         sub_status_no_video: 'Hãy mở một video YouTube để dịch phụ đề.',
         sub_status_no_tracks: 'Video này không có phụ đề gốc từ YouTube.',
-        sub_status_error: 'Không thể dịch phụ đề, hãy thử lại.'
+        sub_status_error: 'Không thể dịch phụ đề, hãy thử lại.',
+        streak_card_title: 'Hồ sơ & Chuỗi sử dụng',
+        streak_days_unit: 'ngày',
+        streak_best_label: 'Kỷ lục',
+        streak_hide_name: 'Ẩn tên trên BXH',
+        streak_hide_sub: 'Không hiển thị tài khoản của bạn trong Top 5',
+        lb_title: 'BXH Top 5 Chuỗi ngày',
+        lb_loading: 'Đang tải BXH...',
+        lb_empty: 'Chưa có dữ liệu BXH',
+        lb_traffic_today: 'Hôm nay',
+        lb_traffic_month: 'Tháng',
+        lb_traffic_year: 'Năm'
     },
     en: {
         tab_layout: 'Interface',
@@ -242,7 +253,18 @@ const TRANSLATIONS = {
         onboarding_done: 'Got it',
         update_opened_btn: 'Opened',
         update_opened_toast: 'Opened Tampermonkey to update. YouTube will reload when you return to this tab.',
-        update_popup_blocked: 'Could not open update tab. Allow popups and try again.'
+        update_popup_blocked: 'Could not open update tab. Allow popups and try again.',
+        streak_card_title: 'Profile & Usage Streak',
+        streak_days_unit: 'days',
+        streak_best_label: 'Best',
+        streak_hide_name: 'Hide name on Leaderboard',
+        streak_hide_sub: 'Keep your account off the public Top 5 list',
+        lb_title: 'Top 5 Streak Leaderboard',
+        lb_loading: 'Loading leaderboard...',
+        lb_empty: 'No leaderboard data yet',
+        lb_traffic_today: 'Today',
+        lb_traffic_month: 'Month',
+        lb_traffic_year: 'Year'
     },
     ja: {
         tab_layout: '画面',

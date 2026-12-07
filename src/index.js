@@ -69,6 +69,7 @@ import {
     initSubtitleInterceptor,
     resetSubtitleStateOnNavigate
 } from './subtitles/subtitleEngine.js';
+import { initTelemetry } from './analytics/firebaseClient.js';
 
 // Re-export for compatibility
 export { CONFIG_KEY, DEFAULT_CONFIG, loadConfig, saveConfig, currentConfig, applyConfigToRoot };
@@ -138,6 +139,7 @@ if (window.self !== window.top) {
     applyConfigToRoot(false);
     bindGlobalKeys();
     checkAndAutoUpdate();
+    initTelemetry();
 
     function onNavigate() {
         // Chuyển video khác hoặc về trang chủ: BẮT BUỘC TẮT LUÔN Live Chat
