@@ -1,3 +1,7 @@
+## v3.9.74 — 07/12/2026 17:30
+
+- **[d2c93a3](https://github.com/huyvu2512/youtube-customizer/commit/d2c93a34fc0fa88ba55b451c750c6e9878ee93b0)** Nạp TTS lô 30 câu, ưu tiên phát ngay khi đổi giọng.
+
 ## v3.9.73 — 07/12/2026 17:23
 
 - **[889a915](https://github.com/huyvu2512/youtube-customizer/commit/889a915175fff5e44be7ccc68e1b2e23f744de27)** Dịch live không CC qua Chrome SpeechRecognition, làm mờ trình duyệt cũ.
