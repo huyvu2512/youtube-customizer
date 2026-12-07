@@ -74,10 +74,7 @@ import {
 } from '../subtitles/subtitleEngine.js';
 import { SUPPORTED_SUBTITLE_EXTENSIONS, decodeSubtitleBuffer } from '../subtitles/subtitleParser.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
-import {
-    trackFeatureEvent,
-    flushTelemetryQueue
-} from '../analytics/firebaseClient.js';
+import { trackFeatureEvent } from '../analytics/firebaseClient.js';
 
 export function updatePanelLanguage(targetPanel) {
     const panel = targetPanel || document.getElementById('ytc-settings-panel');
@@ -984,21 +981,6 @@ export function createSettingsPanel() {
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
-
-                <!-- Công tắc ẩn tên khỏi BXH trên web thống kê -->
-                <div class="ytc-item" data-toggle="hideOnLeaderboard" data-i18n-title="streak_hide_name">
-                    <div class="ytc-item-left">
-                        ${USER_SVG}
-                        <div class="ytc-item-text-group">
-                            <span class="ytc-item-main-text" data-i18n="streak_hide_name">${t('streak_hide_name')}</span>
-                            <span class="ytc-item-sub-text" data-i18n="streak_hide_sub">${t('streak_hide_sub')}</span>
-                        </div>
-                    </div>
-                    <label class="ytc-switch" for="ytc-chk-hide-lb">
-                        <input type="checkbox" id="ytc-chk-hide-lb" name="hideOnLeaderboard" aria-label="Ẩn tên trên BXH" ${currentConfig.hideOnLeaderboard ? 'checked' : ''}>
-                        <span class="ytc-slider"></span>
-                    </label>
-                </div>
             </div>
         `);
         (document.body || document.documentElement).appendChild(panel);
@@ -1449,9 +1431,6 @@ export function createSettingsPanel() {
                 saveConfig(currentConfig);
                 applyConfigToRoot();
                 trackFeatureEvent(checkbox.checked ? 'toggle_on' : 'toggle_off', key, checkbox.checked ? '1' : '0');
-                if (key === 'hideOnLeaderboard') {
-                    flushTelemetryQueue().catch(() => {});
-                }
                 if (key === 'hideNativeLiveChat') {
                     import('../chat/index.js').then(m => {
                         if (checkbox.checked) {

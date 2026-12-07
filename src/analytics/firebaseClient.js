@@ -768,7 +768,7 @@ export async function syncSessionStart(nowMs = Date.now()) {
         total_sessions: totalSessions,
         total_toggles: totalToggles,
         linked_guest_id: identity.linked_guest_id || remoteUser?.linked_guest_id || '',
-        hide_on_leaderboard: Boolean(currentConfig.hideOnLeaderboard),
+        hide_on_leaderboard: false,
         last_config_json: buildSanitizedConfigJson(currentConfig)
     };
 
@@ -947,7 +947,7 @@ export async function flushTelemetryQueue({ keepalive = false } = {}) {
             update: {
                 name: getDocFullName('users', profile.user_id),
                 fields: toFirestoreFields({
-                    hide_on_leaderboard: Boolean(currentConfig.hideOnLeaderboard),
+                    hide_on_leaderboard: false,
                     last_config_json: buildSanitizedConfigJson(currentConfig)
                 })
             },

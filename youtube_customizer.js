@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.85
-// @description  YouTube Customizer v3.9.85 — Tích hợp Firebase Firestore telemetry qua projectId (không nhúng API key vào script), thu thập log 7 ngày, lưu lượng và đồng bộ với web thống kê.
+// @version      3.9.86
+// @description  YouTube Customizer v3.9.86 — Gỡ bỏ công tắc ẩn tên khỏi BXH để mặc định luôn ghi nhận đầy đủ Top 5 và đơn giản hóa Tab Thông tin.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.86 — Gỡ công tắc ẩn tên BXH, mặc định mọi người dùng đều tham gia Top 5.
  * v3.9.85 — Gỡ hoàn toàn API key khỏi bundle client, kết nối Firestore an toàn bằng projectId.
  * v3.9.84 — Tích hợp Firebase Firestore, log xoay vòng 7 ngày, lưu lượng Ngày/Tháng/Năm, Streak & BXH Top 5.
  * v3.9.83 — Sub trực tiếp giữ trọn câu 2 dòng, sửa căn giữa 92% & tự ẩn khi ngừng nói.
@@ -23,7 +24,6 @@
  * v3.9.79 — Nạp file phụ đề ngoài đa định dạng & đồng bộ khung nền phụ đề chuẩn YouTube.
  * v3.9.78 — Gỡ bỏ hoàn toàn tính năng lồng tiếng (TTS) & Cloudflare Worker, giữ nguyên dịch phụ đề.
  * v3.9.77 — Tốc độ đọc thích ứng (tối đa +0.5 câu sau) nhân hệ số cài đặt 0.85x–1.5x.
- * v3.9.76 — Làm mờ Kiểu hiển thị & Lồng tiếng khi chưa có sub/CC, lọc giọng theo CC đang bật.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG, UPLOAD_FILE_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.85";
+      APP_VERSION = "3.9.86";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -274,10 +274,8 @@
         // Tên model tùy chỉnh (vd llama-3.3-70b-versatile)
         language: "auto",
         // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
-        autoUpdate: false,
+        autoUpdate: false
         // Tự động kiểm tra phiên bản; không tự mở trang cập nhật (mặc định tắt)
-        hideOnLeaderboard: false
-        // Ẩn tên tài khoản khỏi BXH chuỗi ngày (mặc định tắt)
       };
       currentConfig = loadConfig();
       configListeners = [];
@@ -3365,18 +3363,7 @@
           sub_status_live: "Đang dịch phụ đề Live trực tiếp...",
           sub_status_no_video: "Hãy mở một video YouTube để dịch phụ đề.",
           sub_status_no_tracks: "Video này không có phụ đề gốc từ YouTube.",
-          sub_status_error: "Không thể dịch phụ đề, hãy thử lại.",
-          streak_card_title: "Hồ sơ & Chuỗi sử dụng",
-          streak_days_unit: "ngày",
-          streak_best_label: "Kỷ lục",
-          streak_hide_name: "Ẩn tên trên BXH",
-          streak_hide_sub: "Không hiển thị tài khoản của bạn trong Top 5",
-          lb_title: "BXH Top 5 Chuỗi ngày",
-          lb_loading: "Đang tải BXH...",
-          lb_empty: "Chưa có dữ liệu BXH",
-          lb_traffic_today: "Hôm nay",
-          lb_traffic_month: "Tháng",
-          lb_traffic_year: "Năm"
+          sub_status_error: "Không thể dịch phụ đề, hãy thử lại."
         },
         en: {
           tab_layout: "Interface",
@@ -3484,18 +3471,7 @@
           onboarding_done: "Got it",
           update_opened_btn: "Opened",
           update_opened_toast: "Opened Tampermonkey to update. YouTube will reload when you return to this tab.",
-          update_popup_blocked: "Could not open update tab. Allow popups and try again.",
-          streak_card_title: "Profile & Usage Streak",
-          streak_days_unit: "days",
-          streak_best_label: "Best",
-          streak_hide_name: "Hide name on Leaderboard",
-          streak_hide_sub: "Keep your account off the public Top 5 list",
-          lb_title: "Top 5 Streak Leaderboard",
-          lb_loading: "Loading leaderboard...",
-          lb_empty: "No leaderboard data yet",
-          lb_traffic_today: "Today",
-          lb_traffic_month: "Month",
-          lb_traffic_year: "Year"
+          update_popup_blocked: "Could not open update tab. Allow popups and try again."
         },
         ja: {
           tab_layout: "画面",
@@ -9497,7 +9473,7 @@ ${ctxParts.join("\n")}
       total_sessions: totalSessions,
       total_toggles: totalToggles,
       linked_guest_id: identity.linked_guest_id || remoteUser?.linked_guest_id || "",
-      hide_on_leaderboard: Boolean(currentConfig.hideOnLeaderboard),
+      hide_on_leaderboard: false,
       last_config_json: buildSanitizedConfigJson(currentConfig)
     };
     const userDocName = getDocFullName("users", identity.user_id);
@@ -9657,7 +9633,7 @@ ${ctxParts.join("\n")}
         update: {
           name: getDocFullName("users", profile.user_id),
           fields: toFirestoreFields({
-            hide_on_leaderboard: Boolean(currentConfig.hideOnLeaderboard),
+            hide_on_leaderboard: false,
             last_config_json: buildSanitizedConfigJson(currentConfig)
           })
         },
@@ -10802,21 +10778,6 @@ ${ctxParts.join("\n")}
                         <span class="ytc-slider"></span>
                     </label>
                 </div>
-
-                <!-- Công tắc ẩn tên khỏi BXH trên web thống kê -->
-                <div class="ytc-item" data-toggle="hideOnLeaderboard" data-i18n-title="streak_hide_name">
-                    <div class="ytc-item-left">
-                        ${USER_SVG}
-                        <div class="ytc-item-text-group">
-                            <span class="ytc-item-main-text" data-i18n="streak_hide_name">${t("streak_hide_name")}</span>
-                            <span class="ytc-item-sub-text" data-i18n="streak_hide_sub">${t("streak_hide_sub")}</span>
-                        </div>
-                    </div>
-                    <label class="ytc-switch" for="ytc-chk-hide-lb">
-                        <input type="checkbox" id="ytc-chk-hide-lb" name="hideOnLeaderboard" aria-label="Ẩn tên trên BXH" ${currentConfig.hideOnLeaderboard ? "checked" : ""}>
-                        <span class="ytc-slider"></span>
-                    </label>
-                </div>
             </div>
         `);
       (document.body || document.documentElement).appendChild(panel);
@@ -11222,10 +11183,6 @@ ${ctxParts.join("\n")}
           saveConfig(currentConfig);
           applyConfigToRoot();
           trackFeatureEvent(checkbox.checked ? "toggle_on" : "toggle_off", key, checkbox.checked ? "1" : "0");
-          if (key === "hideOnLeaderboard") {
-            flushTelemetryQueue().catch(() => {
-            });
-          }
           if (key === "hideNativeLiveChat") {
             Promise.resolve().then(() => (init_chat(), chat_exports)).then((m) => {
               if (checkbox.checked) {

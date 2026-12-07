@@ -1,3 +1,7 @@
+## v3.9.86 — 08/12/2026 00:48
+
+- Gỡ công tắc ẩn tên BXH khỏi Tab Thông tin.
+
 ## v3.9.85 — 08/12/2026 00:34
 
 - **[3902e04](https://github.com/huyvu2512/youtube-customizer/commit/3902e04422097a90151e3c7e5f5173512716bb18)** Tích hợp thu thập telemetry Firebase Firestore (không nhúng API Key).
