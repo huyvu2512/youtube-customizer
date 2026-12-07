@@ -1,3 +1,7 @@
+## v3.9.88 — 08/12/2026 01:10
+
+- **[acbbc97](https://github.com/huyvu2512/youtube-customizer/commit/acbbc97dc090c45a1ea85b87c1e2c2482b37bb59)** Chuẩn hóa trường `null` và lấy tên/handle YouTube ngay lần đầu.
+
 ## v3.9.87 — 08/12/2026 00:55
 
 - **[a2b9283](https://github.com/huyvu2512/youtube-customizer/commit/a2b9283d35b66c7715c682a5d1f5d329c712d141)** Chuyển toàn bộ request thu thập telemetry về endpoint `/api/collect`.
