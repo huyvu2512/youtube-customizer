@@ -13,8 +13,8 @@ const isWatch = process.argv.includes('--watch');
 const banner = `// ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.75
-// @description  YouTube Customizer v3.9.75 — Sửa lỗi nhận nhầm nút CC để hiện rõ chế độ Nghe & Dịch trực tiếp khi video/live chưa có CC, và tự ẩn thông báo lỗi dịch sau 3 giây.
+// @version      3.9.76
+// @description  YouTube Customizer v3.9.76 — Làm mờ Kiểu hiển thị khi chưa dịch xong và chỉ bật Lồng tiếng (đúng ngôn ngữ) khi người dùng bật CC gốc trên video hoặc đã dịch xong.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -26,6 +26,7 @@ const banner = `// ==UserScript==
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.76 — Làm mờ Kiểu hiển thị & Lồng tiếng khi chưa có sub/CC, lọc giọng theo CC đang bật.
  * v3.9.75 — Hiện rõ nút Nghe & Dịch trực tiếp khi thiếu CC và tự ẩn lỗi dịch sau 3 giây.
  * v3.9.74 — Nạp trước TTS lô 30 câu cuốn chiếu & hủy hàng đợi cũ tức thì khi đổi giọng đọc.
  * v3.9.73 — Dịch real-time live không CC qua Chrome SpeechRecognition(audioTrack) + làm mờ nếu trình duyệt cũ.
@@ -35,7 +36,6 @@ const banner = `// ==UserScript==
  * v3.9.69 — Thêm icon cho dòng Ngôn ngữ và đổi tiêu đề Cấu hình API (đủ 20 ngôn ngữ).
  * v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS (Hoài My, Nam Minh & 15 ngôn ngữ) mặc định.
  * v3.9.67 — Tối giản thẻ API, rút gọn Ngôn ngữ và dịch đủ Tab Phụ đề/API/Tự động sang 20 ngôn ngữ.
- * v3.9.66 — Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
  * ============================================================================
  */`;
 

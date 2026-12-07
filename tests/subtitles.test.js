@@ -18,6 +18,8 @@ import {
     getLiveSpeechCapability,
     hasNativeCaptions,
     getSubtitleCapabilityState,
+    getActiveNativeCaptionInfo,
+    getTtsUiContext,
     extractSpeechClauseToCommit
 } from '../src/subtitles/subtitleEngine.js';
 import { t, SUPPORTED_LANGUAGES } from '../src/core/i18n.js';
@@ -475,5 +477,110 @@ test('subtitle error state auto-resets back to idle after brief display timeout'
     } finally {
         stopSubtitleTranslation();
         globalThis.location = prevLoc;
+    }
+});
+
+test('getTtsUiContext requires active translation for Display Mode and allows TTS only when native CC is on (matching CC lang) or translation is active', async () => {
+    const prevFetch = globalThis.fetch;
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+
+    let ccPressed = 'false';
+    let ccTrack = {};
+    const ccBtn = {
+        disabled: false,
+        style: { display: '' },
+        getAttribute: (name) => (name === 'aria-pressed' ? ccPressed : null)
+    };
+    const mockPlayer = {
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+        getOption: (mod, opt) => (mod === 'captions' && opt === 'track' ? ccTrack : null),
+        getPlayerResponse: () => ({
+            videoDetails: { videoId: 'ttsCtxVid01' },
+            captions: {
+                playerCaptionsTracklistRenderer: {
+                    captionTracks: [
+                        { languageCode: 'en', kind: 'asr', name: { simpleText: 'English (auto)' }, baseUrl: 'https://www.youtube.com/api/timedtext?v=ttsCtxVid01&lang=en&kind=asr' }
+                    ]
+                }
+            }
+        }),
+        querySelector: (sel) => (sel.includes('.ytp-subtitles-button') ? ccBtn : null)
+    };
+
+    const makeEl = (tag) => ({
+        tagName: tag.toUpperCase(),
+        style: {},
+        className: '',
+        children: [],
+        attributes: {},
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+        setAttribute(k, v) { this.attributes[k] = v; },
+        getAttribute(k) { return this.attributes[k]; },
+        appendChild(c) { this.children.push(c); return c; },
+        replaceChildren(...nodes) { this.children = nodes; },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        remove() {}
+    });
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=ttsCtxVid01', pathname: '/watch', search: '?v=ttsCtxVid01' };
+    globalThis.window = { location: globalThis.location };
+    globalThis.document = {
+        createElement: makeEl,
+        querySelector: (sel) => (sel.includes('#movie_player') ? mockPlayer : null),
+        querySelectorAll: () => []
+    };
+    globalThis.fetch = async (url) => {
+        if (String(url).includes('/api/timedtext')) {
+            return {
+                ok: true,
+                text: async () => JSON.stringify({
+                    events: [{ tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: 'Hello world' }] }]
+                })
+            };
+        }
+        if (String(url).includes('translate.googleapis.com')) {
+            return {
+                ok: true,
+                json: async () => [[['Xin chào thế giới']]]
+            };
+        }
+        throw new Error('Unexpected fetch');
+    };
+
+    try {
+        stopSubtitleTranslation();
+
+        // Neither native CC enabled nor translated -> TTS disabled, Display Mode disabled
+        assert.equal(getSubtitleStatus().isActive, false);
+        assert.deepEqual(getActiveNativeCaptionInfo(), { active: false, lang: '' });
+        assert.deepEqual(getTtsUiContext(), { enabled: false, mode: 'none', lang: '' });
+
+        // Case 1: Native CC toggled ON in English -> TTS enabled with English voices, Display Mode still inactive
+        ccPressed = 'true';
+        ccTrack = { languageCode: 'en' };
+        assert.equal(getSubtitleStatus().isActive, false);
+        assert.deepEqual(getTtsUiContext(), { enabled: true, mode: 'native_cc', lang: 'en' });
+        assert.equal(getVoicesForLanguage('en').every(v => v.lang === 'en' || String(v.lang).startsWith('en-')), true);
+
+        // Case 1 with YouTube's built-in auto-translate to Japanese -> follows Japanese voices
+        ccTrack = { languageCode: 'en', translationLanguage: { languageCode: 'ja' } };
+        assert.deepEqual(getTtsUiContext(), { enabled: true, mode: 'native_cc', lang: 'ja' });
+
+        // Case 2: After full translation to Vietnamese -> both Display Mode and TTS enabled in Vietnamese
+        ccPressed = 'false';
+        ccTrack = {};
+        const ok = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        assert.equal(ok, true);
+        assert.equal(getSubtitleStatus().isActive, true);
+        assert.deepEqual(getTtsUiContext(), { enabled: true, mode: 'translated', lang: 'vi' });
+    } finally {
+        stopSubtitleTranslation();
+        globalThis.fetch = prevFetch;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
     }
 });

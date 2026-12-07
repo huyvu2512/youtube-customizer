@@ -1344,7 +1344,9 @@ html:not([dark]) .ytc-sub-stop-btn {
     font-weight: 600;
 }
 
-.ytc-sub-card.ytc-disabled {
+.ytc-sub-card.ytc-disabled,
+#ytc-row-sub-mode.ytc-disabled,
+#ytc-row-sub-tts.ytc-disabled {
     opacity: 0.42 !important;
     pointer-events: none !important;
     user-select: none;

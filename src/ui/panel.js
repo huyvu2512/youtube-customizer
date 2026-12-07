@@ -61,6 +61,7 @@ import {
     resolveDefaultTargetLang,
     hasSubtitleSupport,
     getSubtitleCapabilityState,
+    getTtsUiContext,
     getAvailableCaptionTracks,
     getLiveSpeechLanguageChoices,
     getVoicesForLanguage,
@@ -195,9 +196,32 @@ export function syncSubtitlesTabUI(targetPanel) {
     const status = getSubtitleStatus();
     const capState = getSubtitleCapabilityState();
     const subSupported = capState === 'native' || capState === 'speech';
+    const ttsCtx = getTtsUiContext();
+    const displayModeEnabled = Boolean(status.isActive);
+    const ttsEnabled = Boolean(ttsCtx.enabled);
+    const modeRow = panel.querySelector('#ytc-row-sub-mode');
+    const ttsRow = panel.querySelector('#ytc-row-sub-tts');
+    const ttsBox = panel.querySelector('#ytc-sub-tts-box');
+    const ttsCheckbox = panel.querySelector('#ytc-chk-sub-tts');
 
     if (mainCard) {
         mainCard.classList.toggle('ytc-disabled', !subSupported);
+    }
+    if (modeRow) {
+        modeRow.classList.toggle('ytc-disabled', !displayModeEnabled);
+        modeRow.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
+            btn.disabled = !displayModeEnabled;
+        });
+    }
+    if (ttsRow) {
+        ttsRow.classList.toggle('ytc-disabled', !ttsEnabled);
+    }
+    if (ttsBox) {
+        ttsBox.classList.toggle('ytc-disabled', !ttsEnabled);
+    }
+    if (ttsCheckbox) {
+        ttsCheckbox.disabled = !ttsEnabled;
+        ttsCheckbox.checked = Boolean(ttsEnabled && currentConfig.subtitleTts);
     }
 
     // 1. Nạp danh sách phụ đề gốc (hoặc danh sách Ngôn ngữ nói trực tiếp nếu video/live không có CC và trình duyệt >= Chrome 135)
@@ -305,13 +329,14 @@ export function syncSubtitlesTabUI(targetPanel) {
         targetTrigger.classList.remove('ytc-dropdown-single');
     }
 
-    // 3. Nạp danh sách giọng đọc TTS CHỈ KHỚP NGÔN NGỮ ĐANG CHỌN (<= 1 giọng thì khóa không mở khung)
-    const langVoices = getVoicesForLanguage(resolvedTarget);
+    // 3. Nạp danh sách giọng đọc TTS CHỈ KHỚP NGÔN NGỮ ĐANG CHỌN (bản dịch hoặc CC gốc trên video)
+    const voiceLang = ttsCtx.lang || resolvedTarget;
+    const langVoices = ttsEnabled ? getVoicesForLanguage(voiceLang) : [];
     const selectedVoice = currentConfig.subtitleTtsVoice || '';
     const voiceMenu = ensureFloatingSubMenu('ytc-sub-voice-menu');
     voiceMenu.replaceChildren();
-    if (langVoices.length <= 1) {
-        const only = langVoices[0];
+    if (!ttsEnabled || langVoices.length <= 1) {
+        const only = ttsEnabled ? langVoices[0] : null;
         if (voiceLabel) voiceLabel.textContent = only ? only.name : t('sub_tts_voice_auto');
         if (voiceTrigger) {
             voiceTrigger.disabled = true;
@@ -901,7 +926,7 @@ export function createSettingsPanel() {
                     </div>
                 </div>
 
-                <div class="ytc-item" data-toggle="subtitleTts" data-i18n-title="sub_tts_enable">
+                <div class="ytc-item" id="ytc-row-sub-tts" data-toggle="subtitleTts" data-i18n-title="sub_tts_enable">
                     <div class="ytc-item-left">
                         ${TTS_SVG}
                         <span data-i18n="sub_tts_enable">Lồng tiếng phụ đề (TTS)</span>
@@ -912,7 +937,7 @@ export function createSettingsPanel() {
                     </label>
                 </div>
 
-                <div class="ytc-sub-card ytc-sub-tts-box">
+                <div class="ytc-sub-card ytc-sub-tts-box" id="ytc-sub-tts-box">
                     <div class="ytc-sub-field">
                         <span class="ytc-sub-label" data-i18n="sub_tts_voice">Giọng đọc</span>
                         <button type="button" class="ytc-dropdown-trigger ytc-sub-dropdown-trigger" id="ytc-sub-voice-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -1522,6 +1547,7 @@ export function createSettingsPanel() {
             });
 
             item.addEventListener('click', (e) => {
+                if (item.classList.contains('ytc-disabled') || checkbox.disabled) return;
                 if (!e.target.closest('.ytc-switch')) {
                     checkbox.checked = !checkbox.checked;
                     checkbox.dispatchEvent(new Event('change'));

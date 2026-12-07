@@ -220,6 +220,8 @@ let boundSyncVideo = null;
 let nativeTtsObserver = null;
 let nativeTtsDebounceTimer = null;
 let lastNativeTtsText = '';
+let nativeCcBtnObserver = null;
+let watchedCcButton = null;
 const liveSpeechState = {
     active: false,
     gen: 0,
@@ -676,9 +678,105 @@ export function hasNativeCaptions() {
     return false;
 }
 
+function disconnectNativeCcWatcher() {
+    if (nativeCcBtnObserver) {
+        try { nativeCcBtnObserver.disconnect(); } catch (e) {}
+        nativeCcBtnObserver = null;
+    }
+    watchedCcButton = null;
+}
+
+function ensureNativeCcStateWatcher() {
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+    const player = getWatchPlayer();
+    const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
+    if (!ccBtn || watchedCcButton === ccBtn) return;
+    disconnectNativeCcWatcher();
+    watchedCcButton = ccBtn;
+    nativeCcBtnObserver = new MutationObserver(() => {
+        const status = getSubtitleStatus();
+        if (!status.isActive) {
+            const info = getActiveNativeCaptionInfo();
+            if (!info.active && currentConfig.subtitleTts) {
+                currentConfig.subtitleTts = false;
+                stopTtsPlayback();
+            }
+        }
+        notifyStatus();
+    });
+    nativeCcBtnObserver.observe(ccBtn, {
+        attributes: true,
+        attributeFilter: ['aria-pressed', 'aria-disabled']
+    });
+}
+
+export function getActiveNativeCaptionInfo() {
+    if (typeof location === 'undefined' || (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live'))) {
+        return { active: false, lang: '' };
+    }
+    const player = getWatchPlayer();
+    if (!player) return { active: false, lang: '' };
+    ensureNativeCcStateWatcher();
+
+    const ccBtn = player.querySelector?.('.ytp-subtitles-button');
+    const isPressed = ccBtn?.getAttribute?.('aria-pressed') === 'true';
+    const ccExplicitlyOff = ccBtn && ccBtn.getAttribute?.('aria-pressed') === 'false';
+
+    let trackLang = '';
+    if (typeof player.getOption === 'function') {
+        try {
+            const track = player.getOption('captions', 'track');
+            trackLang = normalizeLangCode(track?.translationLanguage?.languageCode || track?.languageCode);
+        } catch (e) {}
+    }
+
+    if (ccExplicitlyOff || (!isPressed && !trackLang)) {
+        return { active: false, lang: '' };
+    }
+
+    if (!trackLang) {
+        const tracks = getAvailableCaptionTracks();
+        trackLang = normalizeLangCode(tracks[0]?.languageCode || '');
+    }
+
+    if (!trackLang && !hasNativeCaptions()) {
+        return { active: false, lang: '' };
+    }
+
+    return {
+        active: Boolean(trackLang || (isPressed && hasNativeCaptions())),
+        lang: trackLang || resolveDefaultTargetLang()
+    };
+}
+
+export function getTtsUiContext() {
+    const status = getSubtitleStatus();
+    if (status.isActive) {
+        return {
+            enabled: true,
+            mode: 'translated',
+            lang: normalizeLangCode(status.targetLang) || resolveDefaultTargetLang()
+        };
+    }
+    const nativeInfo = getActiveNativeCaptionInfo();
+    if (nativeInfo.active && nativeInfo.lang) {
+        return {
+            enabled: true,
+            mode: 'native_cc',
+            lang: nativeInfo.lang
+        };
+    }
+    return {
+        enabled: false,
+        mode: 'none',
+        lang: ''
+    };
+}
+
 export function getSubtitleCapabilityState({ win, nav } = {}) {
     if (typeof location === 'undefined') return 'unavailable';
     if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return 'unavailable';
+    ensureNativeCcStateWatcher();
     if (hasNativeCaptions()) return 'native';
     const speechCap = getLiveSpeechCapability({ win, nav });
     return speechCap.supported ? 'speech' : 'browser_unsupported';
@@ -2016,15 +2114,7 @@ function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0
 }
 
 function detectActiveNativeCaptionLang() {
-    const player = getWatchPlayer();
-    if (player && typeof player.getOption === 'function') {
-        try {
-            const track = player.getOption('captions', 'track');
-            const code = normalizeLangCode(track?.translationLanguage?.languageCode || track?.languageCode);
-            if (code) return code;
-        } catch (e) {}
-    }
-    return resolveDefaultTargetLang();
+    return getActiveNativeCaptionInfo().lang || resolveDefaultTargetLang();
 }
 
 export function syncNativeCaptionTtsMode() {
@@ -2674,6 +2764,7 @@ export function stopSubtitleTranslation() {
     }
     stopLiveDomTranslation();
     stopLiveSpeechTranslation();
+    currentConfig.subtitleTts = false;
     stopTtsPlayback();
     removeCustomCaptionWindow();
 
@@ -2884,6 +2975,7 @@ export function resetSubtitleStateOnNavigate() {
             nativeTtsObserver.disconnect();
             nativeTtsObserver = null;
         }
+        disconnectNativeCcWatcher();
         stopSubtitleTranslation();
         lastLiveSpokenEntry = null;
         activeVideoId = newVid;
