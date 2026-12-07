@@ -1,3 +1,7 @@
+## v3.9.57 — 07/12/2026 13:52
+
+- **[fd7671f](https://github.com/huyvu2512/youtube-customizer/commit/fd7671f05df61fa3953ff3459ae67b3ebb0fb4ac)** Sửa phụ đề dịch tịt sau 1–2 dòng, ưu tiên sub chủ kênh và đồng bộ dropdown Tab Phụ đề.
+
 ## v3.9.56 — 07/12/2026 13:41
 
 - **[ace0bfb](https://github.com/huyvu2512/youtube-customizer/commit/ace0bfba23e06f1ce8942932bceedba31f41e733)** Tự đồng bộ nạp tin nhắn khi bấm icon mở khung Live Chat Replay gốc bị trống.
