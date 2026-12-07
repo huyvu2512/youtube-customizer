@@ -1,3 +1,7 @@
+## v3.9.54 — 07/12/2026 11:56
+
+- **[4c3d81e](https://github.com/huyvu2512/youtube-customizer/commit/4c3d81e977359bcf988bcd6df7a3fe87f0c9d355)** Không ẩn bài đăng cộng đồng khi xem tab Bài đăng (`/posts`, `/community`) của kênh.
+
 ## v3.9.53 — 06/12/2026 00:44
 
 - **[14e5bc1](https://github.com/huyvu2512/youtube-customizer/commit/14e5bc1c035f65eaaf91f1f070d52a62d0c506a7)** Phát hành v3.9.53 đồng bộ cấu hình Userscript và quy tắc nâng phiên bản.
