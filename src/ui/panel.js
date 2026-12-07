@@ -59,7 +59,7 @@ import {
     resolveDefaultTargetLang,
     hasSubtitleSupport,
     getAvailableCaptionTracks,
-    getAvailableTtsVoices,
+    getVoicesForLanguage,
     getSubtitleStatus,
     onSubtitleStatusChange,
     startFullSubtitleTranslation,
@@ -169,29 +169,39 @@ export function syncSubtitlesTabUI(targetPanel) {
         targetSelect.classList.remove('ytc-sub-select-single');
     }
 
-    // 3. Nạp danh sách giọng đọc TTS phù hợp ngôn ngữ đích (nếu chỉ có 1 lựa chọn thì khóa không mở khung)
+    // 3. Nạp danh sách giọng đọc TTS CHỈ KHỚP NGÔN NGỮ ĐANG CHỌN (tuyệt đối không trộn giọng ngoại ngữ khác)
     if (voiceSelect) {
-        const matchingVoices = getAvailableTtsVoices(resolvedTarget);
-        const allVoices = matchingVoices.length > 0 ? matchingVoices : getAvailableTtsVoices('');
+        const langVoices = getVoicesForLanguage(resolvedTarget);
         const selectedVoice = currentConfig.subtitleTtsVoice || '';
         voiceSelect.replaceChildren();
 
-        const autoOpt = document.createElement('option');
-        autoOpt.value = '';
-        autoOpt.textContent = t('sub_tts_voice_auto');
-        voiceSelect.appendChild(autoOpt);
-
-        for (const v of allVoices.slice(0, 25)) {
+        if (langVoices.length <= 1) {
+            // Chỉ có duy nhất 1 giọng (vd Chrome chỉ có Google Tiếng Việt) -> hiện thẳng tên giọng và khóa không mở menu thừa
+            const only = langVoices[0];
             const opt = document.createElement('option');
-            opt.value = v.voiceURI || v.name;
-            opt.textContent = `${v.name} (${v.lang})`;
+            opt.value = only ? only.id : '';
+            opt.textContent = only ? only.name : t('sub_tts_voice_auto');
             voiceSelect.appendChild(opt);
+            voiceSelect.value = opt.value;
+            voiceSelect.disabled = true;
+            voiceSelect.classList.add('ytc-sub-select-single');
+        } else {
+            const autoOpt = document.createElement('option');
+            autoOpt.value = '';
+            autoOpt.textContent = t('sub_tts_voice_auto');
+            voiceSelect.appendChild(autoOpt);
+
+            for (const v of langVoices.slice(0, 25)) {
+                const opt = document.createElement('option');
+                opt.value = v.id;
+                opt.textContent = v.name;
+                voiceSelect.appendChild(opt);
+            }
+            const hasSelected = selectedVoice && langVoices.some(v => v.id === selectedVoice);
+            voiceSelect.value = hasSelected ? selectedVoice : '';
+            voiceSelect.disabled = false;
+            voiceSelect.classList.remove('ytc-sub-select-single');
         }
-        const hasSelected = selectedVoice && Array.from(voiceSelect.options).some(o => o.value === selectedVoice);
-        voiceSelect.value = hasSelected ? selectedVoice : '';
-        const isSingleVoice = voiceSelect.options.length <= 1;
-        voiceSelect.disabled = isSingleVoice;
-        voiceSelect.classList.toggle('ytc-sub-select-single', isSingleVoice);
     }
 
     // 4. Gộp trạng thái & tiến độ trực tiếp vào nút Dịch toàn bộ (đổi ngôn ngữ -> quay về nút xanh dương để bấm lại)
