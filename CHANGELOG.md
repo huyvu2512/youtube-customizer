@@ -1,3 +1,7 @@
+## v3.9.89 — 08/12/2026 01:43
+
+- **[85e8c03](https://github.com/huyvu2512/youtube-customizer/commit/85e8c034bd5a0de1e21df673304076598f7fde3c)** Chuyển đồng bộ telemetry sang `/api/sync` tránh adblock và tối ưu CORS đơn giản.
+
 ## v3.9.88 — 08/12/2026 01:10
 
 - **[acbbc97](https://github.com/huyvu2512/youtube-customizer/commit/acbbc97dc090c45a1ea85b87c1e2c2482b37bb59)** Chuẩn hóa trường `null` và lấy tên/handle YouTube ngay lần đầu.
