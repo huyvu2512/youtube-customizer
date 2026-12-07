@@ -1,3 +1,7 @@
+## v3.9.58 — 07/12/2026 13:58
+
+- **[640444a](https://github.com/huyvu2512/youtube-customizer/commit/640444a0cdd4d9ca39c6f3be6bc9b565afc58e51)** Dùng lại khung chọn mặc định Tab Phụ đề và khóa mở danh sách khi chỉ có 1 mục.
+
 ## v3.9.57 — 07/12/2026 13:52
 
 - **[fd7671f](https://github.com/huyvu2512/youtube-customizer/commit/fd7671f05df61fa3953ff3459ae67b3ebb0fb4ac)** Sửa phụ đề dịch tịt sau 1–2 dòng, ưu tiên sub chủ kênh và đồng bộ dropdown Tab Phụ đề.
