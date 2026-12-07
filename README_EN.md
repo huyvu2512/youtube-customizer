@@ -27,21 +27,21 @@
 <table align="center">
   <tr>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview.png" alt="Interface Tab" width="340" height="384"><br>
+      <img src="web/assets/preview.png" alt="Interface Tab" width="340" height="384"><br>
       <sub><b>1. Interface</b> — 3–5 columns, Ambilight, Live Chat &amp; stats</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview1.png" alt="Filter Tab" width="340" height="384"><br>
+      <img src="web/assets/preview1.png" alt="Filter Tab" width="340" height="384"><br>
       <sub><b>2. Filter</b> — Shorts, Playables, Members, Mix &amp; SponsorBlock</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview2.png" alt="Player Tab" width="340" height="384"><br>
+      <img src="web/assets/preview2.png" alt="Player Tab" width="340" height="384"><br>
       <sub><b>3. Player</b> — Endscreens, watermark, chapters &amp; Live DVR</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview3.png" alt="Optimize Tab" width="340" height="384"><br>
+      <img src="web/assets/preview3.png" alt="Optimize Tab" width="340" height="384"><br>
       <sub><b>4. Optimize</b> — Quality, CPU Tamer, keys &amp; AV1</sub>
     </td>
   </tr>
@@ -94,9 +94,9 @@ Source modules live in `src/`; `youtube_customizer.js` is the generated distribu
 
 ```text
  youtube-customizer/
- ├── assets/                   # Preview screenshots (preview.png, preview1.png–preview3.png)
  ├── CHANGELOG.md
  ├── scripts/build.js
+ ├── web/                      # Website, API endpoints (/api) & preview assets (web/assets/)
  ├── src/
  │   ├── chat.js              # Chat module exports
  │   ├── features.js          # Feature/player module exports

@@ -6,7 +6,6 @@ import { renderTrafficChart } from './charts.js';
 import { getFullStatsSnapshot } from '../lib/statsService.js';
 
 const SCRIPT_INSTALL_URL = 'https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js';
-const ASSETS_CDN_BASE = 'https://cdn.jsdelivr.net/gh/huyvu2512/youtube-customizer@main/assets/';
 
 const BUILD_FB_CFG = {
     projectId: typeof __YTC_FIREBASE_PROJECT_ID__ !== 'undefined' ? __YTC_FIREBASE_PROJECT_ID__ : ''
@@ -286,7 +285,7 @@ function initInteractions() {
             tab.classList.add('active');
             const img = document.getElementById('showcase-img');
             const shot = tab.getAttribute('data-shot');
-            if (img && shot) img.src = `${ASSETS_CDN_BASE}${shot}`;
+            if (img && shot) img.src = `./assets/${shot}`;
         });
     });
 

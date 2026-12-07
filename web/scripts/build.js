@@ -75,9 +75,17 @@ async function buildWeb() {
     } catch (e) {}
     fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
 
-    const favSrc = path.join(webDir, 'public', 'favicon.svg');
-    if (fs.existsSync(favSrc)) {
-        fs.copyFileSync(favSrc, path.join(distDir, 'favicon.svg'));
+    const assetsSrcDir = path.join(webDir, 'assets');
+    const assetsDistDir = path.join(distDir, 'assets');
+    if (fs.existsSync(assetsSrcDir)) {
+        fs.mkdirSync(assetsDistDir, { recursive: true });
+        for (const file of fs.readdirSync(assetsSrcDir)) {
+            if (file === 'favicon.svg') {
+                fs.copyFileSync(path.join(assetsSrcDir, file), path.join(distDir, 'favicon.svg'));
+            } else if (/\.(png|jpg|jpeg|webp|svg)$/i.test(file)) {
+                fs.copyFileSync(path.join(assetsSrcDir, file), path.join(assetsDistDir, file));
+            }
+        }
     }
 
     const jsSize = (fs.statSync(path.join(distDir, 'app.js')).size / 1024).toFixed(1);

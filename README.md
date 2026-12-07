@@ -27,21 +27,21 @@
 <table align="center">
   <tr>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview.png" alt="Tab Giao diện" width="340" height="384"><br>
+      <img src="web/assets/preview.png" alt="Tab Giao diện" width="340" height="384"><br>
       <sub><b>1. Giao diện</b> — Lưới 3–5 cột, Ambilight, Live Chat &amp; thông số</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview1.png" alt="Tab Bộ lọc" width="340" height="384"><br>
+      <img src="web/assets/preview1.png" alt="Tab Bộ lọc" width="340" height="384"><br>
       <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên &amp; SponsorBlock</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview2.png" alt="Tab Trình phát" width="340" height="384"><br>
+      <img src="web/assets/preview2.png" alt="Tab Trình phát" width="340" height="384"><br>
       <sub><b>3. Trình phát</b> — Watermark, thẻ kết thúc, chia đoạn &amp; Live</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <img src="assets/preview3.png" alt="Tab Tối ưu" width="340" height="384"><br>
+      <img src="web/assets/preview3.png" alt="Tab Tối ưu" width="340" height="384"><br>
       <sub><b>4. Tối ưu</b> — Chất lượng, CPU Tamer, phím tắt &amp; AV1</sub>
     </td>
   </tr>
@@ -94,9 +94,9 @@ Phiên bản **v3.9.85** gỡ hoàn toàn Google API Key khỏi các file build 
 
 ```text
  youtube-customizer/
- ├── assets/                   # Ảnh minh họa (preview.png, preview1.png–preview3.png)
  ├── CHANGELOG.md
  ├── scripts/build.js
+ ├── web/                      # Trang web giới thiệu, API (/api) & ảnh minh họa (web/assets/)
  ├── src/
  │   ├── chat.js              # Xuất các module chat
  │   ├── features.js          # Xuất các module tính năng và trình phát
