@@ -1,5 +1,5 @@
 // ==========================================================================
-// WEB DASHBOARD & SHOWCASE CLIENT APPLICATION
+// WEB CLIENT ENTRYPOINT — HANDLES HOME (/) & STATS (/stats) PAGES
 // ==========================================================================
 import { WEB_DICT } from './i18n.js';
 import { renderTrafficChart } from './charts.js';
@@ -32,7 +32,6 @@ let currentTheme = (() => {
 let latestSnapshot = null;
 let activeChartMode = 'daily';
 let activeLogFilter = 'all';
-let activeApiEndpoint = '/api/stats';
 
 function t(key) {
     return WEB_DICT[currentLang]?.[key] || WEB_DICT.en[key] || key;
@@ -64,19 +63,22 @@ function applyLanguage(lang) {
         if (k) el.textContent = t(k);
     });
     try { localStorage.setItem('ytc_web_lang', currentLang); } catch (e) {}
-    if (latestSnapshot) renderSnapshot(latestSnapshot);
+    if (latestSnapshot) renderStatsPage(latestSnapshot);
 }
 
 function formatTimeShort(isoOrDate) {
     const s = String(isoOrDate || '');
     if (!s) return '—';
-    const timeMatch = s.match(/T(\d{2}:\d{2})/);
-    if (timeMatch) return `${s.slice(5, 10)} ${timeMatch[1]}`;
+    const ms = Date.parse(s);
+    if (Number.isFinite(ms) && s.includes('T')) {
+        const vn = new Date(ms + 7 * 3600 * 1000).toISOString();
+        return `${vn.slice(5, 10)} ${vn.slice(11, 16)}`;
+    }
     return s;
 }
 
-function renderSnapshot(snap) {
-    if (!snap) return;
+function renderStatsPage(snap) {
+    if (!snap || document.body?.dataset?.page !== 'stats') return;
     const traffic = snap.traffic || {};
     const today = traffic.today || {};
     const month = traffic.month || {};
@@ -85,41 +87,30 @@ function renderSnapshot(snap) {
     const insights = snap.insights || {};
     const logs = Array.isArray(snap.recentLogs) ? snap.recentLogs : [];
 
-    // Version badge
     const verEl = document.getElementById('nav-version-badge');
     if (verEl && snap.version) verEl.textContent = `v${snap.version}`;
 
-    // Hero KPI strip
-    const topStreak = leaderboard.length > 0 ? Math.max(...leaderboard.map(u => u.current_streak || 0)) : 0;
     const setTxt = (id, val) => {
         const el = document.getElementById(id);
         if (el) el.textContent = String(val);
     };
 
-    setTxt('hero-dau', today.active_users ?? 0);
-    setTxt('hero-mau', month.mau ?? 0);
-    setTxt('hero-year-sessions', year.total_sessions ?? 0);
-    setTxt('hero-top-streak', topStreak > 0 ? `🔥 ${topStreak}` : '0');
-
-    // Dashboard 4 KPIs
     setTxt('kpi-dau', today.active_users ?? 0);
-    setTxt('kpi-dau-split', `${t('guest_label')}: ${today.guest_users ?? 0} • ${t('yt_label')}: ${today.logged_users ?? 0}`);
+    setTxt('kpi-dau-split', `${t('guest_label')}: ${today.guest_users ?? 0} · ${t('yt_label')}: ${today.logged_users ?? 0}`);
 
     setTxt('kpi-mau', month.mau ?? 0);
-    setTxt('kpi-mau-meta', `Avg DAU: ${month.avg_dau ?? 0} • Peak: ${month.peak_dau ?? 0}`);
+    setTxt('kpi-mau-meta', `Avg DAU: ${month.avg_dau ?? 0} · Peak: ${month.peak_dau ?? 0}`);
 
     setTxt('kpi-year-sessions', year.total_sessions ?? 0);
-    setTxt('kpi-year-meta', `${year.total_events ?? 0} ${t('events_word')} • ${year.months_recorded ?? 0} ${t('months_word')}`);
+    setTxt('kpi-year-meta', `${year.total_events ?? 0} ${t('events_word')} · ${year.months_recorded ?? 0} ${t('months_word')}`);
 
     setTxt('kpi-today-events', today.events_count ?? 0);
     setTxt('kpi-today-sessions', `${today.sessions ?? 0} ${t('sessions_word')} (${today.day || ''})`);
 
-    // Traffic Chart (Daily vs Monthly)
     const chartStage = document.getElementById('traffic-chart-stage');
     const chartRows = activeChartMode === 'monthly' ? (traffic.monthly || []) : (traffic.daily || []);
     renderTrafficChart(chartStage, chartRows, activeChartMode, t);
 
-    // Top features bars
     const featureBarsEl = document.getElementById('feature-bars');
     if (featureBarsEl) {
         const feats = insights.features || [];
@@ -142,7 +133,6 @@ function renderSnapshot(snap) {
         }
     }
 
-    // Versions & Platforms chips
     const chipsEl = document.getElementById('env-chips');
     if (chipsEl) {
         const chips = [];
@@ -155,7 +145,6 @@ function renderSnapshot(snap) {
         chipsEl.innerHTML = chips.length ? chips.join('') : `<span class="env-chip">—</span>`;
     }
 
-    // Leaderboard Top 5
     const lbEl = document.getElementById('leaderboard-list');
     if (lbEl) {
         if (leaderboard.length === 0) {
@@ -166,14 +155,14 @@ function renderSnapshot(snap) {
                 return `
                     <div class="lb-item">
                         <div class="lb-left">
-                            <span class="lb-rank rank-${row.rank}">#${row.rank}</span>
+                            <span class="lb-rank">#${row.rank}</span>
                             <div class="lb-user-meta">
                                 <div class="lb-name">${escapeHtml(nameText)}</div>
-                                <div class="lb-sub">${escapeHtml(row.alias)} • ${escapeHtml(row.platform || (row.is_guest ? t('guest_label') : t('yt_label')))}</div>
+                                <div class="lb-sub">${escapeHtml(row.alias)} · ${escapeHtml(row.platform || (row.is_guest ? t('guest_label') : t('yt_label')))}</div>
                             </div>
                         </div>
                         <div class="lb-right">
-                            <div class="lb-streak tabular-nums">🔥 ${row.current_streak} ${escapeHtml(t('days_unit'))}</div>
+                            <div class="lb-streak tabular-nums">${row.current_streak} ${escapeHtml(t('days_unit'))}</div>
                             <div class="lb-best tabular-nums">${escapeHtml(t('best_prefix'))}: ${row.best_streak}</div>
                         </div>
                     </div>
@@ -182,7 +171,6 @@ function renderSnapshot(snap) {
         }
     }
 
-    // 7-day rolling logs
     const logsEl = document.getElementById('logs-list');
     if (logsEl) {
         const filtered = activeLogFilter === 'all'
@@ -196,7 +184,7 @@ function renderSnapshot(snap) {
                     <span class="ev-dot ${escapeHtml(item.event_type)}" title="${escapeHtml(item.event_type)}"></span>
                     <div class="log-main">
                         <span class="log-feature">${escapeHtml(item.feature_key)}</span>
-                        <span class="log-detail">${escapeHtml(item.user_alias)}${item.detail_value ? ` • ${escapeHtml(item.detail_value)}` : ''}</span>
+                        <span class="log-detail">${escapeHtml(item.user_alias)}${item.detail_value ? ` · ${escapeHtml(item.detail_value)}` : ''}</span>
                     </div>
                     <span class="log-time tabular-nums">${escapeHtml(formatTimeShort(item.created_at || item.log_date))}</span>
                 </div>
@@ -208,56 +196,31 @@ function renderSnapshot(snap) {
 async function fetchStatsData() {
     const sourcePill = document.getElementById('data-source-pill');
     try {
-        const res = await fetch('/api/stats');
+        const res = await fetch('./api/stats');
         if (res.ok) {
             const json = await res.json();
             if (json && json.configured !== false) {
                 if (sourcePill) sourcePill.textContent = 'API /api/stats';
                 latestSnapshot = json;
-                renderSnapshot(json);
+                renderStatsPage(json);
                 return json;
             }
         }
     } catch (e) {}
 
-    // Fallback: direct Firestore REST using build-time projectId (zero API key needed)
     if (BUILD_FB_CFG.projectId) {
         const fallback = await getFullStatsSnapshot(BUILD_FB_CFG);
-        if (sourcePill) sourcePill.textContent = 'Firebase Direct';
+        if (sourcePill) sourcePill.textContent = 'Firestore Direct';
         latestSnapshot = fallback;
-        renderSnapshot(fallback);
+        renderStatsPage(fallback);
         return fallback;
     }
 
-    if (sourcePill) sourcePill.textContent = 'Offline / No DB';
+    if (sourcePill) sourcePill.textContent = 'Offline';
     return null;
 }
 
-async function loadApiPreview(endpoint, { force = false } = {}) {
-    activeApiEndpoint = endpoint;
-    const codeBox = document.getElementById('api-preview-json');
-    if (!codeBox) return;
-    if (!force && endpoint === '/api/stats' && latestSnapshot) {
-        codeBox.textContent = JSON.stringify(latestSnapshot, null, 2);
-        return;
-    }
-    codeBox.textContent = `// Fetching ${endpoint} ...`;
-    try {
-        const res = await fetch(endpoint);
-        if (res.ok) {
-            const data = await res.json();
-            codeBox.textContent = JSON.stringify(data, null, 2);
-            return;
-        }
-    } catch (e) {}
-    if (latestSnapshot && endpoint === '/api/stats') {
-        codeBox.textContent = JSON.stringify(latestSnapshot, null, 2);
-    } else {
-        codeBox.textContent = JSON.stringify({ note: 'Endpoint available at https://youtube.huyvu2512.io.vn' + endpoint }, null, 2);
-    }
-}
-
-function initInteractions() {
+function initSharedHeader() {
     applyTheme(currentTheme);
     applyLanguage(currentLang);
 
@@ -268,72 +231,58 @@ function initInteractions() {
     document.getElementById('btn-lang')?.addEventListener('click', () => {
         applyLanguage(currentLang === 'vi' ? 'en' : 'vi');
     });
+}
 
+function initHomePage() {
     const copyBtn = document.getElementById('btn-copy-script');
     copyBtn?.addEventListener('click', async () => {
         try {
             await navigator.clipboard.writeText(SCRIPT_INSTALL_URL);
             copyBtn.textContent = t('cta_copied');
-            setTimeout(() => { copyBtn.textContent = t('cta_copy'); }, 2000);
+            setTimeout(() => { copyBtn.textContent = t('cta_copy'); }, 1800);
         } catch (e) {}
     });
 
-    // Showcase screenshot switcher
-    document.querySelectorAll('.showcase-tab').forEach((tab) => {
+    document.querySelectorAll('.preview-tab').forEach((tab) => {
         tab.addEventListener('click', () => {
-            document.querySelectorAll('.showcase-tab').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.preview-tab').forEach(b => b.classList.remove('active'));
             tab.classList.add('active');
             const img = document.getElementById('showcase-img');
             const shot = tab.getAttribute('data-shot');
             if (img && shot) img.src = `./assets/${shot}`;
         });
     });
+}
 
-    // Chart mode switcher
+function initStatsPage() {
     document.querySelectorAll('[data-chart-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('[data-chart-mode]').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activeChartMode = btn.getAttribute('data-chart-mode') || 'daily';
-            if (latestSnapshot) renderSnapshot(latestSnapshot);
+            if (latestSnapshot) renderStatsPage(latestSnapshot);
         });
     });
 
-    // Log filter pills
     document.querySelectorAll('[data-log-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('[data-log-filter]').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activeLogFilter = btn.getAttribute('data-log-filter') || 'all';
-            if (latestSnapshot) renderSnapshot(latestSnapshot);
+            if (latestSnapshot) renderStatsPage(latestSnapshot);
         });
     });
 
-    // Refresh button
     document.getElementById('btn-refresh-stats')?.addEventListener('click', () => {
-        fetchStatsData().then(() => loadApiPreview(activeApiEndpoint));
+        fetchStatsData();
     });
 
-    // API explorer tabs
-    document.querySelectorAll('#api-tabs [data-endpoint]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#api-tabs [data-endpoint]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            const ep = btn.getAttribute('data-endpoint') || '/api/stats';
-            loadApiPreview(ep);
-        });
-    });
-
-    const copyApiBtn = document.getElementById('btn-copy-api');
-    copyApiBtn?.addEventListener('click', async () => {
-        const full = `${location.origin}${activeApiEndpoint}`;
-        try {
-            await navigator.clipboard.writeText(full);
-            copyApiBtn.textContent = t('cta_copied');
-            setTimeout(() => { copyApiBtn.textContent = 'Copy URL'; }, 1800);
-        } catch (e) {}
-    });
+    fetchStatsData();
 }
 
-initInteractions();
-fetchStatsData().then(() => loadApiPreview('/api/stats'));
+initSharedHeader();
+if (document.body?.dataset?.page === 'stats') {
+    initStatsPage();
+} else {
+    initHomePage();
+}

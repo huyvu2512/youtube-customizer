@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thông số — YouTube Customizer</title>
+    <meta name="description" content="Thống kê lưu lượng Ngày/Tháng/Năm, BXH Top 5 chuỗi sử dụng và nhật ký hoạt động 7 ngày từ Firebase Firestore.">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./app.css">
+</head>
+<body data-page="stats">
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <div class="topbar-left">
+                <a class="brand" href="./">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                        <rect x="2.5" y="4.5" width="19" height="15" rx="4" stroke="currentColor" stroke-width="1.8"/>
+                        <path d="M10 9.2L15 12L10 14.8V9.2Z" fill="currentColor"/>
+                    </svg>
+                    <span>YouTube Customizer</span>
+                </a>
+                <span class="version-tag" id="nav-version-badge">v3.9.85</span>
+            </div>
+
+            <nav class="nav-tabs" aria-label="Main navigation">
+                <a class="nav-tab" href="./" data-i18n="nav_home">Trang chủ</a>
+                <a class="nav-tab active" href="./stats" data-i18n="nav_stats">Thông số</a>
+            </nav>
+
+            <div class="topbar-actions">
+                <button type="button" class="btn-icon" id="btn-lang">VI</button>
+                <button type="button" class="btn-icon" id="btn-theme" aria-label="Toggle theme">☀</button>
+                <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js" target="_blank" rel="noopener noreferrer" data-i18n="cta_install_short">Cài đặt</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="stats-main">
+        <div class="container">
+            <div class="stats-header">
+                <div>
+                    <h1 data-i18n="stats_heading">Thống kê hệ thống</h1>
+                    <p class="muted-note" id="stats-meta-line" data-i18n="stats_subheading">Dữ liệu tổng hợp theo múi giờ Việt Nam (UTC+7)</p>
+                </div>
+                <div class="stats-toolbar">
+                    <span class="status-tag" id="data-source-pill">API /api/stats</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-stats" data-i18n="btn_refresh">Làm mới</button>
+                </div>
+            </div>
+
+            <!-- 4 KPI TILES -->
+            <section class="kpi-grid">
+                <div class="card kpi-card">
+                    <div class="kpi-label" data-i18n="kpi_dau_title">Hôm nay (DAU)</div>
+                    <div class="kpi-val tabular-nums" id="kpi-dau">0</div>
+                    <div class="kpi-sub tabular-nums" id="kpi-dau-split">—</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label" data-i18n="kpi_mau_title">Tháng này (MAU)</div>
+                    <div class="kpi-val tabular-nums" id="kpi-mau">0</div>
+                    <div class="kpi-sub tabular-nums" id="kpi-mau-meta">—</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label" data-i18n="kpi_year_title">Tổng phiên trong năm</div>
+                    <div class="kpi-val tabular-nums" id="kpi-year-sessions">0</div>
+                    <div class="kpi-sub tabular-nums" id="kpi-year-meta">—</div>
+                </div>
+                <div class="card kpi-card">
+                    <div class="kpi-label" data-i18n="kpi_events_title">Sự kiện hôm nay</div>
+                    <div class="kpi-val tabular-nums" id="kpi-today-events">0</div>
+                    <div class="kpi-sub tabular-nums" id="kpi-today-sessions">—</div>
+                </div>
+            </section>
+
+            <!-- CHART + FEATURE ADOPTION -->
+            <section class="split-main">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 data-i18n="chart_title">Lưu lượng theo chu kỳ</h2>
+                            <p class="muted-note" data-i18n="chart_sub">Ngày trong tháng hiện tại và tổng hợp từng tháng</p>
+                        </div>
+                        <div class="segmented" role="tablist">
+                            <button type="button" class="seg-btn active" data-chart-mode="daily" data-i18n="tab_daily">Ngày</button>
+                            <button type="button" class="seg-btn" data-chart-mode="monthly" data-i18n="tab_monthly">Tháng / Năm</button>
+                        </div>
+                    </div>
+                    <div class="chart-stage" id="traffic-chart-stage">
+                        <div class="empty-note" data-i18n="loading">Đang tải...</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 data-i18n="features_rank_title">Tính năng dùng nhiều</h2>
+                            <p class="muted-note" data-i18n="features_rank_sub">Tổng hợp trong 7 ngày gần nhất</p>
+                        </div>
+                    </div>
+                    <div class="feature-bars" id="feature-bars"></div>
+                    <div class="env-section">
+                        <div class="env-label" data-i18n="versions_title">Phiên bản &amp; Trình duyệt</div>
+                        <div class="chips-row" id="env-chips"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- LEADERBOARD + 7-DAY LOGS -->
+            <section class="split-bottom">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 data-i18n="lb_heading">Top 5 Chuỗi ngày sử dụng</h2>
+                            <p class="muted-note" data-i18n="lb_subheading">Tính theo ngày liên tiếp, ẩn nếu người dùng chọn ẩn danh</p>
+                        </div>
+                    </div>
+                    <div class="lb-list" id="leaderboard-list"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 data-i18n="logs_heading">Nhật ký 7 ngày</h2>
+                            <p class="muted-note" data-i18n="logs_subheading">Tự động xoay vòng xóa log cũ quá 7 ngày</p>
+                        </div>
+                        <div class="filter-group" id="log-filters">
+                            <button type="button" class="pill active" data-log-filter="all" data-i18n="filter_all">Tất cả</button>
+                            <button type="button" class="pill" data-log-filter="toggle_on" data-i18n="filter_on">Bật</button>
+                            <button type="button" class="pill" data-log-filter="toggle_off" data-i18n="filter_off">Tắt</button>
+                            <button type="button" class="pill" data-log-filter="action" data-i18n="filter_action">Thao tác</button>
+                        </div>
+                    </div>
+                    <div class="logs-list" id="logs-list"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <span>YouTube Customizer · <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
+            <div class="footer-links">
+                <a href="./" data-i18n="nav_home">Trang chủ</a>
+                <a href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="./api/stats" target="_blank" rel="noopener noreferrer">/api/stats</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+</body>
+</html>

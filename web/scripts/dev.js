@@ -47,8 +47,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     let relPath = reqUrl.pathname === '/' ? 'index.html' : reqUrl.pathname.replace(/^\/+/, '');
+    if (relPath === 'stats') relPath = 'stats.html';
     const safePath = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
     let filePath = path.join(distDir, safePath);
+    if (!fs.existsSync(filePath) && fs.existsSync(`${filePath}.html`)) {
+        filePath = `${filePath}.html`;
+    }
     if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
         filePath = path.join(distDir, 'index.html');
     }

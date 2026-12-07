@@ -66,14 +66,21 @@ async function buildWeb() {
         })
     ]);
 
-    let html = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
+    let appVersion = '';
     try {
         const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-        if (pkg.version) {
-            html = html.replace(/id="nav-version-badge">v[^<]+</, `id="nav-version-badge">v${pkg.version}<`);
-        }
+        if (pkg.version) appVersion = pkg.version;
     } catch (e) {}
-    fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
+
+    for (const htmlFile of ['index.html', 'stats.html']) {
+        const srcHtmlPath = path.join(webDir, htmlFile);
+        if (!fs.existsSync(srcHtmlPath)) continue;
+        let html = fs.readFileSync(srcHtmlPath, 'utf8');
+        if (appVersion) {
+            html = html.replace(/id="nav-version-badge">v[^<]+</, `id="nav-version-badge">v${appVersion}<`);
+        }
+        fs.writeFileSync(path.join(distDir, htmlFile), html, 'utf8');
+    }
 
     const assetsSrcDir = path.join(webDir, 'assets');
     const assetsDistDir = path.join(distDir, 'assets');
