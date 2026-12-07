@@ -1,3 +1,7 @@
+## v3.9.81 — 07/12/2026 23:23
+
+- **[9f8dc40](https://github.com/huyvu2512/youtube-customizer/commit/9f8dc40ce04cd3fc95f0b680adf2f31916b4536c)** Co giãn phụ đề 60fps và giữ tiến độ Danmaku khi zoom.
+
 ## v3.9.80 — 07/12/2026 22:58
 
 - **[7758d42](https://github.com/huyvu2512/youtube-customizer/commit/7758d423d5c523e92feda5f7892a0bdce5354e9a)** Gọn hóa hàng nạp file phụ đề thành 1 dòng.
