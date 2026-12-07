@@ -36,16 +36,6 @@ function loadEnvConfig() {
     };
 }
 
-function copyDirAssets(srcAssetsDir, destAssetsDir) {
-    if (!fs.existsSync(srcAssetsDir)) return;
-    fs.mkdirSync(destAssetsDir, { recursive: true });
-    for (const file of fs.readdirSync(srcAssetsDir)) {
-        if (/\.(png|jpg|jpeg|webp|svg)$/i.test(file)) {
-            fs.copyFileSync(path.join(srcAssetsDir, file), path.join(destAssetsDir, file));
-        }
-    }
-}
-
 async function buildWeb() {
     const esbuild = await import('esbuild');
     const fb = loadEnvConfig();
@@ -89,10 +79,6 @@ async function buildWeb() {
     if (fs.existsSync(favSrc)) {
         fs.copyFileSync(favSrc, path.join(distDir, 'favicon.svg'));
     }
-
-    const rootAssets = path.join(rootDir, 'assets');
-    const localAssets = path.join(webDir, 'public', 'assets');
-    copyDirAssets(fs.existsSync(rootAssets) ? rootAssets : localAssets, path.join(distDir, 'assets'));
 
     const jsSize = (fs.statSync(path.join(distDir, 'app.js')).size / 1024).toFixed(1);
     const cssSize = (fs.statSync(path.join(distDir, 'app.css')).size / 1024).toFixed(1);
