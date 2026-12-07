@@ -1338,16 +1338,11 @@ html:not([dark]) .ytc-sub-stop-btn {
     pointer-events: none !important;
     user-select: none;
 }
-.ytc-sub-dropdown-trigger {
-    width: 100%;
-    max-width: none !important;
-    justify-content: space-between !important;
-    padding: 6px 10px !important;
-}
-.ytc-sub-dropdown-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.ytc-sub-select.ytc-sub-select-single {
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: default;
+    opacity: 0.88;
 }
 .ytc-sub-status:empty {
     display: none;
