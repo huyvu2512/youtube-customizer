@@ -1,3 +1,7 @@
+## v3.9.70 — 07/12/2026 16:16
+
+- **[bbeaef5](https://github.com/huyvu2512/youtube-customizer/commit/bbeaef5c2e27c230ce32027823fff471170db9e9)** Sửa trễ lồng tiếng TTS (gộp prefetch 5 câu, đọc sớm 250ms, tự bắt kịp & tua tức thì) và luôn dịch trọn từ `00:00`.
+
 ## v3.9.69 — 07/12/2026 16:11
 
 - **[394852e](https://github.com/huyvu2512/youtube-customizer/commit/394852ea51f503c72ff0be6f8b74d88f8fbbe65e)** Thêm icon quả địa cầu cho `Ngôn ngữ` và đổi tiêu đề `Cấu hình API` (đủ 20 ngôn ngữ).
