@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.55
-// @description  YouTube Customizer v3.9.55 — Sửa dứt điểm lỗi tua Live Chat cũ bị lẫn/đè tin nhắn mốc đầu video và trùng luồng iframe.
+// @version      3.9.56
+// @description  YouTube Customizer v3.9.56 — Tự động đồng bộ nạp tin nhắn ngay khi bấm mở khung Live Chat Replay gốc từ icon player.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.56 — Tự đồng bộ nạp tin nhắn khi bấm icon mở khung Live Chat Replay gốc bị trống.
  * v3.9.55 — Dùng playerSeekContinuationData, lọc tin 0s và chặn trùng luồng khi tua Live cũ.
  * v3.9.54 — Không ẩn bài đăng cộng đồng khi xem tab Bài đăng (/posts, /community) của kênh.
  * v3.9.53 — Thêm Tab Phụ đề dịch trọn bộ vượt giới hạn 6h, dịch Live và lồng tiếng TTS.
@@ -23,7 +24,6 @@
  * v3.9.49 — Mở lại Live Chat Replay khi khung gốc đóng và cân đối chữ Chỉ Âm Thanh.
  * v3.9.48 — Tự tắt Live Chat Replay chuẩn khi vào video và làm mới chat theo mốc tua.
  * v3.9.47 — Khóa chat live cũ, dọn lag phát lại, vạch vàng SponsorBlock và nạp 2K đúng 0s.
- * v3.9.46 — Sửa nhảy đầu Live DVR, chạy ngầm Chat Replay, xóa khoảng đen và tự F5 khi cập nhật.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, SUBTITLES_TAB_SVG, TTS_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.55";
+      APP_VERSION = "3.9.56";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -8557,6 +8557,42 @@
   }
   function observeFullscreenChatPanels() {
   }
+  function scheduleNativeReplayChatHydrationNudge() {
+    if (!hasLiveChatReplaySupport()) return;
+    const nudgeOnce = (allowMenuReload) => {
+      const video = document.querySelector("#movie_player:not(#inline-preview-player) video");
+      const currentTime = video?.currentTime || 0;
+      const nativeFrame = document.querySelector(
+        "#panels-full-bleed-container iframe#chatframe:not(#ytc-bg-live-chat), iframe#chatframe:not(#ytc-bg-live-chat), ytd-live-chat-frame iframe:not(#ytc-bg-live-chat)"
+      );
+      if (!nativeFrame || !nativeFrame.contentWindow) return;
+      try {
+        const doc = nativeFrame.contentDocument || nativeFrame.contentWindow.document;
+        if (doc?.querySelector("yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-membership-item-renderer")) {
+          return;
+        }
+      } catch (e) {
+      }
+      if (currentTime > 0) {
+        try {
+          nativeFrame.contentWindow.postMessage({ "yt-player-video-progress": currentTime }, "*");
+        } catch (e) {
+        }
+      }
+      if (allowMenuReload) {
+        try {
+          nativeFrame.contentWindow.postMessage({
+            type: "YTC_NUDGE_NATIVE_REPLAY_HYDRATE",
+            currentTime
+          }, "*");
+        } catch (e) {
+        }
+      }
+    };
+    scheduleSessionTimeout(() => nudgeOnce(false), 600);
+    scheduleSessionTimeout(() => nudgeOnce(true), 1300);
+    scheduleSessionTimeout(() => nudgeOnce(true), 2400);
+  }
   function setupChatToggleListeners() {
     if (chatToggleListenersBound) return;
     chatToggleListenersBound = true;
@@ -8574,6 +8610,7 @@
         );
         if (clickedQuickChat) {
           setUserManuallyOpenedChat(true);
+          scheduleNativeReplayChatHydrationNudge();
         }
       }
       const inChatArea = e.target.closest(
@@ -8603,6 +8640,7 @@
         }
         setNativeChatHiddenState(false);
         syncReplayNativeChatPresentation();
+        scheduleNativeReplayChatHydrationNudge();
       }
       const isFs = !!(document.fullscreenElement || document.querySelector("#movie_player.ytp-fullscreen"));
       if (isFs) {
@@ -9361,6 +9399,22 @@
       if (e.data && e.data.type === "YTC_REQUEST_EXISTING_MSGS") {
         const items = document.querySelector("yt-live-chat-item-list-renderer #items, #items.yt-live-chat-item-list-renderer, #item-scroller #items, #chat #items, #items") || document;
         if (items) sendExisting(items);
+      }
+      if (e.data && e.data.type === "YTC_NUDGE_NATIVE_REPLAY_HYDRATE") {
+        if (isBgFrame) return;
+        const hasAnyMsg = !!document.querySelector(
+          "yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-membership-item-renderer, yt-live-chat-paid-sticker-renderer"
+        );
+        if (hasAnyMsg) return;
+        const activeItem = document.querySelector(
+          '#view-selector a[aria-selected="true"], yt-dropdown-menu a[aria-selected="true"], tp-yt-paper-listbox a[aria-selected="true"], #view-selector tp-yt-paper-item[aria-selected="true"], #view-selector tp-yt-paper-listbox a'
+        );
+        if (activeItem) {
+          try {
+            activeItem.click();
+          } catch (err) {
+          }
+        }
       }
       if (e.data && e.data.type === "YTC_CLOSE_NATIVE_CHAT") {
         if (isReplayKeepAliveActive()) return;

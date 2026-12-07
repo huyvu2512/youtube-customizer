@@ -738,6 +738,49 @@ export function syncNativeChatFullscreenState() {
 export function observePlayerChatState() {}
 export function observeFullscreenChatPanels() {}
 
+function scheduleNativeReplayChatHydrationNudge() {
+    if (!hasLiveChatReplaySupport()) return;
+    const nudgeOnce = (allowMenuReload) => {
+        const video = document.querySelector('#movie_player:not(#inline-preview-player) video');
+        const currentTime = video?.currentTime || 0;
+        const nativeFrame = document.querySelector(
+            '#panels-full-bleed-container iframe#chatframe:not(#ytc-bg-live-chat), ' +
+            'iframe#chatframe:not(#ytc-bg-live-chat), ' +
+            'ytd-live-chat-frame iframe:not(#ytc-bg-live-chat)'
+        );
+        if (!nativeFrame || !nativeFrame.contentWindow) return;
+
+        // Nếu khung chat gốc đã có tin nhắn rồi thì dừng ngay
+        try {
+            const doc = nativeFrame.contentDocument || nativeFrame.contentWindow.document;
+            if (doc?.querySelector('yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-membership-item-renderer')) {
+                return;
+            }
+        } catch (e) {}
+
+        // Bước 1: Gửi lại mốc thời gian video chuẩn của YouTube cho iframe chat replay
+        if (currentTime > 0) {
+            try {
+                nativeFrame.contentWindow.postMessage({ 'yt-player-video-progress': currentTime }, '*');
+            } catch (e) {}
+        }
+
+        // Bước 2 (nếu sau ~1.3s vẫn trắng): kích hoạt reload lại mục "Phát lại các tin nhắn hàng đầu" đang chọn trong iframe
+        if (allowMenuReload) {
+            try {
+                nativeFrame.contentWindow.postMessage({
+                    type: 'YTC_NUDGE_NATIVE_REPLAY_HYDRATE',
+                    currentTime
+                }, '*');
+            } catch (e) {}
+        }
+    };
+
+    scheduleSessionTimeout(() => nudgeOnce(false), 600);
+    scheduleSessionTimeout(() => nudgeOnce(true), 1300);
+    scheduleSessionTimeout(() => nudgeOnce(true), 2400);
+}
+
 let chatToggleListenersBound = false;
 export function setupChatToggleListeners() {
     if (chatToggleListenersBound) return;
@@ -761,6 +804,7 @@ export function setupChatToggleListeners() {
             );
             if (clickedQuickChat) {
                 setUserManuallyOpenedChat(true);
+                scheduleNativeReplayChatHydrationNudge();
             }
         }
 
@@ -804,6 +848,7 @@ export function setupChatToggleListeners() {
             }
             setNativeChatHiddenState(false);
             syncReplayNativeChatPresentation();
+            scheduleNativeReplayChatHydrationNudge();
         }
 
         // Chỉ đồng bộ lại khi đang ở Fullscreen (có debounce 1 lần duy nhất)
@@ -1693,6 +1738,23 @@ export function initIframeChatSender() {
         if (e.data && e.data.type === 'YTC_REQUEST_EXISTING_MSGS') {
             const items = document.querySelector('yt-live-chat-item-list-renderer #items, #items.yt-live-chat-item-list-renderer, #item-scroller #items, #chat #items, #items') || document;
             if (items) sendExisting(items);
+        }
+        if (e.data && e.data.type === 'YTC_NUDGE_NATIVE_REPLAY_HYDRATE') {
+            if (isBgFrame) return;
+            const hasAnyMsg = !!document.querySelector(
+                'yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-membership-item-renderer, yt-live-chat-paid-sticker-renderer'
+            );
+            if (hasAnyMsg) return;
+            const activeItem = document.querySelector(
+                '#view-selector a[aria-selected="true"], ' +
+                'yt-dropdown-menu a[aria-selected="true"], ' +
+                'tp-yt-paper-listbox a[aria-selected="true"], ' +
+                '#view-selector tp-yt-paper-item[aria-selected="true"], ' +
+                '#view-selector tp-yt-paper-listbox a'
+            );
+            if (activeItem) {
+                try { activeItem.click(); } catch (err) {}
+            }
         }
         if (e.data && e.data.type === 'YTC_CLOSE_NATIVE_CHAT') {
             if (isReplayKeepAliveActive()) return;
