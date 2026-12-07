@@ -1,3 +1,7 @@
+## v3.9.77 — 07/12/2026 17:51
+
+- **[3691c92](https://github.com/huyvu2512/youtube-customizer/commit/3691c92960e963db640806b48ad8b18be80ec3c6)** Tốc độ đọc thích ứng tối đa +0.5 câu sau, nhân setting.
+
 ## v3.9.76 — 07/12/2026 17:40
 
 - **[0910c0b](https://github.com/huyvu2512/youtube-customizer/commit/0910c0bcb6a05be40c7fe967062751fcaee7c0a5)** Làm mờ Kiểu hiển thị & Lồng tiếng, lọc giọng theo CC.
