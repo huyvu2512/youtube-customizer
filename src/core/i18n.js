@@ -2039,6 +2039,47 @@ for (const [langCode, entries] of Object.entries(EXTRA_I18N)) {
     }
 }
 
+const SUB_FILE_I18N = {
+    vi: {
+        sub_file_drop: 'Kéo thả hoặc chọn file phụ đề',
+        sub_file_hint: 'Hỗ trợ .srt, .vtt, .ass, .ssa, .sbv, .sub, .lrc, .ttml, .xml, .json, .txt',
+        sub_file_cues: 'câu',
+        sub_file_invalid: 'File phụ đề trống hoặc sai định dạng',
+        sub_file_replay: 'Phát lại file phụ đề'
+    },
+    en: {
+        sub_file_drop: 'Drop or pick a subtitle file',
+        sub_file_hint: 'Supports .srt, .vtt, .ass, .ssa, .sbv, .sub, .lrc, .ttml, .xml, .json, .txt',
+        sub_file_cues: 'cues',
+        sub_file_invalid: 'Empty or unsupported subtitle file',
+        sub_file_replay: 'Play subtitle file'
+    },
+    ja: { sub_file_drop: '字幕ファイルをドロップまたは選択', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT 対応', sub_file_cues: '行', sub_file_invalid: '空または未対応の字幕ファイルです', sub_file_replay: '字幕ファイルを再生' },
+    ko: { sub_file_drop: '자막 파일을 드래그하거나 선택', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT 지원', sub_file_cues: '줄', sub_file_invalid: '비어 있거나 지원하지 않는 자막 파일', sub_file_replay: '자막 파일 재생' },
+    'zh-CN': { sub_file_drop: '拖放或选择字幕文件', sub_file_hint: '支持 SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: '条', sub_file_invalid: '字幕文件为空或格式不支持', sub_file_replay: '播放字幕文件' },
+    'zh-TW': { sub_file_drop: '拖放或選擇字幕檔案', sub_file_hint: '支援 SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: '則', sub_file_invalid: '字幕檔案為空或格式不支援', sub_file_replay: '播放字幕檔案' },
+    es: { sub_file_drop: 'Arrastra o elige un archivo de subtítulos', sub_file_hint: 'Soporta SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'líneas', sub_file_invalid: 'Archivo vacío o formato no compatible', sub_file_replay: 'Reproducir subtítulos' },
+    fr: { sub_file_drop: 'Déposez ou choisissez un fichier de sous-titres', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'lignes', sub_file_invalid: 'Fichier vide ou format non pris en charge', sub_file_replay: 'Lire le fichier' },
+    de: { sub_file_drop: 'Untertiteldatei ablegen oder wählen', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'Zeilen', sub_file_invalid: 'Leere oder nicht unterstützte Untertiteldatei', sub_file_replay: 'Datei abspielen' },
+    ru: { sub_file_drop: 'Перетащите или выберите файл субтитров', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'строк', sub_file_invalid: 'Пустой файл или неподдерживаемый формат', sub_file_replay: 'Воспроизвести файл' },
+    pt: { sub_file_drop: 'Arraste ou escolha um arquivo de legenda', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'linhas', sub_file_invalid: 'Arquivo vazio ou formato inválido', sub_file_replay: 'Reproduzir legenda' },
+    it: { sub_file_drop: 'Trascina o scegli un file di sottotitoli', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'righe', sub_file_invalid: 'File vuoto o formato non supportato', sub_file_replay: 'Riproduci file' },
+    id: { sub_file_drop: 'Seret atau pilih file subtitle', sub_file_hint: 'Dukung SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'baris', sub_file_invalid: 'File kosong atau format tidak didukung', sub_file_replay: 'Putar file subtitle' },
+    th: { sub_file_drop: 'ลากวางหรือเลือกไฟล์คำบรรยาย', sub_file_hint: 'รองรับ SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'บรรทัด', sub_file_invalid: 'ไฟล์ว่างเปล่าหรือไม่รองรับรูปแบบนี้', sub_file_replay: 'เล่นไฟล์คำบรรยาย' },
+    hi: { sub_file_drop: 'सबटाइटल फ़ाइल छोड़ें या चुनें', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT समर्थित', sub_file_cues: 'पंक्तियाँ', sub_file_invalid: 'खाली या असमर्थित सबटाइटल फ़ाइल', sub_file_replay: 'सबटाइटल फ़ाइल चलाएं' },
+    ar: { sub_file_drop: 'اسحب أو اختر ملف الترجمة', sub_file_hint: 'يدعم SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'سطر', sub_file_invalid: 'ملف فارغ أو تنسيق غير مدعوم', sub_file_replay: 'تشغيل ملف الترجمة' },
+    tr: { sub_file_drop: 'Altyazı dosyasını sürükleyin veya seçin', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'satır', sub_file_invalid: 'Boş veya desteklenmeyen altyazı dosyası', sub_file_replay: 'Dosyayı oynat' },
+    pl: { sub_file_drop: 'Upuść lub wybierz plik napisów', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'linii', sub_file_invalid: 'Pusty lub nieobsługiwany plik napisów', sub_file_replay: 'Odtwórz plik' },
+    nl: { sub_file_drop: 'Sleep of kies een ondertitelbestand', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'regels', sub_file_invalid: 'Leeg of niet-ondersteund ondertitelbestand', sub_file_replay: 'Bestand afspelen' },
+    tl: { sub_file_drop: 'I-drop o pumili ng subtitle file', sub_file_hint: 'SRT, VTT, ASS, SSA, SBV, SUB, LRC, TTML, XML, JSON, TXT', sub_file_cues: 'linya', sub_file_invalid: 'Walang laman o hindi suportadong file', sub_file_replay: 'I-play ang subtitle file' }
+};
+
+for (const [langCode, entries] of Object.entries(SUB_FILE_I18N)) {
+    if (TRANSLATIONS[langCode]) {
+        Object.assign(TRANSLATIONS[langCode], entries);
+    }
+}
+
 /**
  * Lấy mã ngôn ngữ hiện tại của script
  */

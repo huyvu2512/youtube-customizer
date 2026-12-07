@@ -1366,33 +1366,145 @@ html:not([dark]) .ytc-sub-stop-btn {
     position: absolute !important;
     inset: 0 !important;
     pointer-events: none !important;
-    z-index: 35 !important;
+    z-index: 41 !important;
 }
 .ytc-sub-overlay .ytc-sub-window {
     position: absolute !important;
     left: 50% !important;
-    bottom: 9% !important;
     transform: translateX(-50%) !important;
     width: max-content !important;
-    max-width: 86% !important;
+    max-width: 92% !important;
     text-align: center !important;
     pointer-events: none !important;
     overflow: visible !important;
-    margin: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    cursor: default !important;
 }
 .ytc-sub-overlay .ytc-sub-seg {
-    padding: 0.1em 0.38em !important;
-    border-radius: 4px !important;
-    line-height: 1.35 !important;
+    border-radius: 0 !important;
 }
 .ytc-sub-overlay .ytc-sub-orig-line {
-    margin-bottom: 4px !important;
+    margin-bottom: 1px !important;
 }
 
-/* Khi đang hiển thị phụ đề dịch chuẩn YouTube: ẩn dòng gốc YouTube, giữ nguyên overlay phụ đề dịch trong #movie_player */
+/* Khi đang hiển thị phụ đề dịch: ẩn trực quan phụ đề gốc, giữ layout để đọc live style theo cài đặt YouTube */
 #movie_player.ytc-sub-override-native .ytp-caption-window-container:not(.ytc-sub-overlay),
 #movie_player .ytp-caption-window-container.ytc-sub-override-native:not(.ytc-sub-overlay) .caption-window:not(.ytc-sub-window) {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* Khu vực kéo-thả / nạp file phụ đề ngoài */
+.ytc-sub-dropzone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    margin-top: 4px;
+    border-radius: 9px;
+    border: 1px dashed rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.03);
+    color: #ccc;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    user-select: none;
+}
+.ytc-sub-dropzone:hover,
+.ytc-sub-dropzone.is-dragover {
+    border-color: #3ea6ff;
+    background: rgba(62, 166, 255, 0.1);
+    color: #fff;
+}
+.ytc-sub-dropzone.has-file {
+    border-style: solid;
+    border-color: rgba(62, 166, 255, 0.45);
+    background: rgba(62, 166, 255, 0.08);
+    color: #f1f1f1;
+}
+.ytc-sub-dropzone.is-error {
+    border-color: rgba(229, 57, 53, 0.7);
+    background: rgba(229, 57, 53, 0.08);
+}
+.ytc-sub-dropzone.ytc-disabled {
+    opacity: 0.42;
+    pointer-events: none;
+}
+.ytc-sub-drop-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+.ytc-sub-drop-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+.ytc-sub-drop-title {
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ytc-sub-drop-sub {
+    font-size: 10.5px;
+    color: #8e8e8e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ytc-sub-drop-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.ytc-sub-file-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.07);
+    color: #f1f1f1;
+    font-size: 11px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.ytc-sub-file-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+.ytc-sub-file-input {
     display: none !important;
+}
+html:not([dark]) .ytc-sub-dropzone {
+    border-color: rgba(0, 0, 0, 0.2);
+    background: rgba(0, 0, 0, 0.025);
+    color: #444;
+}
+html:not([dark]) .ytc-sub-dropzone:hover,
+html:not([dark]) .ytc-sub-dropzone.is-dragover {
+    border-color: #065fd4;
+    background: rgba(6, 95, 212, 0.08);
+    color: #0f0f0f;
+}
+html:not([dark]) .ytc-sub-dropzone.has-file {
+    border-color: rgba(6, 95, 212, 0.4);
+    background: rgba(6, 95, 212, 0.06);
+    color: #0f0f0f;
+}
+html:not([dark]) .ytc-sub-file-btn {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.05);
+    color: #0f0f0f;
 }
 
 /* ==========================================================================

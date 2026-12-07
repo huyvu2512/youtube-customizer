@@ -49,7 +49,8 @@ import {
     GLOBE_SVG,
     AMBIENT_LIGHT_SVG,
     SUBTITLES_TAB_SVG,
-    KEY_SVG
+    KEY_SVG,
+    UPLOAD_FILE_SVG
 } from '../core/constants.js';
 import { SUPPORTED_LANGUAGES, getLanguageInfo, t } from '../core/i18n.js';
 import { syncPanelState } from './sync.js';
@@ -66,8 +67,12 @@ import {
     onSubtitleStatusChange,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
-    refreshSubtitleDisplay
+    refreshSubtitleDisplay,
+    loadExternalSubtitleFile,
+    replayExternalSubtitleFile,
+    clearExternalSubtitleFile
 } from '../subtitles/subtitleEngine.js';
+import { SUPPORTED_SUBTITLE_EXTENSIONS, decodeSubtitleBuffer } from '../subtitles/subtitleParser.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
 
 export function updatePanelLanguage(targetPanel) {
@@ -109,6 +114,8 @@ export function updatePanelLanguage(targetPanel) {
 }
 
 let selectedSubSourceKey = '';
+let subFileDropError = '';
+let subFileErrTimer = null;
 
 const FLOATING_MENU_IDS = [
     'ytc-lang-menu',
@@ -185,7 +192,9 @@ export function syncSubtitlesTabUI(targetPanel) {
     const stopBtn = panel.querySelector('#ytc-sub-stop-btn');
     const status = getSubtitleStatus();
     const capState = getSubtitleCapabilityState();
-    const subSupported = capState === 'native' || capState === 'speech';
+    const extFile = status.externalFile;
+    const onWatchPage = capState !== 'unavailable';
+    const subSupported = Boolean(extFile || capState === 'native' || capState === 'speech');
     const displayModeEnabled = Boolean(status.isActive);
     const modeRow = panel.querySelector('#ytc-row-sub-mode');
 
@@ -199,70 +208,56 @@ export function syncSubtitlesTabUI(targetPanel) {
         });
     }
 
-    // 1. Nạp danh sách phụ đề gốc (hoặc danh sách Ngôn ngữ nói trực tiếp nếu video/live không có CC và trình duyệt >= Chrome 135)
+    // 1. Nạp danh sách phụ đề gốc (file phụ đề ngoài, track YouTube, hoặc danh sách Ngôn ngữ nói trực tiếp Chrome 135+)
     const tracks = getAvailableCaptionTracks();
+    const sourceOptions = [];
+    if (extFile) {
+        sourceOptions.push({ key: extFile.key, label: `📄 ${extFile.name}` });
+    }
+    if (tracks.length > 0) {
+        for (const tr of tracks) {
+            sourceOptions.push({ key: tr.key, label: tr.name });
+        }
+    } else if (capState === 'speech') {
+        for (const sc of getLiveSpeechLanguageChoices()) {
+            sourceOptions.push({ key: sc.key, label: `🎙️ ${sc.label}` });
+        }
+    }
+
     const sourceMenu = ensureFloatingSubMenu('ytc-sub-source-menu');
     sourceMenu.replaceChildren();
-    if (tracks.length === 0) {
-        if (capState === 'speech') {
-            const speechChoices = getLiveSpeechLanguageChoices();
-            if (!selectedSubSourceKey || !speechChoices.some(c => c.key === selectedSubSourceKey)) {
-                selectedSubSourceKey = (status.sourceKey && speechChoices.some(c => c.key === status.sourceKey))
-                    ? status.sourceKey
-                    : speechChoices[0].key;
-            }
-            const activeSpeech = speechChoices.find(c => c.key === selectedSubSourceKey) || speechChoices[0];
-            if (sourceLabel) sourceLabel.textContent = `🎙️ ${activeSpeech.label}`;
-            if (sourceTrigger) {
-                sourceTrigger.disabled = false;
-                sourceTrigger.classList.remove('ytc-dropdown-single');
-            }
-            for (const sc of speechChoices) {
-                const item = document.createElement('div');
-                item.className = `ytc-dropdown-item${sc.key === selectedSubSourceKey ? ' active' : ''}`;
-                item.setAttribute('data-value', sc.key);
-                item.textContent = `🎙️ ${sc.label}`;
-                item.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    selectedSubSourceKey = sc.key;
-                    closeAllFloatingMenus();
-                    syncSubtitlesTabUI(panel);
-                });
-                sourceMenu.appendChild(item);
-            }
-        } else {
-            selectedSubSourceKey = '';
-            if (sourceLabel) {
-                sourceLabel.textContent = capState === 'browser_unsupported'
-                    ? t('sub_speech_unsupported')
-                    : t('sub_no_tracks');
-            }
-            if (sourceTrigger) {
-                sourceTrigger.disabled = true;
-                sourceTrigger.classList.add('ytc-dropdown-single');
-            }
+    if (sourceOptions.length === 0) {
+        selectedSubSourceKey = '';
+        if (sourceLabel) {
+            sourceLabel.textContent = capState === 'browser_unsupported'
+                ? t('sub_speech_unsupported')
+                : t('sub_no_tracks');
+        }
+        if (sourceTrigger) {
+            sourceTrigger.disabled = true;
+            sourceTrigger.classList.add('ytc-dropdown-single');
         }
     } else {
-        if (!selectedSubSourceKey || !tracks.some(tr => tr.key === selectedSubSourceKey)) {
-            selectedSubSourceKey = (status.sourceKey && tracks.some(tr => tr.key === status.sourceKey))
+        if (!selectedSubSourceKey || !sourceOptions.some(opt => opt.key === selectedSubSourceKey)) {
+            selectedSubSourceKey = (status.sourceKey && sourceOptions.some(opt => opt.key === status.sourceKey))
                 ? status.sourceKey
-                : tracks[0].key;
+                : sourceOptions[0].key;
         }
-        const activeTrack = tracks.find(tr => tr.key === selectedSubSourceKey) || tracks[0];
-        if (sourceLabel) sourceLabel.textContent = activeTrack.name;
-        const isSingleSource = tracks.length <= 1;
+        const activeOption = sourceOptions.find(opt => opt.key === selectedSubSourceKey) || sourceOptions[0];
+        if (sourceLabel) sourceLabel.textContent = activeOption.label;
+        const isSingleSource = sourceOptions.length <= 1;
         if (sourceTrigger) {
             sourceTrigger.disabled = !subSupported || isSingleSource;
             sourceTrigger.classList.toggle('ytc-dropdown-single', isSingleSource);
         }
-        for (const tr of tracks) {
+        for (const opt of sourceOptions) {
             const item = document.createElement('div');
-            item.className = `ytc-dropdown-item${tr.key === selectedSubSourceKey ? ' active' : ''}`;
-            item.setAttribute('data-value', tr.key);
-            item.textContent = tr.name;
+            item.className = `ytc-dropdown-item${opt.key === selectedSubSourceKey ? ' active' : ''}`;
+            item.setAttribute('data-value', opt.key);
+            item.textContent = opt.label;
             item.addEventListener('click', (e) => {
                 e.stopPropagation();
-                selectedSubSourceKey = tr.key;
+                selectedSubSourceKey = opt.key;
                 closeAllFloatingMenus();
                 syncSubtitlesTabUI(panel);
             });
@@ -306,9 +301,10 @@ export function syncSubtitlesTabUI(targetPanel) {
 
     // 3. Gộp trạng thái & tiến độ trực tiếp vào nút Dịch toàn bộ (đổi ngôn ngữ -> quay về nút xanh dương để bấm lại)
     const isBusy = status.status === 'fetching' || status.status === 'translating';
+    const isExtSelected = Boolean(extFile && selectedSubSourceKey === extFile.key);
     const currentEffectiveTarget = resolvedTarget;
     const isSameSelectionAsTranslated =
-        (status.status === 'ready' && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || status.sourceKey === selectedSubSourceKey)) ||
+        (status.status === 'ready' && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || status.sourceKey === selectedSubSourceKey) && (!isExtSelected || extFile.isTranslated)) ||
         (status.status === 'live' && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || !status.sourceKey || status.sourceKey === selectedSubSourceKey));
 
     if (translateBtn) {
@@ -331,7 +327,7 @@ export function syncSubtitlesTabUI(targetPanel) {
             translateBtn.classList.add('is-error');
             translateBtn.textContent = t('sub_status_error');
         } else {
-            const baseBtnText = capState === 'speech' ? t('sub_btn_live_listen') : t('sub_btn_translate');
+            const baseBtnText = (capState === 'speech' && !isExtSelected) ? t('sub_btn_live_listen') : t('sub_btn_translate');
             translateBtn.textContent = isAiConfigured(currentConfig)
                 ? `${baseBtnText} (AI)`
                 : baseBtnText;
@@ -346,6 +342,29 @@ export function syncSubtitlesTabUI(targetPanel) {
     panel.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
     });
+
+    // 5. Đồng bộ khu vực kéo-thả / nạp file phụ đề ngoài
+    const dropzone = panel.querySelector('#ytc-sub-dropzone');
+    const dropTitle = panel.querySelector('#ytc-sub-drop-title');
+    const dropSub = panel.querySelector('#ytc-sub-drop-sub');
+    const replayBtn = panel.querySelector('#ytc-sub-file-replay');
+    const clearBtn = panel.querySelector('#ytc-sub-file-clear');
+    if (dropzone) {
+        dropzone.classList.toggle('ytc-disabled', !onWatchPage);
+        dropzone.classList.toggle('has-file', Boolean(extFile));
+        dropzone.classList.toggle('is-error', Boolean(!extFile && subFileDropError));
+        if (extFile) {
+            if (dropTitle) dropTitle.textContent = extFile.name;
+            if (dropSub) dropSub.textContent = `${extFile.cueCount} ${t('sub_file_cues')}`;
+            if (replayBtn) replayBtn.classList.toggle('ytc-hidden', Boolean(status.isActive && status.sourceKey === extFile.key));
+            if (clearBtn) clearBtn.classList.remove('ytc-hidden');
+        } else {
+            if (dropTitle) dropTitle.textContent = subFileDropError ? t('sub_file_invalid') : t('sub_file_drop');
+            if (dropSub) dropSub.textContent = subFileDropError || t('sub_file_hint');
+            if (replayBtn) replayBtn.classList.add('ytc-hidden');
+            if (clearBtn) clearBtn.classList.add('ytc-hidden');
+        }
+    }
 }
 
 let menuDismissBound = false;
@@ -843,6 +862,21 @@ export function createSettingsPanel() {
                         <button class="ytc-sub-mode-btn ${currentConfig.subtitleDisplayMode === 'dual' ? 'active' : ''}" data-sub-mode="dual" data-i18n="sub_mode_dual">Song ngữ</button>
                     </div>
                 </div>
+
+                <div class="ytc-sub-dropzone" id="ytc-sub-dropzone" role="button" tabindex="0">
+                    <div class="ytc-sub-drop-main">
+                        ${UPLOAD_FILE_SVG}
+                        <div class="ytc-sub-drop-text">
+                            <span class="ytc-sub-drop-title" id="ytc-sub-drop-title" data-i18n="sub_file_drop">${t('sub_file_drop')}</span>
+                            <span class="ytc-sub-drop-sub" id="ytc-sub-drop-sub" data-i18n="sub_file_hint">${t('sub_file_hint')}</span>
+                        </div>
+                    </div>
+                    <div class="ytc-sub-drop-actions">
+                        <button type="button" class="ytc-sub-file-btn ytc-hidden" id="ytc-sub-file-replay" title="${t('sub_file_replay')}">▶</button>
+                        <button type="button" class="ytc-sub-file-btn ytc-hidden" id="ytc-sub-file-clear" title="${t('sub_btn_stop')}">✕</button>
+                    </div>
+                    <input type="file" class="ytc-sub-file-input" id="ytc-sub-file-input" accept="${SUPPORTED_SUBTITLE_EXTENSIONS.join(',')}">
+                </div>
             </div>
 
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
@@ -1016,6 +1050,106 @@ export function createSettingsPanel() {
                 refreshSubtitleDisplay();
             });
         });
+
+        // Kéo-thả / chọn file phụ đề ngoài
+        const subDropzone = panel.querySelector('#ytc-sub-dropzone');
+        const subFileInput = panel.querySelector('#ytc-sub-file-input');
+        const subFileReplay = panel.querySelector('#ytc-sub-file-replay');
+        const subFileClear = panel.querySelector('#ytc-sub-file-clear');
+
+        const handleExternalSubtitleFile = async (file) => {
+            if (!file) return;
+            try {
+                let rawText = '';
+                if (typeof file.arrayBuffer === 'function') {
+                    const buf = await file.arrayBuffer();
+                    rawText = decodeSubtitleBuffer(buf);
+                } else if (typeof file.text === 'function') {
+                    rawText = await file.text();
+                }
+                const res = loadExternalSubtitleFile(rawText, file.name);
+                if (res.ok) {
+                    subFileDropError = '';
+                    if (subFileErrTimer) { clearTimeout(subFileErrTimer); subFileErrTimer = null; }
+                    selectedSubSourceKey = res.key;
+                    syncSubtitlesTabUI(panel);
+                } else {
+                    subFileDropError = file.name;
+                    syncSubtitlesTabUI(panel);
+                    if (subFileErrTimer) clearTimeout(subFileErrTimer);
+                    subFileErrTimer = setTimeout(() => {
+                        subFileErrTimer = null;
+                        subFileDropError = '';
+                        syncSubtitlesTabUI(panel);
+                    }, 3000);
+                }
+            } catch (e) {
+                subFileDropError = file.name || '';
+                syncSubtitlesTabUI(panel);
+            }
+        };
+
+        if (subDropzone && subFileInput) {
+            subDropzone.addEventListener('click', (e) => {
+                if (e.target?.closest?.('.ytc-sub-file-btn') || e.target === subFileInput) return;
+                e.stopPropagation();
+                if (subDropzone.classList.contains('ytc-disabled')) return;
+                subFileInput.click();
+            });
+            subDropzone.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!subDropzone.classList.contains('ytc-disabled')) subFileInput.click();
+                }
+            });
+            subFileInput.addEventListener('change', (e) => {
+                const file = e.target?.files?.[0];
+                if (file) handleExternalSubtitleFile(file);
+                subFileInput.value = '';
+            });
+            subDropzone.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!subDropzone.classList.contains('ytc-disabled')) subDropzone.classList.add('is-dragover');
+            });
+            subDropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!subDropzone.classList.contains('ytc-disabled')) subDropzone.classList.add('is-dragover');
+            });
+            subDropzone.addEventListener('dragleave', (e) => {
+                e.stopPropagation();
+                if (!subDropzone.contains(e.relatedTarget)) {
+                    subDropzone.classList.remove('is-dragover');
+                }
+            });
+            subDropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                subDropzone.classList.remove('is-dragover');
+                if (subDropzone.classList.contains('ytc-disabled')) return;
+                const file = e.dataTransfer?.files?.[0];
+                if (file) handleExternalSubtitleFile(file);
+            });
+        }
+        if (subFileReplay) {
+            subFileReplay.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (replayExternalSubtitleFile()) {
+                    syncSubtitlesTabUI(panel);
+                }
+            });
+        }
+        if (subFileClear) {
+            subFileClear.addEventListener('click', (e) => {
+                e.stopPropagation();
+                selectedSubSourceKey = '';
+                subFileDropError = '';
+                clearExternalSubtitleFile();
+                syncSubtitlesTabUI(panel);
+            });
+        }
 
         panel.addEventListener('scroll', () => closeAllFloatingMenus(), { passive: true });
 

@@ -14,8 +14,13 @@ import {
     getLiveSpeechCapability,
     hasNativeCaptions,
     getSubtitleCapabilityState,
-    extractSpeechClauseToCommit
+    extractSpeechClauseToCommit,
+    parseSubtitleFile,
+    loadExternalSubtitleFile,
+    replayExternalSubtitleFile,
+    clearExternalSubtitleFile
 } from '../src/subtitles/subtitleEngine.js';
+import { decodeSubtitleBuffer } from '../src/subtitles/subtitleParser.js';
 import { t, SUPPORTED_LANGUAGES } from '../src/core/i18n.js';
 import {
     cleanCaptionNoise,
@@ -365,5 +370,195 @@ test('subtitle error state auto-resets back to idle after brief display timeout'
     } finally {
         stopSubtitleTranslation();
         globalThis.location = prevLoc;
+    }
+});
+
+test('parseSubtitleFile parses SRT, VTT, ASS/SSA, SBV, SUB (MicroDVD & SubViewer), LRC, TTML/DFXP, SMI, JSON3, and TXT timestamps', () => {
+    // 1. SRT with HTML tags & ASS override
+    const srt = '1\n00:00:01,500 --> 00:00:04,250\n<i>{\\an8}Hello</i> <b>world</b>!\n\n2\n00:00:05,000 --> 00:00:07,000\nSecond line\nHere';
+    const srtCues = parseSubtitleFile(srt, 'movie.srt');
+    assert.equal(srtCues.length, 2);
+    assert.deepEqual(srtCues[0], { startMs: 1500, endMs: 4250, origText: 'Hello world!' });
+    assert.equal(srtCues[1].origText, 'Second line Here');
+
+    // 2. WebVTT with NOTE, STYLE, short MM:SS.mmm & settings
+    const vtt = 'WEBVTT\n\nSTYLE\n::cue { color: white; }\n\nNOTE ignore me\n\n01:02.500 --> 01:05.000 align:start\n<v Alice><01:02.600>Hi <c.yellow>there</c>';
+    const vttCues = parseSubtitleFile(vtt, 'clip.vtt');
+    assert.equal(vttCues.length, 1);
+    assert.deepEqual(vttCues[0], { startMs: 62500, endMs: 65000, origText: 'Hi there' });
+
+    // 3. ASS / SSA with dynamic Format order & drawing skip
+    const ass = '[Script Info]\nTitle: Test\n\n[Events]\nFormat: Start, End, Text\nDialogue: 0:00:10.50,0:00:13.25,{\\pos(100,200)}Line 1\\NLine 2\nDialogue: 0:00:14.00,0:00:15.00,{\\p1}m 0 0 l 10 10';
+    const assCues = parseSubtitleFile(ass, 'anime.ass');
+    assert.equal(assCues.length, 1);
+    assert.deepEqual(assCues[0], { startMs: 10500, endMs: 13250, origText: 'Line 1 Line 2' });
+
+    // 4. YouTube .sbv & SubViewer .sub
+    const sbv = '0:00:02.100,0:00:05.400\nFirst SBV\n\n0:00:06.000,0:00:08.000\nSecond SBV';
+    assert.equal(parseSubtitleFile(sbv, 'yt.sbv').length, 2);
+    const subViewer = '[SUBTITLE]\n00:00:01.00,00:00:03.50\nHello[br]SubViewer';
+    assert.deepEqual(parseSubtitleFile(subViewer, 'sv.sub')[0], { startMs: 1000, endMs: 3500, origText: 'Hello SubViewer' });
+
+    // 5. MicroDVD .sub with FPS header
+    const mdvd = '{1}{1}25\n{25}{75}At one to three seconds';
+    assert.deepEqual(parseSubtitleFile(mdvd, 'film.sub')[0], { startMs: 1000, endMs: 3000, origText: 'At one to three seconds' });
+
+    // 6. LRC with offset + dual tags
+    const lrc = '[ti:Song]\n[offset:500]\n[00:10.00][00:30.00]Chorus line\n[00:15.00]Next line';
+    const lrcCues = parseSubtitleFile(lrc, 'song.lrc');
+    assert.equal(lrcCues.length, 3);
+    assert.equal(lrcCues[0].startMs, 10500);
+    assert.equal(lrcCues[0].endMs, 15500);
+
+    // 7. TTML / DFXP (ticks + seconds) & SAMI
+    const ttml = '<tt xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate="10000000"><body><div><p begin="20000000t" end="50000000t">Tick cue</p><p begin="6.5s" dur="2s">Second cue</p></div></body></tt>';
+    const ttmlCues = parseSubtitleFile(ttml, 'stream.ttml');
+    assert.equal(ttmlCues.length, 2);
+    assert.deepEqual(ttmlCues[0], { startMs: 2000, endMs: 5000, origText: 'Tick cue' });
+    assert.deepEqual(ttmlCues[1], { startMs: 6500, endMs: 8500, origText: 'Second cue' });
+
+    const smi = '<SAMI><BODY><SYNC Start=1000><P>Korean sub</P><SYNC Start=4000><P>&nbsp;</P></BODY></SAMI>';
+    assert.deepEqual(parseSubtitleFile(smi, 'drama.smi')[0], { startMs: 1000, endMs: 4000, origText: 'Korean sub' });
+
+    // 8. Generic JSON cue array + TXT YouTube transcript timestamps
+    const jsonArr = JSON.stringify([{ start: 1.5, dur: 2.5, text: 'JSON cue' }]);
+    assert.deepEqual(parseSubtitleFile(jsonArr, 'subs.json')[0], { startMs: 1500, endMs: 4000, origText: 'JSON cue' });
+
+    const txt = '[00:05] Intro line\n01:10 Second topic';
+    const txtCues = parseSubtitleFile(txt, 'transcript.txt');
+    assert.equal(txtCues.length, 2);
+    assert.deepEqual(txtCues[0], { startMs: 5000, endMs: 15000, origText: 'Intro line' });
+    assert.equal(txtCues[1].startMs, 70000);
+
+    // 9. UTF-16LE BOM buffer decoding
+    const text = '1\n00:00:01,000 --> 00:00:02,000\nXin chào';
+    const utf16 = new Uint8Array(2 + text.length * 2);
+    utf16[0] = 0xFF; utf16[1] = 0xFE;
+    for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        utf16[2 + i * 2] = code & 0xFF;
+        utf16[3 + i * 2] = code >> 8;
+    }
+    assert.equal(parseSubtitleFile(decodeSubtitleBuffer(utf16), 'vi.srt')[0].origText, 'Xin chào');
+});
+
+test('external subtitle file loads immediately, renders with exact YouTube rgba() caption setting, and can be translated', async () => {
+    const prevLoc = globalThis.location;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevFetch = globalThis.fetch;
+    const prevStorage = globalThis.localStorage;
+    const prevLang = currentConfig.language;
+
+    const captionContainer = {
+        className: 'ytp-caption-window-container',
+        children: [],
+        style: {},
+        classList: { add() {}, remove() {}, contains: () => false }
+    };
+    const makeEl = (tag) => ({
+        tagName: tag.toUpperCase(),
+        className: '',
+        style: {},
+        textContent: '',
+        children: [],
+        attrs: new Map(),
+        classList: { add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) { this.attrs.set(k, v); },
+        getAttribute(k) { return this.attrs.get(k) || null; },
+        appendChild(child) { this.children.push(child); return child; },
+        replaceChildren(...nodes) { this.children = [...nodes]; },
+        querySelector(sel) {
+            if (sel === '.ytc-sub-overlay') return this.children.find(c => c.className.includes('ytc-sub-overlay')) || null;
+            if (sel === '.ytc-sub-window') return this.children.find(c => c.className.includes('ytc-sub-window')) || null;
+            if (sel === '.captions-text') return this.children.find(c => c.className.includes('captions-text')) || null;
+            return null;
+        },
+        remove() {}
+    });
+
+    const mockVideo = { paused: false, currentTime: 2.0 };
+    const mockPlayer = makeEl('div');
+    mockPlayer.clientHeight = 588;
+    const origQs = mockPlayer.querySelector.bind(mockPlayer);
+    mockPlayer.querySelector = (sel) => (sel.includes('video') ? mockVideo : origQs(sel));
+
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=extSubTest1', pathname: '/watch', search: '?v=extSubTest1' };
+    globalThis.window = { location: globalThis.location };
+    globalThis.document = {
+        createElement: makeEl,
+        querySelector: (sel) => {
+            if (sel.includes('#movie_player') && sel.includes('.ytp-caption-window-container')) return captionContainer;
+            if (sel.includes('#movie_player')) return mockPlayer;
+            return null;
+        },
+        querySelectorAll: () => []
+    };
+    // Simulate YouTube newer caption display setting with 25% black background opacity
+    globalThis.localStorage = {
+        getItem: (key) => (key === 'yt-html5-player-modules::subtitlesModuleData::display-settings'
+            ? JSON.stringify({ data: JSON.stringify({ background: '#080808', backgroundOpacity: 0.25, color: '#ffffff', fontSizeIncrement: 0 }) })
+            : null)
+    };
+    globalThis.fetch = async (url) => {
+        if (String(url).includes('translate.googleapis.com')) {
+            return { ok: true, json: async () => [[['Xin chào từ tệp ngoài']]] };
+        }
+        throw new Error('Unexpected fetch');
+    };
+
+    try {
+        clearExternalSubtitleFile();
+        stopSubtitleTranslation();
+
+        const srt = '1\n00:00:01,000 --> 00:00:05,000\nHello from external file';
+        const res = loadExternalSubtitleFile(srt, 'movie_en.srt');
+        assert.equal(res.ok, true);
+        assert.equal(res.cueCount, 1);
+
+        const statusAfterLoad = getSubtitleStatus();
+        assert.equal(statusAfterLoad.isActive, true);
+        assert.equal(statusAfterLoad.externalFile?.name, 'movie_en.srt');
+        assert.equal(statusAfterLoad.externalFile?.isTranslated, false);
+
+        // Verify rgba(8, 8, 8, 0.25) background (NO element opacity property fading the text!)
+        const overlay = mockPlayer.querySelector('.ytc-sub-overlay');
+        const subWin = overlay?.querySelector('.ytc-sub-window');
+        const seg = subWin?.querySelector('.captions-text')?.children?.[0]?.children?.[0];
+        const segStyleAttr = seg?.getAttribute('style') || '';
+        assert.equal(segStyleAttr.includes('background:rgba(8, 8, 8, 0.25)'), true);
+        assert.equal(/(^|;)opacity\s*:/.test(segStyleAttr), false);
+        assert.equal(seg?.textContent, 'Hello from external file');
+
+        // Translate loaded external file cleanly into Vietnamese
+        const translatedOk = await startFullSubtitleTranslation({ sourceKey: 'file:movie_en.srt', targetLang: 'vi' });
+        assert.equal(translatedOk, true);
+        assert.equal(getSubtitleStatus().externalFile?.isTranslated, true);
+        const segTrans = mockPlayer.querySelector('.ytc-sub-overlay')?.querySelector('.ytc-sub-window')?.querySelector('.captions-text')?.children?.[0]?.children?.[0];
+        assert.equal(segTrans?.textContent, 'Xin chào từ tệp ngoài');
+
+        // Replay untranslated file + clear completely
+        assert.equal(replayExternalSubtitleFile(), true);
+        assert.equal(getSubtitleStatus().externalFile?.isTranslated, false);
+        clearExternalSubtitleFile();
+        assert.equal(getSubtitleStatus().externalFile, null);
+        assert.equal(getSubtitleStatus().isActive, false);
+
+        // Check all 20 languages have sub_file_drop
+        for (const lang of SUPPORTED_LANGUAGES) {
+            if (lang.code === 'auto') continue;
+            currentConfig.language = lang.code;
+            const dropTxt = t('sub_file_drop');
+            assert.equal(Boolean(dropTxt) && dropTxt !== 'sub_file_drop', true, `Missing sub_file_drop in ${lang.code}`);
+        }
+    } finally {
+        clearExternalSubtitleFile();
+        stopSubtitleTranslation();
+        currentConfig.language = prevLang;
+        globalThis.fetch = prevFetch;
+        globalThis.localStorage = prevStorage;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
     }
 });

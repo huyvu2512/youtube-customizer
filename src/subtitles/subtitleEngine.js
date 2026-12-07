@@ -10,6 +10,9 @@ import {
     extractVideoContextPack,
     translateBatchWithAI
 } from './aiClient.js';
+import { parseSubtitleFile } from './subtitleParser.js';
+
+export { parseSubtitleFile };
 
 export const SUBTITLE_TARGET_LANGUAGES = [
     { code: 'auto', label: 'Auto' },
@@ -75,9 +78,9 @@ let liveDomObserver = null;
 let liveDebounceTimer = null;
 let lastLiveRawText = '';
 
-// Chỉ lưu các thuộc tính chữ/màu/nền an toàn của .ytp-caption-segment (KHÔNG bao giờ copy width/left của .caption-window)
-let capturedSegmentStyle = '';
 let errorResetTimer = null;
+let externalSubtitleFile = null;
+let externalSubIsTranslated = false;
 const liveSpeechState = {
     active: false,
     gen: 0,
@@ -126,8 +129,82 @@ export function getSubtitleStatus() {
         cueCount: activeTranslatedCues ? activeTranslatedCues.length : 0,
         sourceKey: activeSourceKey,
         targetLang: activeTargetLang,
-        isActive: !!(activeTranslatedCues?.length || activeStatus === 'live')
+        isActive: !!(activeTranslatedCues?.length || activeStatus === 'live'),
+        externalFile: externalSubtitleFile
+            ? {
+                key: externalSubtitleFile.key,
+                name: externalSubtitleFile.name,
+                cueCount: externalSubtitleFile.cues.length,
+                isTranslated: externalSubIsTranslated
+            }
+            : null
     };
+}
+
+export function getExternalSubtitleInfo() {
+    return externalSubtitleFile
+        ? {
+            key: externalSubtitleFile.key,
+            name: externalSubtitleFile.name,
+            cueCount: externalSubtitleFile.cues.length,
+            isTranslated: externalSubIsTranslated
+        }
+        : null;
+}
+
+export function loadExternalSubtitleFile(rawText, filename = 'subtitle.srt') {
+    const cues = parseSubtitleFile(rawText, filename);
+    if (!cues || cues.length === 0) {
+        return { ok: false, error: 'empty_file', cueCount: 0 };
+    }
+    const vid = getCurrentWatchVideoId();
+    stopSubtitleTranslation();
+    activeVideoId = vid;
+
+    const cleanName = String(filename || 'subtitle.srt').trim() || 'subtitle.srt';
+    const fileKey = `file:${cleanName}`;
+    externalSubtitleFile = { key: fileKey, name: cleanName, cues };
+    externalSubIsTranslated = false;
+
+    const readyCues = cues.map(c => ({ ...c, transText: c.origText }));
+    activeSourceKey = fileKey;
+    activeTargetLang = resolveDefaultTargetLang();
+    activeTranslatedCues = readyCues;
+    activeStatus = 'ready';
+    activeProgress = 100;
+    activeError = '';
+    notifyStatus();
+    startPlaybackSyncLoop();
+    return { ok: true, key: fileKey, name: cleanName, cueCount: readyCues.length };
+}
+
+export function replayExternalSubtitleFile() {
+    if (!externalSubtitleFile || !externalSubtitleFile.cues?.length) return false;
+    const vid = getCurrentWatchVideoId();
+    stopSubtitleTranslation();
+    activeVideoId = vid;
+    activeSourceKey = externalSubtitleFile.key;
+    activeTargetLang = resolveDefaultTargetLang();
+    activeTranslatedCues = externalSubtitleFile.cues.map(c => ({ ...c, transText: c.origText }));
+    externalSubIsTranslated = false;
+    activeStatus = 'ready';
+    activeProgress = 100;
+    activeError = '';
+    notifyStatus();
+    startPlaybackSyncLoop();
+    return true;
+}
+
+export function clearExternalSubtitleFile() {
+    const prevKey = externalSubtitleFile?.key || '';
+    externalSubtitleFile = null;
+    externalSubIsTranslated = false;
+    if (prevKey && activeSourceKey === prevKey) {
+        activeSourceKey = '';
+        stopSubtitleTranslation();
+    } else {
+        notifyStatus();
+    }
 }
 
 export function normalizeLangCode(raw) {
@@ -795,52 +872,182 @@ async function acquireFullTrackCues(videoId, track, signal) {
     return [];
 }
 
-function captureNativeCaptionStyle() {
-    if (typeof document === 'undefined' || typeof window === 'undefined') return;
-    const seg = document.querySelector('#movie_player .ytp-caption-window-container:not(.ytc-sub-overlay) .ytp-caption-segment');
-    if (!seg) return;
-    try {
-        const cs = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(seg) : null;
-        if (cs && cs.fontFamily && cs.fontSize && cs.fontSize !== '0px') {
-            const parts = [
-                'display:inline-block',
-                'white-space:pre-wrap',
-                `font-family:${cs.fontFamily}`,
-                `font-size:${cs.fontSize}`,
-                `color:${cs.color || 'rgb(255,255,255)'}`,
-                `background:${cs.backgroundColor || 'rgba(8,8,8,0.75)'}`
-            ];
-            if (cs.textShadow && cs.textShadow !== 'none') parts.push(`text-shadow:${cs.textShadow}`);
-            capturedSegmentStyle = parts.join(';');
-        }
-    } catch (e) {}
+const CAPTION_NAMED_COLORS = {
+    black: [8, 8, 8],
+    white: [255, 255, 255],
+    yellow: [255, 255, 0],
+    green: [0, 255, 0],
+    cyan: [0, 255, 255],
+    blue: [0, 0, 255],
+    magenta: [255, 0, 255],
+    red: [255, 0, 0]
+};
+
+function colorToRgba(rawColor, alpha = 1) {
+    const a = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1));
+    if (a === 0) return 'rgba(8, 8, 8, 0)';
+    const str = String(rawColor || '').trim();
+    const lower = str.toLowerCase();
+
+    if (CAPTION_NAMED_COLORS[lower]) {
+        const [r, g, b] = CAPTION_NAMED_COLORS[lower];
+        return a >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+    const hex3 = lower.match(/^#([0-9a-f]{3})$/);
+    if (hex3) {
+        const [r, g, b] = hex3[1].split('').map(ch => parseInt(ch + ch, 16));
+        return a >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+    const hex6 = lower.match(/^#([0-9a-f]{6})$/);
+    if (hex6) {
+        const r = parseInt(hex6[1].slice(0, 2), 16);
+        const g = parseInt(hex6[1].slice(2, 4), 16);
+        const b = parseInt(hex6[1].slice(4, 6), 16);
+        return a >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+    const rgbMatch = lower.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/);
+    if (rgbMatch) {
+        const r = Math.round(parseFloat(rgbMatch[1]));
+        const g = Math.round(parseFloat(rgbMatch[2]));
+        const b = Math.round(parseFloat(rgbMatch[3]));
+        return a >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+    return str || `rgba(8, 8, 8, ${a})`;
 }
 
-function getFallbackSegmentStyle() {
-    if (capturedSegmentStyle) return capturedSegmentStyle;
-    // Đọc cài đặt phụ đề gốc của người dùng trong YouTube localStorage nếu có
+function resolveCaptionFontFamily(fontVal) {
+    if (typeof fontVal === 'string' && /[a-zA-Z]/.test(fontVal) && !/^\d+$/.test(fontVal.trim())) {
+        return fontVal;
+    }
+    switch (Number(fontVal)) {
+        case 1: return '"Courier New", Courier, "Nimbus Mono L", "Cutive Mono", monospace';
+        case 2: return '"Times New Roman", Times, Georgia, Cambria, "PT Serif Caption", serif';
+        case 3: return '"DejaVu Sans Mono", "Lucida Console", Monaco, Consolas, "PT Mono", monospace';
+        case 5: return '"Comic Sans MS", Impact, Handlee, fantasy';
+        case 6: return '"Monotype Corsiva", "URW Chancery L", "Apple Chancery", "Dancing Script", cursive';
+        case 7: return '"Arial Narrow", Arial, sans-serif';
+        case 0:
+        case 4:
+        default:
+            return '"YouTube Noto", Roboto, Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif';
+    }
+}
+
+function resolveCaptionEdgeShadow(edgeStyle) {
+    const key = String(edgeStyle ?? '').toLowerCase();
+    if (key === '1' || key === 'dropshadow') {
+        return 'rgb(34, 34, 34) 1.5px 1.5px 2px, rgb(34, 34, 34) 1.5px 1.5px 3px';
+    }
+    if (key === '2' || key === 'raised') {
+        return 'rgb(34, 34, 34) 1px 1px 0px, rgb(34, 34, 34) 2px 2px 1px';
+    }
+    if (key === '3' || key === 'depressed') {
+        return 'rgb(34, 34, 34) -1px -1px 0px, rgb(34, 34, 34) 1px 1px 1px';
+    }
+    if (key === '4' || key === 'outline' || key === 'uniform') {
+        return 'rgb(34, 34, 34) 0px 0px 2px, rgb(34, 34, 34) 0px 0px 2px, rgb(34, 34, 34) 0px 0px 2px, rgb(34, 34, 34) 0px 0px 2px';
+    }
+    return '';
+}
+
+function normalizeCaptionOpacity(val, fallback) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+    return val > 1 ? Math.min(1, val / 100) : Math.max(0, val);
+}
+
+function readYouTubeCaptionDisplaySettings(player) {
     try {
-        const raw = localStorage.getItem('yt-player-caption-display-settings');
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            const data = typeof parsed?.data === 'string' ? JSON.parse(parsed.data) : parsed?.data;
-            if (data) {
-                const parts = ['display:inline-block', 'white-space:pre-wrap'];
-                if (data.color) parts.push(`color:${data.color}`);
-                else parts.push('color:rgb(255,255,255)');
-                const bg = data.background || '#080808';
-                const op = typeof data.backgroundOpacity === 'number' ? data.backgroundOpacity : 0.75;
-                parts.push(`background:${bg}`);
-                if (op < 1) parts.push(`opacity:${op}`);
-                if (typeof data.fontSizeIncrement === 'number') {
-                    const scale = 1 + data.fontSizeIncrement * 0.25;
-                    parts.push(`font-size:${(2.2 * scale).toFixed(2)}em`);
-                }
-                return parts.join(';');
-            }
+        if (typeof player?.getOption === 'function') {
+            const opt = player.getOption('captions', 'displaySettings');
+            if (opt && typeof opt === 'object' && Object.keys(opt).length > 0) return opt;
         }
     } catch (e) {}
-    return 'display:inline-block;white-space:pre-wrap;background:rgba(8,8,8,0.75);font-size:2.2em;color:rgb(255,255,255);fill:rgb(255,255,255);font-family:"YouTube Noto",Roboto,Arial,Helvetica,sans-serif;';
+    if (typeof localStorage !== 'undefined') {
+        const keys = [
+            'yt-html5-player-modules::subtitlesModuleData::display-settings',
+            'yt-player-caption-display-settings'
+        ];
+        for (const key of keys) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) continue;
+                const parsed = JSON.parse(raw);
+                const data = typeof parsed?.data === 'string' ? JSON.parse(parsed.data) : (parsed?.data || parsed);
+                if (data && typeof data === 'object') return data;
+            } catch (e) {}
+        }
+    }
+    return null;
+}
+
+function resolveYouTubeCaptionStyles(player) {
+    // 1. Ưu tiên đọc trực tiếp inline style từ .ytp-caption-segment & .caption-window đang hiển thị trên YouTube
+    if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+        const nativeContainer = document.querySelector('#movie_player .ytp-caption-window-container:not(.ytc-sub-overlay)');
+        const nativeSeg = nativeContainer?.querySelector?.('.ytp-caption-segment');
+        const nativeWin = nativeContainer?.querySelector?.('.caption-window');
+        if (nativeSeg) {
+            try {
+                const s = nativeSeg.style;
+                const cs = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(nativeSeg) : null;
+                const fontSize = s?.fontSize || cs?.fontSize || '';
+                const fontFamily = s?.fontFamily || cs?.fontFamily || '';
+                if (fontSize && fontSize !== '0px' && fontFamily) {
+                    const bg = s?.background || s?.backgroundColor || cs?.backgroundColor || 'rgba(8, 8, 8, 0.75)';
+                    const color = s?.color || cs?.color || 'rgb(255, 255, 255)';
+                    const fill = s?.fill || color;
+                    const shadow = s?.textShadow || (cs?.textShadow && cs.textShadow !== 'none' ? cs.textShadow : '');
+                    const parts = [
+                        'display:inline-block',
+                        'white-space:pre-wrap',
+                        `background:${bg}`,
+                        `font-size:${fontSize}`,
+                        `color:${color}`,
+                        `fill:${fill}`,
+                        `font-family:${fontFamily}`
+                    ];
+                    if (shadow) parts.push(`text-shadow:${shadow}`);
+                    const winBg = nativeWin?.style?.backgroundColor || '';
+                    return { segStyle: parts.join(';'), winBg };
+                }
+            } catch (e) {}
+        }
+    }
+
+    // 2. Đọc cài đặt gốc từ YouTube player / localStorage để dựng đúng rgba(), cỡ chữ & nền cửa sổ
+    const data = readYouTubeCaptionDisplaySettings(player);
+    const scale = typeof data?.fontSizeIncrement === 'number' ? Math.max(0.5, 1 + data.fontSizeIncrement * 0.25) : 1;
+    const playerH = player?.getBoundingClientRect?.()?.height || player?.clientHeight || 0;
+    const fontSize = playerH > 60
+        ? `${(Math.max(12, playerH * 0.036) * scale).toFixed(2)}px`
+        : `${(2.2 * scale).toFixed(2)}em`;
+
+    const bgHex = data?.background || data?.backgroundColor || '#080808';
+    const bgOp = normalizeCaptionOpacity(data?.backgroundOpacity, 0.75);
+    const fgHex = data?.color || '#ffffff';
+    const fgOp = normalizeCaptionOpacity(data?.textOpacity, 1);
+    const winHex = data?.windowColor || '#080808';
+    const winOp = normalizeCaptionOpacity(data?.windowOpacity, 0);
+    const fontFamily = resolveCaptionFontFamily(data?.fontFamily);
+    const shadow = resolveCaptionEdgeShadow(data?.charEdgeStyle);
+
+    const fgRgba = colorToRgba(fgHex, fgOp);
+    const parts = [
+        'display:inline-block',
+        'white-space:pre-wrap',
+        `background:${colorToRgba(bgHex, bgOp)}`,
+        `font-size:${fontSize}`,
+        `color:${fgRgba}`,
+        `fill:${fgRgba}`,
+        `font-family:${fontFamily}`
+    ];
+    if (Number(data?.fontFamily) === 7) parts.push('font-variant:small-caps');
+    if (shadow) parts.push(`text-shadow:${shadow}`);
+
+    return {
+        segStyle: parts.join(';'),
+        winBg: winOp > 0 ? colorToRgba(winHex, winOp) : ''
+    };
 }
 
 function removeCustomCaptionWindow() {
@@ -860,12 +1067,11 @@ function renderCueInYouTubeStyle(origText, transText) {
     const host = player || nativeContainer;
     if (!host) return;
 
-    captureNativeCaptionStyle();
+    const { segStyle, winBg } = resolveYouTubeCaptionStyles(player);
     const displayMode = currentConfig.subtitleDisplayMode || 'replace';
 
-    // Ẩn cửa sổ phụ đề gốc của YouTube bằng class trên #movie_player & container,
-    // còn khung phụ đề dịch đặt trong #ytc-subtitle-overlay ngang hàng trong #movie_player
-    // để YouTube KHÔNG BAO GIỜ xóa mất khi re-render caption!
+    // Ẩn trực quan cửa sổ phụ đề gốc của YouTube bằng class trên #movie_player & container,
+    // đặt phụ đề dịch trong .ytc-sub-overlay ngang hàng trong #movie_player để không bị xóa khi YouTube re-render
     if (player) player.classList.add('ytc-sub-override-native');
     if (nativeContainer) nativeContainer.classList.add('ytc-sub-override-native');
 
@@ -887,11 +1093,19 @@ function renderCueInYouTubeStyle(origText, transText) {
         customWin = document.createElement('div');
         customWin.className = 'caption-window ytp-caption-window-bottom ytc-sub-window';
         customWin.setAttribute('dir', 'ltr');
+        customWin.style.bottom = '2%';
         overlay.appendChild(customWin);
     }
 
-    // KHÔNG bao giờ copy inline width/left của .caption-window gốc YouTube (gây ép thành gạch dọc 1px!)
     customWin.style.display = '';
+    customWin.style.backgroundColor = winBg || '';
+    if (winBg) {
+        customWin.style.padding = '4px 8px';
+        customWin.style.borderRadius = '4px';
+    } else {
+        customWin.style.padding = '';
+        customWin.style.borderRadius = '';
+    }
 
     let captionsText = customWin.querySelector?.('.captions-text');
     if (!captionsText) {
@@ -902,7 +1116,6 @@ function renderCueInYouTubeStyle(origText, transText) {
         customWin.appendChild(captionsText);
     }
 
-    const segStyle = getFallbackSegmentStyle();
     captionsText.replaceChildren();
 
     const scaleFontSize = (styleStr, factor) => {
@@ -1455,6 +1668,7 @@ export function stopSubtitleTranslation() {
     removeCustomCaptionWindow();
 
     activeTranslatedCues = null;
+    externalSubIsTranslated = false;
     lastRenderedCueIdx = -1;
     activeStatus = 'idle';
     activeProgress = 0;
@@ -1485,40 +1699,56 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
     const tl = normalizeLangCode(targetLang) || resolveDefaultTargetLang();
     activeTargetLang = tl;
 
-    // Nếu đang có phụ đề gốc trên Livestream -> dùng dịch cuốn chiếu DOM
-    const nativeCc = hasNativeCaptions();
-    if (isActiveLiveStream() && nativeCc) {
-        const player = getWatchPlayer();
-        const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
-        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
-            try { ccBtn.click(); } catch (e) {}
+    const useExternalFile = Boolean(
+        externalSubtitleFile &&
+        (sourceKey === externalSubtitleFile.key || (!sourceKey && activeSourceKey === externalSubtitleFile.key))
+    );
+
+    if (!useExternalFile) {
+        // Nếu đang có phụ đề gốc trên Livestream -> dùng dịch cuốn chiếu DOM
+        const nativeCc = hasNativeCaptions();
+        if (isActiveLiveStream() && nativeCc) {
+            const player = getWatchPlayer();
+            const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
+            if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+                try { ccBtn.click(); } catch (e) {}
+            }
+            return startLiveDomTranslation(tl);
         }
-        return startLiveDomTranslation(tl);
+
+        const tracks = getAvailableCaptionTracks();
+        const isExplicitSpeech = typeof sourceKey === 'string' && sourceKey.startsWith('speech:');
+        if (isExplicitSpeech || (tracks.length === 0 && !nativeCc)) {
+            const chosenSpeech = getLiveSpeechLanguageChoices().find(c => c.key === sourceKey)
+                || getLiveSpeechLanguageChoices()[0];
+            return startLiveSpeechTranslation(chosenSpeech?.lang || 'en-US', tl);
+        }
+
+        const chosenTrack = tracks.find(t => t.key === sourceKey) || tracks[0];
+        if (!chosenTrack) {
+            activeStatus = 'error';
+            activeError = 'no_tracks';
+            notifyStatus();
+            return false;
+        }
+        var chosenSource = chosenTrack;
+    } else {
+        var chosenSource = {
+            key: externalSubtitleFile.key,
+            languageCode: 'auto',
+            isExternalFile: true,
+            cues: externalSubtitleFile.cues
+        };
     }
 
-    const tracks = getAvailableCaptionTracks();
-    const isExplicitSpeech = typeof sourceKey === 'string' && sourceKey.startsWith('speech:');
-    if (isExplicitSpeech || (tracks.length === 0 && !nativeCc)) {
-        const chosenSpeech = getLiveSpeechLanguageChoices().find(c => c.key === sourceKey)
-            || getLiveSpeechLanguageChoices()[0];
-        return startLiveSpeechTranslation(chosenSpeech?.lang || 'en-US', tl);
-    }
-
-    const chosenTrack = tracks.find(t => t.key === sourceKey) || tracks[0];
-    if (!chosenTrack) {
-        activeStatus = 'error';
-        activeError = 'no_tracks';
-        notifyStatus();
-        return false;
-    }
-
-    activeSourceKey = chosenTrack.key;
+    activeSourceKey = chosenSource.key;
     const useAi = isAiConfigured(currentConfig);
-    const cacheKey = `${vid}:${chosenTrack.key}:${tl}:${useAi ? currentConfig.aiProvider : 'free'}`;
+    const cacheKey = `${vid}:${chosenSource.key}:${tl}:${useAi ? currentConfig.aiProvider : 'free'}`;
 
     // Nếu đã dịch sẵn cho video + cặp ngôn ngữ này -> dùng ngay 0ms, 0 API call
     if (translatedTracksCache.has(cacheKey)) {
         activeTranslatedCues = translatedTracksCache.get(cacheKey);
+        if (chosenSource.isExternalFile) externalSubIsTranslated = true;
         activeStatus = 'ready';
         activeProgress = 100;
         notifyStatus();
@@ -1528,28 +1758,30 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
 
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     activeAbortController = ctrl;
-    activeStatus = 'fetching';
-    activeProgress = 0;
+    activeStatus = chosenSource.isExternalFile ? 'translating' : 'fetching';
+    activeProgress = chosenSource.isExternalFile ? 1 : 0;
     activeError = '';
     notifyStatus();
 
     try {
-        const rawCues = await acquireFullTrackCues(vid, chosenTrack, ctrl?.signal);
+        const rawCues = chosenSource.isExternalFile
+            ? chosenSource.cues
+            : await acquireFullTrackCues(vid, chosenSource, ctrl?.signal);
         if (ctrl?.signal?.aborted) return false;
 
         if (!rawCues || rawCues.length === 0) {
-            // Fallback sang dịch trực tiếp từ DOM phụ đề YouTube nếu không lấy được file full
-            const liveStarted = startLiveDomTranslation(tl);
-            if (!liveStarted) {
-                activeStatus = 'error';
-                activeError = 'empty_track';
-                notifyStatus();
+            if (!chosenSource.isExternalFile) {
+                const liveStarted = startLiveDomTranslation(tl);
+                if (liveStarted) return true;
             }
-            return liveStarted;
+            activeStatus = 'error';
+            activeError = 'empty_track';
+            notifyStatus();
+            return false;
         }
 
         // Nếu ngôn ngữ gốc trùng ngôn ngữ đích -> không cần gọi API dịch
-        if (normalizeLangCode(chosenTrack.languageCode) === tl) {
+        if (!chosenSource.isExternalFile && normalizeLangCode(chosenSource.languageCode) === tl) {
             const sameCues = rawCues.map(c => ({ ...c, transText: c.origText }));
             translatedTracksCache.set(cacheKey, sameCues);
             activeTranslatedCues = sameCues;
@@ -1587,7 +1819,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
                 } catch (e) {
                     if (ctrl?.signal?.aborted) return false;
                     // Fallback tự động sang Google Translate miễn phí cho lô bị lỗi
-                    results = await translateBatch(batch, chosenTrack.languageCode, tl, ctrl?.signal);
+                    results = await translateBatch(batch, chosenSource.languageCode, tl, ctrl?.signal);
                 }
                 for (const r of results) {
                     translatedTexts[r.index] = r.transText;
@@ -1606,7 +1838,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
                     if (ctrl?.signal?.aborted) return;
                     const myIdx = nextBatchIdx++;
                     const batch = batches[myIdx];
-                    const results = await translateBatch(batch, chosenTrack.languageCode, tl, ctrl?.signal);
+                    const results = await translateBatch(batch, chosenSource.languageCode, tl, ctrl?.signal);
                     for (const r of results) {
                         translatedTexts[r.index] = r.transText;
                     }
@@ -1634,6 +1866,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
 
         translatedTracksCache.set(cacheKey, finalCues);
         activeTranslatedCues = finalCues;
+        if (chosenSource.isExternalFile) externalSubIsTranslated = true;
         activeStatus = 'ready';
         activeProgress = 100;
         notifyStatus();
@@ -1653,6 +1886,8 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
 export function resetSubtitleStateOnNavigate() {
     const newVid = getCurrentWatchVideoId();
     if (newVid !== activeVideoId) {
+        externalSubtitleFile = null;
+        externalSubIsTranslated = false;
         stopSubtitleTranslation();
         activeVideoId = newVid;
         activeSourceKey = '';
