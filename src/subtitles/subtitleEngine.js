@@ -4,6 +4,14 @@
 import { currentConfig } from '../core/config.js';
 import { nativeSetInterval, nativeClearInterval, nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 import { extractVideoIdFromUrl } from '../core/utils.js';
+import {
+    AI_PROVIDER_VOICES,
+    isAiConfigured,
+    cleanCaptionNoise,
+    extractVideoContextPack,
+    translateBatchWithAI,
+    fetchAiTtsBlob
+} from './aiClient.js';
 
 export const SUBTITLE_TARGET_LANGUAGES = [
     { code: 'auto', label: 'Auto' },
@@ -156,6 +164,7 @@ let isTtsSpeaking = false;
 let pendingTtsJob = null;
 let ttsPlaybackGen = 0;
 let ttsAudioBase64Cache = new Map();
+let aiTtsBlobCache = new Map();
 let soundOfTextUrlCache = new Map();
 let noRefTtsIframe = null;
 let boundSyncVideo = null;
@@ -285,7 +294,7 @@ export function mergeRawCues(rawCues) {
     const merged = [];
 
     for (const cue of sorted) {
-        const text = (cue.text || '').trim();
+        const text = cleanCaptionNoise(cue.text || '');
         if (!text) continue;
         const prev = merged[merged.length - 1];
         if (!prev) {
@@ -928,11 +937,21 @@ export function getVoicesForLanguage(targetLang) {
     const norm = normalizeLangCode(targetLang) || 'vi';
     const list = [];
 
+    // 1. Nếu người dùng đã cấu hình AI API (OpenAI / Gemini / Custom) -> ưu tiên đưa dàn giọng AI lên đầu
+    if (isAiConfigured(currentConfig)) {
+        const aiVoices = AI_PROVIDER_VOICES[currentConfig.aiProvider] || [];
+        for (const v of aiVoices) {
+            list.push({ ...v, lang: norm });
+        }
+    }
+
+    // 2. Giọng miễn phí chuẩn bản ngữ (Google Tiếng Việt / TikTok cho Anh, Nhật, Hàn...)
     const builtins = BUILTIN_TTS_VOICES[norm] || [];
     for (const b of builtins) {
         list.push({ ...b });
     }
 
+    // 3. Giọng trình duyệt/OS (vd Microsoft HoaiMy / NamMinh trên Edge) khớp đúng ngôn ngữ
     const nativeVoices = getAvailableTtsVoices(norm);
     const sortedNative = [...nativeVoices].sort((a, b) => {
         const aNat = /natural|online|hoaimy|namminh/i.test(a.name) ? 0 : 1;
@@ -966,7 +985,9 @@ function selectVoiceEntry(targetLang) {
         if (exact) return exact;
     }
 
-    // Mặc định tự động: ưu tiên giọng AI Natural/Online của Edge nếu máy có, sau đó tới giọng TikTok built-in
+    // Mặc định tự động: ưu tiên giọng AI nếu đã cấu hình API Key -> giọng Edge Natural -> Google/TikTok miễn phí
+    const aiVoice = list.find(v => v.engine === 'ai');
+    if (aiVoice) return aiVoice;
     const naturalNative = list.find(v => v.engine === 'speech' && /natural|online|hoaimy|namminh/i.test(v.voiceObj?.name || v.name));
     return naturalNative || list[0];
 }
@@ -1085,10 +1106,39 @@ async function fetchSoundOfTextUrl(text, langCode) {
     return '';
 }
 
+async function fetchAiTtsBlobCached(text, voice, provider) {
+    const cacheKey = `${provider}:${voice}:${text}`;
+    if (aiTtsBlobCache.has(cacheKey)) {
+        return aiTtsBlobCache.get(cacheKey);
+    }
+    const blob = await fetchAiTtsBlob({ text, voice, provider, config: currentConfig });
+    if (blob) {
+        if (aiTtsBlobCache.size > 80) {
+            const first = aiTtsBlobCache.keys().next().value;
+            aiTtsBlobCache.delete(first);
+        }
+        aiTtsBlobCache.set(cacheKey, blob);
+    }
+    return blob;
+}
+
 function prefetchUpcomingTtsCues(cues, fromIdx, targetLang) {
     if (!currentConfig.subtitleTts || !Array.isArray(cues)) return;
     const chosen = selectVoiceEntry(targetLang);
-    if (!chosen || chosen.engine !== 'tiktok') return;
+    if (!chosen) return;
+
+    if (chosen.engine === 'ai') {
+        for (let offset = 1; offset <= 2; offset++) {
+            const cue = cues[fromIdx + offset];
+            if (!cue?.transText) continue;
+            const cleaned = cleanTextForTts(cue.transText);
+            if (!cleaned) continue;
+            fetchAiTtsBlobCached(cleaned.slice(0, 260), chosen.voice, chosen.provider).catch(() => {});
+        }
+        return;
+    }
+
+    if (chosen.engine !== 'tiktok') return;
 
     // Tải trước 3 câu kế tiếp vào RAM (cho giọng TikTok) để khi tới mốc là đọc 0ms
     for (let offset = 0; offset <= 3; offset++) {
@@ -1462,11 +1512,11 @@ async function runTtsJob(job) {
         const chunkWindowMs = Math.max(900, Math.round(availWindow * (chunkText.length / totalLen)));
 
         try {
-            if (chosen.engine === 'google') {
+            const playGoogleFallbackChunk = async () => {
                 releaseActiveTtsAudio();
-                const directUrl = buildGoogleTtsUrl(chunkText, chosen.voice || job.targetLang);
-                const audio = createNoReferrerAudioElement(directUrl);
-                if (!audio) {
+                const directUrl = buildGoogleTtsUrl(chunkText, job.targetLang);
+                const gAudio = createNoReferrerAudioElement(directUrl);
+                if (!gAudio) {
                     speakWithBrowserSpeech(chunks.slice(idx).join(' '), job.targetLang, cueDur, availWindow, null, myGen);
                     return;
                 }
@@ -1476,7 +1526,7 @@ async function runTtsJob(job) {
                     if (!retriedSoundOfText) {
                         retriedSoundOfText = true;
                         try {
-                            const sotUrl = await fetchSoundOfTextUrl(chunkText, chosen.voice || job.targetLang);
+                            const sotUrl = await fetchSoundOfTextUrl(chunkText, job.targetLang);
                             if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
                             if (sotUrl) {
                                 releaseActiveTtsAudio();
@@ -1494,7 +1544,27 @@ async function runTtsJob(job) {
                     }
                     playChunk(idx + 1);
                 };
-                await attachAudioAndPlay(audio, chunkText, chunkWindowMs, () => playChunk(idx + 1), handleGoogleFail);
+                await attachAudioAndPlay(gAudio, chunkText, chunkWindowMs, () => playChunk(idx + 1), handleGoogleFail);
+            };
+
+            if (chosen.engine === 'ai') {
+                const blob = await fetchAiTtsBlobCached(chunkText, chosen.voice, chosen.provider).catch(() => null);
+                if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
+                if (!blob || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+                    // AI TTS lỗi / hết quota -> tự rơi về giọng Google Tiếng Việt miễn phí để không bao giờ mất tiếng
+                    await playGoogleFallbackChunk();
+                    return;
+                }
+                releaseActiveTtsAudio();
+                const blobUrl = URL.createObjectURL(blob);
+                activeTtsBlobUrl = blobUrl;
+                const audio = new Audio(blobUrl);
+                await attachAudioAndPlay(audio, chunkText, chunkWindowMs, () => playChunk(idx + 1), playGoogleFallbackChunk);
+                return;
+            }
+
+            if (chosen.engine === 'google') {
+                await playGoogleFallbackChunk();
                 return;
             }
 
@@ -1672,13 +1742,17 @@ function startLiveDomTranslation(targetLang) {
     activeTargetLang = targetLang;
     notifyStatus();
 
+    const liveVideoContext = extractVideoContextPack(getWatchPlayer());
+    const recentLiveTranslated = [];
+
     const handleLiveCaptionChange = () => {
         const segs = Array.from(container.querySelectorAll('.caption-window:not(.ytc-sub-window) .ytp-caption-segment'));
-        const rawText = segs.map(s => (s.textContent || '').trim()).filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+        const rawText = cleanCaptionNoise(segs.map(s => (s.textContent || '').trim()).filter(Boolean).join(' '));
         if (!rawText || rawText === lastLiveRawText) return;
         lastLiveRawText = rawText;
 
-        const cacheKey = `${targetLang}:${rawText}`;
+        const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
+        const cacheKey = `${targetLang}:${aiTag}:${rawText}`;
         if (livePhraseCache.has(cacheKey)) {
             const trans = livePhraseCache.get(cacheKey);
             renderCueInYouTubeStyle(rawText, trans);
@@ -1692,8 +1766,25 @@ function startLiveDomTranslation(targetLang) {
         if (liveDebounceTimer) nativeClearTimeout(liveDebounceTimer);
         liveDebounceTimer = nativeSetTimeout(async () => {
             try {
-                const trans = await fetchTextFromGoogleTranslate(rawText, 'auto', targetLang);
+                let trans = '';
+                if (isAiConfigured(currentConfig)) {
+                    try {
+                        const res = await translateBatchWithAI({
+                            batch: [{ index: 0, text: rawText }],
+                            prevContextLines: recentLiveTranslated,
+                            videoContext: liveVideoContext,
+                            targetLang,
+                            config: currentConfig
+                        });
+                        trans = res?.[0]?.transText || '';
+                    } catch (e) {}
+                }
+                if (!trans) {
+                    trans = await fetchTextFromGoogleTranslate(rawText, 'auto', targetLang);
+                }
                 if (trans) {
+                    recentLiveTranslated.push(trans);
+                    if (recentLiveTranslated.length > 6) recentLiveTranslated.shift();
                     if (livePhraseCache.size > 300) {
                         const firstKey = livePhraseCache.keys().next().value;
                         livePhraseCache.delete(firstKey);
@@ -1796,7 +1887,8 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
     }
 
     activeSourceKey = chosenTrack.key;
-    const cacheKey = `${vid}:${chosenTrack.key}:${tl}`;
+    const useAi = isAiConfigured(currentConfig);
+    const cacheKey = `${vid}:${chosenTrack.key}:${tl}:${useAi ? currentConfig.aiProvider : 'free'}`;
 
     // Nếu đã dịch sẵn cho video + cặp ngôn ngữ này -> dùng ngay 0ms, 0 API call
     if (translatedTracksCache.has(cacheKey)) {
@@ -1842,36 +1934,68 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
             return true;
         }
 
-        // Dịch toàn bộ theo từng lô song song (MAX_CONCURRENCY = 3)
+        // Dịch toàn bộ: nếu có AI API Key -> ưu tiên dịch theo ngữ cảnh (kèm bối cảnh video + gối đầu 4 câu trước),
+        // lỗi bất kỳ lô nào tự fallback sang Google Translate miễn phí để không bao giờ gián đoạn
         activeStatus = 'translating';
         activeProgress = 1;
         notifyStatus();
 
-        const batches = buildTranslationBatches(rawCues);
         const translatedTexts = new Array(rawCues.length);
-        let completedBatches = 0;
-        let nextBatchIdx = 0;
-
-        const worker = async () => {
-            while (nextBatchIdx < batches.length) {
-                if (ctrl?.signal?.aborted) return;
-                const myIdx = nextBatchIdx++;
-                const batch = batches[myIdx];
-                const results = await translateBatch(batch, chosenTrack.languageCode, tl, ctrl?.signal);
+        if (useAi) {
+            const videoContext = extractVideoContextPack(getWatchPlayer());
+            const aiBatches = buildTranslationBatches(rawCues, 2200);
+            let prevContextLines = [];
+            for (let bIdx = 0; bIdx < aiBatches.length; bIdx++) {
+                if (ctrl?.signal?.aborted) return false;
+                const batch = aiBatches[bIdx];
+                let results = null;
+                try {
+                    results = await translateBatchWithAI({
+                        batch,
+                        prevContextLines,
+                        videoContext,
+                        targetLang: tl,
+                        config: currentConfig,
+                        signal: ctrl?.signal
+                    });
+                } catch (e) {
+                    if (ctrl?.signal?.aborted) return false;
+                    // Fallback tự động sang Google Translate miễn phí cho lô bị lỗi
+                    results = await translateBatch(batch, chosenTrack.languageCode, tl, ctrl?.signal);
+                }
                 for (const r of results) {
                     translatedTexts[r.index] = r.transText;
                 }
-                completedBatches++;
-                activeProgress = Math.min(99, Math.round((completedBatches / batches.length) * 100));
+                prevContextLines = results.slice(-4).map(r => r.transText).filter(Boolean);
+                activeProgress = Math.min(99, Math.round(((bIdx + 1) / aiBatches.length) * 100));
                 notifyStatus();
             }
-        };
+        } else {
+            const batches = buildTranslationBatches(rawCues);
+            let completedBatches = 0;
+            let nextBatchIdx = 0;
 
-        const workers = [];
-        for (let w = 0; w < Math.min(MAX_CONCURRENCY, batches.length); w++) {
-            workers.push(worker());
+            const worker = async () => {
+                while (nextBatchIdx < batches.length) {
+                    if (ctrl?.signal?.aborted) return;
+                    const myIdx = nextBatchIdx++;
+                    const batch = batches[myIdx];
+                    const results = await translateBatch(batch, chosenTrack.languageCode, tl, ctrl?.signal);
+                    for (const r of results) {
+                        translatedTexts[r.index] = r.transText;
+                    }
+                    completedBatches++;
+                    activeProgress = Math.min(99, Math.round((completedBatches / batches.length) * 100));
+                    notifyStatus();
+                }
+            };
+
+            const workers = [];
+            for (let w = 0; w < Math.min(MAX_CONCURRENCY, batches.length); w++) {
+                workers.push(worker());
+            }
+            await Promise.all(workers);
         }
-        await Promise.all(workers);
 
         if (ctrl?.signal?.aborted) return false;
 

@@ -69,6 +69,7 @@ import {
     syncNativeCaptionTtsMode,
     applyAudioDucking
 } from '../subtitles/subtitleEngine.js';
+import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
 
 export function updatePanelLanguage(targetPanel) {
     const panel = targetPanel || document.getElementById('ytc-settings-panel');
@@ -105,7 +106,15 @@ const FLOATING_MENU_IDS = [
     'ytc-lang-menu',
     'ytc-sub-source-menu',
     'ytc-sub-target-menu',
-    'ytc-sub-voice-menu'
+    'ytc-sub-voice-menu',
+    'ytc-ai-provider-menu'
+];
+
+const AI_PROVIDERS = [
+    { id: 'off', label: 'Tắt (Miễn phí mặc định)' },
+    { id: 'gemini', label: 'Google Gemini' },
+    { id: 'openai', label: 'OpenAI (GPT + TTS)' },
+    { id: 'custom', label: 'Tùy chỉnh (OpenAI-Compatible)' }
 ];
 
 export function closeAllFloatingMenus(exceptId = '') {
@@ -316,7 +325,9 @@ export function syncSubtitlesTabUI(targetPanel) {
             translateBtn.classList.add('is-error');
             translateBtn.textContent = t('sub_status_error');
         } else {
-            translateBtn.textContent = t('sub_btn_translate');
+            translateBtn.textContent = isAiConfigured(currentConfig)
+                ? `${t('sub_btn_translate')} (AI)`
+                : t('sub_btn_translate');
         }
     }
     if (stopBtn) {
@@ -400,6 +411,10 @@ export function createSettingsPanel() {
                     ${LAYOUT_TAB_SVG}
                     <span data-i18n="tab_layout">Giao diện</span>
                 </button>
+                <button class="ytc-tab-btn" data-tab="subtitles" data-i18n-title="tab_subtitles">
+                    ${SUBTITLES_TAB_SVG}
+                    <span data-i18n="tab_subtitles">Phụ đề</span>
+                </button>
                 <button class="ytc-tab-btn" data-tab="filter" data-i18n-title="tab_filter">
                     ${SHIELD_TAB_SVG}
                     <span data-i18n="tab_filter">Lọc</span>
@@ -407,10 +422,6 @@ export function createSettingsPanel() {
                 <button class="ytc-tab-btn" data-tab="player" data-i18n-title="tab_player">
                     ${PLAYER_TAB_SVG}
                     <span data-i18n="tab_player">Trình phát</span>
-                </button>
-                <button class="ytc-tab-btn" data-tab="subtitles" data-i18n-title="tab_subtitles">
-                    ${SUBTITLES_TAB_SVG}
-                    <span data-i18n="tab_subtitles">Phụ đề</span>
                 </button>
                 <button class="ytc-tab-btn" data-tab="optimize" data-i18n-title="tab_optimize">
                     ${OPTIMIZE_TAB_SVG}
@@ -908,6 +919,28 @@ export function createSettingsPanel() {
                     </div>
                 </div>
 
+                <!-- Cấu hình AI API (Tùy chọn cho dịch ngữ cảnh & lồng tiếng AI) -->
+                <div class="ytc-ai-card" id="ytc-ai-config-card">
+                    <div class="ytc-ai-card-head">
+                        <span class="ytc-ai-card-title">AI API (Dịch ngữ cảnh & Lồng tiếng)</span>
+                    </div>
+                    <button type="button" class="ytc-dropdown-trigger ytc-sub-dropdown-trigger" id="ytc-ai-provider-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="ytc-sub-dropdown-label" id="ytc-ai-provider-label">${(AI_PROVIDERS.find(p => p.id === (currentConfig.aiProvider || 'off')) || AI_PROVIDERS[0]).label}</span>
+                        <span class="ytc-dropdown-arrow">▼</span>
+                    </button>
+                    <div class="ytc-ai-key-row ${(currentConfig.aiProvider || 'off') === 'off' ? 'ytc-hidden' : ''}" id="ytc-ai-key-row">
+                        <div class="ytc-ai-input-wrap">
+                            <input type="password" class="ytc-ai-input" id="ytc-ai-key-input" placeholder="Dán API Key (lưu cục bộ trên máy)" autocomplete="off" spellcheck="false">
+                            <button type="button" class="ytc-ai-eye-btn" id="ytc-ai-key-toggle" title="Hiện / Ẩn API Key">Hiện</button>
+                            <button type="button" class="ytc-ai-test-btn" id="ytc-ai-test-btn">Kiểm tra</button>
+                        </div>
+                    </div>
+                    <div class="ytc-ai-custom-fields ${currentConfig.aiProvider === 'custom' ? '' : 'ytc-hidden'}" id="ytc-ai-custom-fields">
+                        <input type="text" class="ytc-ai-input" id="ytc-ai-baseurl-input" placeholder="Base URL (vd https://api.groq.com/openai/v1)" autocomplete="off" spellcheck="false">
+                        <input type="text" class="ytc-ai-input" id="ytc-ai-model-input" placeholder="Model (vd llama-3.3-70b-versatile)" autocomplete="off" spellcheck="false">
+                    </div>
+                </div>
+
                 <!-- Thẻ kiểm tra cập nhật tinh gọn -->
                 <div class="ytc-info-card">
                     <div class="ytc-info-title-wrap">
@@ -1031,6 +1064,129 @@ export function createSettingsPanel() {
             try {
                 window.speechSynthesis.addEventListener?.('voiceschanged', () => syncSubtitlesTabUI(panel));
             } catch (e) {}
+        }
+
+        // ------------------------------------------------------------------
+        // SỰ KIỆN CẤU HÌNH AI API (TAB THÔNG TIN)
+        // ------------------------------------------------------------------
+        const aiProviderTrigger = panel.querySelector('#ytc-ai-provider-trigger');
+        const aiProviderLabel = panel.querySelector('#ytc-ai-provider-label');
+        const aiKeyRow = panel.querySelector('#ytc-ai-key-row');
+        const aiKeyInput = panel.querySelector('#ytc-ai-key-input');
+        const aiKeyToggle = panel.querySelector('#ytc-ai-key-toggle');
+        const aiTestBtn = panel.querySelector('#ytc-ai-test-btn');
+        const aiCustomFields = panel.querySelector('#ytc-ai-custom-fields');
+        const aiBaseUrlInput = panel.querySelector('#ytc-ai-baseurl-input');
+        const aiModelInput = panel.querySelector('#ytc-ai-model-input');
+
+        if (aiKeyInput) aiKeyInput.value = currentConfig.aiApiKey || '';
+        if (aiBaseUrlInput) aiBaseUrlInput.value = currentConfig.aiCustomBaseUrl || '';
+        if (aiModelInput) aiModelInput.value = currentConfig.aiCustomModel || '';
+
+        const stopYouTubeKeyHijack = (el) => {
+            if (!el) return;
+            el.addEventListener('keydown', (e) => e.stopPropagation());
+            el.addEventListener('keyup', (e) => e.stopPropagation());
+            el.addEventListener('keypress', (e) => e.stopPropagation());
+            el.addEventListener('click', (e) => e.stopPropagation());
+        };
+        stopYouTubeKeyHijack(aiKeyInput);
+        stopYouTubeKeyHijack(aiBaseUrlInput);
+        stopYouTubeKeyHijack(aiModelInput);
+
+        const syncAiCardUI = () => {
+            const prov = currentConfig.aiProvider || 'off';
+            const found = AI_PROVIDERS.find(p => p.id === prov) || AI_PROVIDERS[0];
+            if (aiProviderLabel) aiProviderLabel.textContent = found.label;
+            if (aiKeyRow) aiKeyRow.classList.toggle('ytc-hidden', prov === 'off');
+            if (aiCustomFields) aiCustomFields.classList.toggle('ytc-hidden', prov !== 'custom');
+            if (aiTestBtn) {
+                aiTestBtn.classList.remove('is-ok', 'is-err');
+                aiTestBtn.textContent = 'Kiểm tra';
+            }
+            const provMenu = ensureFloatingSubMenu('ytc-ai-provider-menu');
+            provMenu.replaceChildren();
+            for (const p of AI_PROVIDERS) {
+                const item = document.createElement('div');
+                item.className = `ytc-dropdown-item${p.id === prov ? ' active' : ''}`;
+                item.setAttribute('data-value', p.id);
+                item.textContent = p.label;
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    currentConfig.aiProvider = p.id;
+                    currentConfig.subtitleTtsVoice = '';
+                    saveConfig(currentConfig);
+                    closeAllFloatingMenus();
+                    syncAiCardUI();
+                    syncSubtitlesTabUI(panel);
+                });
+                provMenu.appendChild(item);
+            }
+        };
+        syncAiCardUI();
+
+        if (aiProviderTrigger) {
+            aiProviderTrigger.addEventListener('click', (e) => {
+                e.stopPropagation();
+                syncAiCardUI();
+                const menu = ensureFloatingSubMenu('ytc-ai-provider-menu');
+                closeAllFloatingMenus('ytc-ai-provider-menu');
+                const isOpen = menu.classList.toggle('open');
+                aiProviderTrigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                if (isOpen) positionFloatingMenu(aiProviderTrigger, menu, false);
+            });
+        }
+
+        if (aiKeyInput) {
+            aiKeyInput.addEventListener('input', () => {
+                currentConfig.aiApiKey = aiKeyInput.value.trim();
+                saveConfig(currentConfig);
+                if (aiTestBtn) {
+                    aiTestBtn.classList.remove('is-ok', 'is-err');
+                    aiTestBtn.textContent = 'Kiểm tra';
+                }
+                syncSubtitlesTabUI(panel);
+            });
+        }
+        if (aiBaseUrlInput) {
+            aiBaseUrlInput.addEventListener('input', () => {
+                currentConfig.aiCustomBaseUrl = aiBaseUrlInput.value.trim();
+                saveConfig(currentConfig);
+                syncSubtitlesTabUI(panel);
+            });
+        }
+        if (aiModelInput) {
+            aiModelInput.addEventListener('input', () => {
+                currentConfig.aiCustomModel = aiModelInput.value.trim();
+                saveConfig(currentConfig);
+            });
+        }
+        if (aiKeyToggle && aiKeyInput) {
+            aiKeyToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const isPwd = aiKeyInput.type === 'password';
+                aiKeyInput.type = isPwd ? 'text' : 'password';
+                aiKeyToggle.textContent = isPwd ? 'Ẩn' : 'Hiện';
+            });
+        }
+        if (aiTestBtn) {
+            aiTestBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                aiTestBtn.disabled = true;
+                aiTestBtn.classList.remove('is-ok', 'is-err');
+                aiTestBtn.textContent = '...';
+                const res = await testAiConnection(currentConfig);
+                aiTestBtn.disabled = false;
+                if (res.ok) {
+                    aiTestBtn.classList.add('is-ok');
+                    aiTestBtn.textContent = 'Hợp lệ ✓';
+                    aiTestBtn.title = `Kết nối thành công (${res.model})`;
+                } else {
+                    aiTestBtn.classList.add('is-err');
+                    aiTestBtn.textContent = 'Lỗi ✕';
+                    aiTestBtn.title = res.error || 'Lỗi kết nối';
+                }
+            });
         }
 
         // Chọn số cột

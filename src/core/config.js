@@ -40,6 +40,10 @@ export const DEFAULT_CONFIG = {
     subtitleTts: false,        // Lồng tiếng phụ đề (miễn phí, tốc độ tự khớp timeline & tốc độ YouTube)
     subtitleTtsVoice: '',      // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
     subtitleTtsDuckVolume: 50, // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
+    aiProvider: 'off',         // 'off' | 'gemini' | 'openai' | 'custom'
+    aiApiKey: '',              // API Key AI lưu cục bộ trong localStorage máy người dùng
+    aiCustomBaseUrl: '',       // Base URL chuẩn OpenAI (vd https://api.groq.com/openai/v1 hoặc http://localhost:5050/v1)
+    aiCustomModel: '',         // Tên model tùy chỉnh (vd llama-3.3-70b-versatile)
     language: 'auto',          // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
     autoUpdate: false,         // Tự động kiểm tra phiên bản; không tự mở trang cập nhật (mặc định tắt)
 };

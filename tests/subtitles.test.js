@@ -14,6 +14,11 @@ import {
     stopSubtitleTranslation,
     getSubtitleStatus
 } from '../src/subtitles/subtitleEngine.js';
+import {
+    cleanCaptionNoise,
+    parseAiTranslationResponse,
+    isAiConfigured
+} from '../src/subtitles/aiClient.js';
 
 test('resolveDefaultTargetLang prefers explicit target, then script language, then browser language', () => {
     assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'ja', language: 'vi' }, { language: 'en-US' }), 'ja');
@@ -85,6 +90,42 @@ test('computeTimelineAdaptiveRate fits tight cues, relaxes into wide gaps, follo
         videoPlaybackRate: 1.5
     });
     assert.equal(fastYtRate, 1.5);
+});
+
+test('cleanCaptionNoise strips YouTube ASR artifacts and AI client unlocks AI voices when configured', () => {
+    assert.equal(cleanCaptionNoise('>> [Music] Hello << world ___ ♪'), 'Hello world');
+    assert.equal(cleanCaptionNoise('[âm nhạc] >>> Xin chào __ các bạn'), 'Xin chào các bạn');
+
+    const batch = [{ index: 0, text: 'Hello' }, { index: 1, text: 'World' }];
+    const parsedJson = parseAiTranslationResponse('```json\n{"translations":[{"i":0,"t":"Xin chào"},{"i":1,"t":"Thế giới"}]}\n```', batch);
+    assert.equal(parsedJson?.length, 2);
+    assert.equal(parsedJson[0].transText, 'Xin chào');
+    assert.equal(parsedJson[1].transText, 'Thế giới');
+
+    const prevProv = currentConfig.aiProvider;
+    const prevKey = currentConfig.aiApiKey;
+    try {
+        currentConfig.aiProvider = 'off';
+        currentConfig.aiApiKey = '';
+        assert.equal(isAiConfigured(currentConfig), false);
+        assert.equal(getVoicesForLanguage('vi').some(v => v.engine === 'ai'), false);
+
+        currentConfig.aiProvider = 'openai';
+        currentConfig.aiApiKey = 'sk-test-123';
+        assert.equal(isAiConfigured(currentConfig), true);
+        const openaiVoices = getVoicesForLanguage('vi');
+        assert.equal(openaiVoices[0].engine, 'ai');
+        assert.equal(openaiVoices[0].id, 'ai:openai:coral');
+
+        currentConfig.aiProvider = 'gemini';
+        currentConfig.aiApiKey = 'AIza-test-123';
+        const geminiVoices = getVoicesForLanguage('vi');
+        assert.equal(geminiVoices[0].engine, 'ai');
+        assert.equal(geminiVoices[0].id, 'ai:gemini:Aoede');
+    } finally {
+        currentConfig.aiProvider = prevProv;
+        currentConfig.aiApiKey = prevKey;
+    }
 });
 
 test('parseTimedtextPayload parses both JSON3 (including >6h timestamps) and XML timedtext and merges short ASR cues', () => {
