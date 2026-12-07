@@ -917,7 +917,8 @@ test('preserveDanmakuAnimations restores animation progress on reparent/zoom and
         assert.equal(activeAnim.currentTime >= 3100 && activeAnim.currentTime <= 3400, true);
 
         const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-        assert.equal(css.includes('clamp(13px, min(2.5cqh, 1.9cqi), 26px)'), true);
+        assert.equal(css.includes('font-size: 18px;'), true);
+        assert.equal(css.includes('font-size: 25px !important;'), true);
         assert.equal(css.includes('calc(max(12px, min(3.6cqh, 2.025cqw)) * var(--ytc-sub-font-scale, 1))'), true);
     } finally {
         globalThis.document = prevDoc;
