@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentConfig } from '../src/core/config.js';
+import { currentConfig, DEFAULT_CONFIG } from '../src/core/config.js';
 import {
     resolveDefaultTargetLang,
     parseTimedtextPayload,
@@ -8,6 +8,7 @@ import {
     buildTranslationBatches,
     getAvailableCaptionTracks,
     getVoicesForLanguage,
+    computeTimelineAdaptiveRate,
     splitTtsChunks,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
@@ -22,26 +23,28 @@ test('resolveDefaultTargetLang prefers explicit target, then script language, th
     assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'auto' }, {}), 'vi');
 });
 
-test('getVoicesForLanguage strictly filters by target language, provides TikTok Female/Male voices, and never leaks foreign voices', () => {
+test('getVoicesForLanguage strictly filters by target language, uses genuine Vietnamese Google voice + OS Neural voices, and never leaks foreign voices', () => {
     const prevWin = globalThis.window;
     globalThis.window = {
         speechSynthesis: {
             getVoices: () => [
                 { name: 'Google Nederlands', lang: 'nl-NL', voiceURI: 'Google Nederlands' },
                 { name: 'Google US English', lang: 'en-US', voiceURI: 'Google US English' },
-                { name: 'Microsoft HoaiMy Online (Natural)', lang: 'vi-VN', voiceURI: 'hoaimy' }
+                { name: 'Microsoft HoaiMy Online (Natural)', lang: 'vi-VN', voiceURI: 'hoaimy' },
+                { name: 'Microsoft NamMinh Online (Natural)', lang: 'vi-VN', voiceURI: 'namminh' }
             ]
         }
     };
     try {
         const viVoices = getVoicesForLanguage('vi');
-        assert.equal(viVoices.some(v => v.id === 'tiktok:BV074_streaming' && v.name.includes('Nữ')), true);
-        assert.equal(viVoices.some(v => v.id === 'tiktok:BV075_streaming' && v.name.includes('Nam')), true);
+        assert.equal(viVoices.some(v => v.id === 'google:vi' && v.engine === 'google'), true);
+        assert.equal(viVoices.some(v => v.id === 'tiktok:BV074_streaming'), false);
         assert.equal(viVoices.some(v => v.id === 'hoaimy' && v.name.includes('Nữ')), true);
+        assert.equal(viVoices.some(v => v.id === 'namminh' && v.name.includes('Nam')), true);
         assert.equal(viVoices.some(v => v.lang === 'nl-NL' || v.lang === 'en-US'), false);
 
         const jaVoices = getVoicesForLanguage('ja');
-        assert.equal(jaVoices.length, 2);
+        assert.equal(jaVoices.length, 3);
         assert.equal(jaVoices[0].id, 'tiktok:jp_001');
 
         const longText = 'Đây là một câu tiếng Việt khá dài để kiểm tra bộ tách đoạn giọng đọc sao cho không bao giờ bị cắt giữa từ hay vượt quá giới hạn ký tự khi phát âm thanh liên tục.';
@@ -51,6 +54,37 @@ test('getVoicesForLanguage strictly filters by target language, provides TikTok 
     } finally {
         globalThis.window = prevWin;
     }
+});
+
+test('computeTimelineAdaptiveRate fits tight cues, relaxes into wide gaps, follows YouTube playbackRate, and defaults duck volume to 50%', () => {
+    assert.equal(DEFAULT_CONFIG.subtitleTtsDuckVolume, 50);
+
+    // 1s cue with tight 1s gap & 1.5s actual audio -> speeds up cleanly to fit before next cue
+    const tightRate = computeTimelineAdaptiveRate({
+        cueDurationMs: 1000,
+        availableWindowMs: 1000,
+        actualAudioSec: 1.5,
+        videoPlaybackRate: 1
+    });
+    assert.equal(tightRate > 1.35 && tightRate <= 1.65, true);
+
+    // 1s cue with wide 5s gap & 1.5s actual audio -> relaxes naturally at 1.0x (never rushed)
+    const relaxedRate = computeTimelineAdaptiveRate({
+        cueDurationMs: 1000,
+        availableWindowMs: 5000,
+        actualAudioSec: 1.5,
+        videoPlaybackRate: 1
+    });
+    assert.equal(relaxedRate, 1);
+
+    // YouTube playback speed 1.5x -> dubbing follows 1.5x automatically
+    const fastYtRate = computeTimelineAdaptiveRate({
+        cueDurationMs: 1000,
+        availableWindowMs: 5000,
+        actualAudioSec: 1.5,
+        videoPlaybackRate: 1.5
+    });
+    assert.equal(fastYtRate, 1.5);
 });
 
 test('parseTimedtextPayload parses both JSON3 (including >6h timestamps) and XML timedtext and merges short ASR cues', () => {

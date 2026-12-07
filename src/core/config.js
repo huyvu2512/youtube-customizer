@@ -37,10 +37,9 @@ export const DEFAULT_CONFIG = {
     ambientLighting: false,    // Hiệu ứng ánh sáng phòng (Ambilight) phản chiếu viền video (mặc định tắt)
     subtitleTargetLang: 'auto',// Ngôn ngữ dịch phụ đề ('auto' theo language script hoặc ngôn ngữ trình duyệt)
     subtitleDisplayMode: 'replace', // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
-    subtitleTts: false,        // Lồng tiếng phụ đề (Web Speech API miễn phí)
+    subtitleTts: false,        // Lồng tiếng phụ đề (miễn phí, tốc độ tự khớp timeline & tốc độ YouTube)
     subtitleTtsVoice: '',      // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
-    subtitleTtsRate: 1.15,     // Tốc độ đọc TTS (0.8 - 1.8)
-    subtitleTtsDuckVolume: 15, // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
+    subtitleTtsDuckVolume: 50, // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
     language: 'auto',          // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
     autoUpdate: false,         // Tự động kiểm tra phiên bản; không tự mở trang cập nhật (mặc định tắt)
 };
@@ -56,6 +55,9 @@ export function loadConfig() {
             const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
             cfg.chatOverlay = 'off'; // Chat luôn tắt khi mới vào trang / F5
             cfg.subtitleTts = false; // Lồng tiếng luôn tắt khi mới vào trang / F5
+            if (![0, 15, 30, 50].includes(Number(cfg.subtitleTtsDuckVolume))) {
+                cfg.subtitleTtsDuckVolume = 50; // Chuẩn hóa cấu hình cũ (vd 25%, 100%) về mặc định 50%
+            }
             return cfg;
         }
     } catch (e) {}

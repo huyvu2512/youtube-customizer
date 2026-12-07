@@ -323,16 +323,13 @@ export function syncSubtitlesTabUI(targetPanel) {
         stopBtn.disabled = !subSupported || (!status.isActive && !isBusy);
     }
 
-    // 5. Đồng bộ các nút chọn chế độ hiển thị, tốc độ đọc & âm lượng video khi đọc
+    // 5. Đồng bộ các nút chọn chế độ hiển thị & âm lượng gốc khi lồng tiếng (mặc định 50%)
     const curMode = currentConfig.subtitleDisplayMode || 'replace';
     panel.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
     });
-    const curRate = Number(currentConfig.subtitleTtsRate || 1.15);
-    panel.querySelectorAll('.ytc-sub-rate-btn').forEach(btn => {
-        btn.classList.toggle('active', Number(btn.getAttribute('data-rate')) === curRate);
-    });
-    const curDuck = Number(currentConfig.subtitleTtsDuckVolume ?? 15);
+    const rawDuck = Number(currentConfig.subtitleTtsDuckVolume);
+    const curDuck = [0, 15, 30, 50].includes(rawDuck) ? rawDuck : 50;
     panel.querySelectorAll('.ytc-sub-duck-btn').forEach(btn => {
         btn.classList.toggle('active', Number(btn.getAttribute('data-duck')) === curDuck);
     });
@@ -853,21 +850,12 @@ export function createSettingsPanel() {
                         </button>
                     </div>
                     <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
-                        <div class="ytc-mode-group">
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.9 ? 'active' : ''}" data-rate="0.9">0.9x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate || 1.15) === 1.15 ? 'active' : ''}" data-rate="1.15">1.15x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? 'active' : ''}" data-rate="1.35">1.35x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? 'active' : ''}" data-rate="1.6">1.6x</button>
-                        </div>
-                    </div>
-                    <div class="ytc-sub-inline-row">
                         <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
                         <div class="ytc-mode-group">
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? 'active' : ''}" data-duck="0">0%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume ?? 15) === 15 ? 'active' : ''}" data-duck="15">15%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 15 ? 'active' : ''}" data-duck="15">15%</button>
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 30 ? 'active' : ''}" data-duck="30">30%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 50 ? 'active' : ''}" data-duck="50">50%</button>
+                            <button class="ytc-sub-duck-btn ${![0, 15, 30].includes(Number(currentConfig.subtitleTtsDuckVolume)) ? 'active' : ''}" data-duck="50">50%</button>
                         </div>
                     </div>
                 </div>
@@ -1023,21 +1011,11 @@ export function createSettingsPanel() {
 
         panel.addEventListener('scroll', () => closeAllFloatingMenus(), { passive: true });
 
-        panel.querySelectorAll('.ytc-sub-rate-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const rate = parseFloat(btn.getAttribute('data-rate')) || 1.15;
-                currentConfig.subtitleTtsRate = rate;
-                saveConfig(currentConfig);
-                panel.querySelectorAll('.ytc-sub-rate-btn').forEach(b => b.classList.toggle('active', b === btn));
-            });
-        });
-
         panel.querySelectorAll('.ytc-sub-duck-btn').forEach((btn) => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const duck = parseInt(btn.getAttribute('data-duck'), 10);
-                currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 15;
+                currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 50;
                 saveConfig(currentConfig);
                 panel.querySelectorAll('.ytc-sub-duck-btn').forEach(b => b.classList.toggle('active', b === btn));
                 if (currentConfig.subtitleTts) {

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.64
-// @description  YouTube Customizer v3.9.64 — Sửa lỗi hủy ngang câu lồng tiếng gây mất âm thanh, tải trước 3 câu và chỉnh tỷ lệ Âm thanh gốc (0–50%) so với giọng đọc.
+// @version      3.9.65
+// @description  YouTube Customizer v3.9.65 — Giọng Google Tiếng Việt chuẩn bản ngữ (không Referer + dự phòng SoundOfText), tự căn tốc độ đọc theo timeline & YouTube, đồng bộ âm lượng động và mặc định Âm thanh gốc 50%.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.65 — Giọng Google Tiếng Việt chuẩn, tốc độ đọc theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
  * v3.9.64 — Sửa vòng lặp hủy câu TTS gây mất tiếng, tải trước 3 câu và chuẩn hóa Âm thanh gốc.
  * v3.9.63 — Sửa đóng chuẩn menu nổi khi chuyển tab/click ngoài và đồng bộ dropdown Tab Phụ đề.
  * v3.9.62 — Sửa mất tiếng TTS bằng giọng TikTok Nam/Nữ, hạ chuẩn âm lượng player và đọc cả CC gốc.
@@ -23,7 +24,6 @@
  * v3.9.58 — Dùng lại khung chọn mặc định Tab Phụ đề và khóa mở danh sách khi chỉ có 1 mục.
  * v3.9.57 — Sửa phụ đề dịch tịt sau 1-2 dòng, ưu tiên sub chủ kênh và đồng bộ dropdown Tab Phụ đề.
  * v3.9.56 — Tự đồng bộ nạp tin nhắn khi bấm icon mở khung Live Chat Replay gốc bị trống.
- * v3.9.55 — Dùng playerSeekContinuationData, lọc tin 0s và chặn trùng luồng khi tua Live cũ.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, SUBTITLES_TAB_SVG, TTS_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.64";
+      APP_VERSION = "3.9.65";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -102,6 +102,9 @@
         const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
         cfg.chatOverlay = "off";
         cfg.subtitleTts = false;
+        if (![0, 15, 30, 50].includes(Number(cfg.subtitleTtsDuckVolume))) {
+          cfg.subtitleTtsDuckVolume = 50;
+        }
         return cfg;
       }
     } catch (e) {
@@ -264,12 +267,10 @@
         subtitleDisplayMode: "replace",
         // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
         subtitleTts: false,
-        // Lồng tiếng phụ đề (Web Speech API miễn phí)
+        // Lồng tiếng phụ đề (miễn phí, tốc độ tự khớp timeline & tốc độ YouTube)
         subtitleTtsVoice: "",
         // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
-        subtitleTtsRate: 1.15,
-        // Tốc độ đọc TTS (0.8 - 1.8)
-        subtitleTtsDuckVolume: 15,
+        subtitleTtsDuckVolume: 50,
         // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
         language: "auto",
         // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
@@ -6425,7 +6426,94 @@
     }
     return b64;
   }
-  function prefetchUpcomingTikTokCues(cues, fromIdx, targetLang) {
+  function buildGoogleTtsUrl(text, langCode) {
+    const tl = normalizeLangCode(langCode) || "vi";
+    const params = new URLSearchParams({
+      ie: "UTF-8",
+      client: "gtx",
+      tl,
+      q: text
+    });
+    return `${GOOGLE_TTS_URL}?${params.toString()}`;
+  }
+  function getNoReferrerTtsDoc() {
+    if (typeof document === "undefined") return null;
+    try {
+      if (!noRefTtsIframe || !noRefTtsIframe.isConnected) {
+        const iframe = document.createElement("iframe");
+        iframe.id = "ytc-tts-noref-frame";
+        iframe.setAttribute("aria-hidden", "true");
+        iframe.tabIndex = -1;
+        iframe.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:-9999px;top:-9999px;";
+        (document.body || document.documentElement).appendChild(iframe);
+        noRefTtsIframe = iframe;
+      }
+      const doc = noRefTtsIframe.contentDocument;
+      if (doc && doc.head && !doc.head.querySelector('meta[name="referrer"]')) {
+        const meta = doc.createElement("meta");
+        meta.name = "referrer";
+        meta.content = "no-referrer";
+        doc.head.appendChild(meta);
+      }
+      return doc || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function createNoReferrerAudioElement(url) {
+    const doc = getNoReferrerTtsDoc();
+    if (doc) {
+      try {
+        const audio = doc.createElement("audio");
+        audio.preload = "auto";
+        audio.src = url;
+        return audio;
+      } catch (e) {
+      }
+    }
+    if (typeof Audio !== "undefined") {
+      const audio = new Audio(url);
+      audio.preload = "auto";
+      return audio;
+    }
+    return null;
+  }
+  async function fetchSoundOfTextUrl(text, langCode) {
+    const norm = normalizeLangCode(langCode) || "vi";
+    const voice = SOUNDOFTEXT_VOICE_MAP[norm] || "vi-VN";
+    const cacheKey = `${voice}:${text}`;
+    if (soundOfTextUrlCache.has(cacheKey)) {
+      return soundOfTextUrlCache.get(cacheKey);
+    }
+    const postRes = await fetch(SOUNDOFTEXT_API_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ engine: "Google", data: { text, voice } })
+    });
+    if (!postRes.ok) return "";
+    const postJson = await postRes.json();
+    const id = postJson?.success && postJson?.id ? postJson.id : "";
+    if (!id) return "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => nativeSetTimeout(r, 220));
+      }
+      const getRes = await fetch(`${SOUNDOFTEXT_API_URL}/${id}`);
+      if (!getRes.ok) continue;
+      const getJson = await getRes.json();
+      if (getJson?.status === "Done" && getJson?.location) {
+        if (soundOfTextUrlCache.size > 120) {
+          const first = soundOfTextUrlCache.keys().next().value;
+          soundOfTextUrlCache.delete(first);
+        }
+        soundOfTextUrlCache.set(cacheKey, getJson.location);
+        return getJson.location;
+      }
+      if (getJson?.status === "Error") return "";
+    }
+    return "";
+  }
+  function prefetchUpcomingTtsCues(cues, fromIdx, targetLang) {
     if (!currentConfig.subtitleTts || !Array.isArray(cues)) return;
     const chosen = selectVoiceEntry(targetLang);
     if (!chosen || chosen.engine !== "tiktok") return;
@@ -6458,6 +6546,7 @@
     if (activeTtsAudio) {
       try {
         activeTtsAudio.onplay = null;
+        activeTtsAudio.onloadedmetadata = null;
         activeTtsAudio.onended = null;
         activeTtsAudio.onerror = null;
         activeTtsAudio.pause();
@@ -6473,25 +6562,95 @@
       }
     }
     activeTtsBlobUrl = "";
+    activeTtsJobMeta = null;
   }
   function getEffectiveDubVolume() {
-    if (savedPlayerVolume !== null) return Math.max(0.15, Math.min(1, savedPlayerVolume / 100));
-    if (savedVideoVolume !== null) return Math.max(0.15, Math.min(1, savedVideoVolume));
+    const video = getWatchVideo2();
+    if (video && video.muted) return 0;
+    if (savedPlayerVolume !== null) return Math.max(0, Math.min(1, savedPlayerVolume / 100));
+    if (savedVideoVolume !== null) return Math.max(0, Math.min(1, savedVideoVolume));
     const player = getWatchPlayer();
     if (player && typeof player.getVolume === "function") {
       try {
-        return Math.max(0.15, Math.min(1, player.getVolume() / 100));
+        return Math.max(0, Math.min(1, player.getVolume() / 100));
       } catch (e) {
       }
     }
+    return video ? Math.max(0, Math.min(1, video.volume ?? 1)) : 1;
+  }
+  function onVideoRateChange() {
+    if (!currentConfig.subtitleTts || !activeTtsAudio || !activeTtsJobMeta) return;
     const video = getWatchVideo2();
-    return video ? Math.max(0.15, Math.min(1, video.volume || 1)) : 1;
+    const vRate = video?.playbackRate || 1;
+    const actualSec = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const nextRate = computeTimelineAdaptiveRate({
+      text: activeTtsJobMeta.text,
+      cueDurationMs: activeTtsJobMeta.cueDurationMs,
+      availableWindowMs: activeTtsJobMeta.availableWindowMs,
+      actualAudioSec: actualSec,
+      videoPlaybackRate: vRate
+    });
+    try {
+      activeTtsAudio.playbackRate = nextRate;
+    } catch (e) {
+    }
+  }
+  function onVideoVolumeChange() {
+    if (!currentConfig.subtitleTts || !isDucked || isApplyingDucking) return;
+    const video = getWatchVideo2();
+    const player = getWatchPlayer();
+    if (!video) return;
+    if (video.muted) {
+      if (activeTtsAudio) {
+        try {
+          activeTtsAudio.volume = 0;
+        } catch (e) {
+        }
+      }
+      return;
+    }
+    let curPlayerVol = Math.round((video.volume ?? 1) * 100);
+    if (player && typeof player.getVolume === "function") {
+      try {
+        curPlayerVol = Math.round(player.getVolume());
+      } catch (e) {
+      }
+    }
+    const diffFromDuck = lastAppliedDuckPlayerVol !== null ? Math.abs(curPlayerVol - lastAppliedDuckPlayerVol) : 100;
+    if (diffFromDuck < 2) return;
+    savedPlayerVolume = Math.max(0, Math.min(100, curPlayerVol));
+    savedVideoVolume = savedPlayerVolume / 100;
+    if (activeTtsAudio) {
+      try {
+        activeTtsAudio.volume = getEffectiveDubVolume();
+      } catch (e) {
+      }
+    }
+    applyAudioDucking(true);
+  }
+  function bindVideoSyncListeners() {
+    const video = getWatchVideo2();
+    if (!video || boundSyncVideo === video) return;
+    unbindVideoSyncListeners();
+    boundSyncVideo = video;
+    video.addEventListener("ratechange", onVideoRateChange);
+    video.addEventListener("volumechange", onVideoVolumeChange);
+  }
+  function unbindVideoSyncListeners() {
+    if (boundSyncVideo) {
+      try {
+        boundSyncVideo.removeEventListener("ratechange", onVideoRateChange);
+        boundSyncVideo.removeEventListener("volumechange", onVideoVolumeChange);
+      } catch (e) {
+      }
+      boundSyncVideo = null;
+    }
   }
   function applyAudioDucking(enable) {
     const player = getWatchPlayer();
     const video = getWatchVideo2();
     if (!player && !video) return;
-    const duckPercent = typeof currentConfig.subtitleTtsDuckVolume === "number" ? Math.max(0, Math.min(100, currentConfig.subtitleTtsDuckVolume)) : 15;
+    const duckPercent = typeof currentConfig.subtitleTtsDuckVolume === "number" ? Math.max(0, Math.min(100, currentConfig.subtitleTtsDuckVolume)) : 50;
     if (enable) {
       if (!isDucked) {
         if (player && typeof player.getVolume === "function") {
@@ -6505,21 +6664,31 @@
         }
         isDucked = true;
       }
+      bindVideoSyncListeners();
       const basePlayerVol = savedPlayerVolume !== null ? savedPlayerVolume : 100;
       const baseVideoVol = savedVideoVolume !== null ? savedVideoVolume : 1;
       const targetPlayerVol = Math.round(basePlayerVol * (duckPercent / 100));
       const targetVideoVol = Math.max(0, Math.min(1, baseVideoVol * (duckPercent / 100)));
-      if (player && typeof player.setVolume === "function") {
-        try {
-          player.setVolume(targetPlayerVol);
-        } catch (e) {
+      isApplyingDucking = true;
+      lastAppliedDuckPlayerVol = targetPlayerVol;
+      lastAppliedDuckVideoVol = targetVideoVol;
+      try {
+        if (player && typeof player.setVolume === "function") {
+          try {
+            player.setVolume(targetPlayerVol);
+          } catch (e) {
+          }
         }
-      }
-      if (video) {
-        try {
-          video.volume = targetVideoVol;
-        } catch (e) {
+        if (video) {
+          try {
+            video.volume = targetVideoVol;
+          } catch (e) {
+          }
         }
+      } finally {
+        nativeSetTimeout(() => {
+          isApplyingDucking = false;
+        }, 60);
       }
       if (activeTtsAudio) {
         try {
@@ -6528,22 +6697,32 @@
         }
       }
     } else if (isDucked) {
+      unbindVideoSyncListeners();
       isDucked = false;
       const restorePlayer = savedPlayerVolume;
       const restoreVideo = savedVideoVolume;
       savedPlayerVolume = null;
       savedVideoVolume = null;
-      if (player && restorePlayer !== null && typeof player.setVolume === "function") {
-        try {
-          player.setVolume(restorePlayer);
-        } catch (e) {
+      lastAppliedDuckPlayerVol = null;
+      lastAppliedDuckVideoVol = null;
+      isApplyingDucking = true;
+      try {
+        if (player && restorePlayer !== null && typeof player.setVolume === "function") {
+          try {
+            player.setVolume(restorePlayer);
+          } catch (e) {
+          }
         }
-      }
-      if (video && restoreVideo !== null) {
-        try {
-          video.volume = restoreVideo;
-        } catch (e) {
+        if (video && restoreVideo !== null) {
+          try {
+            video.volume = restoreVideo;
+          } catch (e) {
+          }
         }
+      } finally {
+        nativeSetTimeout(() => {
+          isApplyingDucking = false;
+        }, 60);
       }
     }
   }
@@ -6552,6 +6731,7 @@
     isTtsSpeaking = false;
     pendingTtsJob = null;
     releaseActiveTtsAudio();
+    unbindVideoSyncListeners();
     if (typeof window !== "undefined" && window.speechSynthesis) {
       try {
         window.speechSynthesis.cancel();
@@ -6561,13 +6741,39 @@
     applyAudioDucking(false);
     lastSpokenCueKey = "";
   }
-  function computeAdaptiveRate(text, durationMs) {
-    const baseRate = Number(currentConfig.subtitleTtsRate) || 1.15;
-    const words = String(text || "").split(/\s+/).filter(Boolean).length;
-    const estSec = words / 2.6;
-    const availSec = Math.max(1.2, durationMs / 1e3);
-    const adaptive = estSec > availSec ? Math.min(1.85, baseRate * (estSec / availSec)) : baseRate;
-    return Math.max(0.75, Math.min(2, adaptive));
+  function computeTimelineAdaptiveRate({
+    text = "",
+    cueDurationMs = 2500,
+    availableWindowMs = 0,
+    actualAudioSec = 0,
+    videoPlaybackRate = 1
+  } = {}) {
+    const vRate = Math.max(0.5, Math.min(2.5, Number(videoPlaybackRate) || 1));
+    const windowMs = Math.max(900, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
+    const wallWindowSec = Math.max(0.75, windowMs / 1e3 / vRate);
+    let speechSec = Number(actualAudioSec) || 0;
+    if (!Number.isFinite(speechSec) || speechSec <= 0) {
+      const words = String(text || "").split(/\s+/).filter(Boolean).length;
+      speechSec = Math.max(0.75, words / 2.75);
+    }
+    const naturalRate = Math.max(0.85, Math.min(2, vRate));
+    const durationAtNatural = speechSec / naturalRate;
+    if (durationAtNatural <= wallWindowSec * 0.96) {
+      return Number(Math.max(0.75, Math.min(2.2, naturalRate)).toFixed(2));
+    }
+    const neededRate = speechSec / (wallWindowSec * 0.94);
+    const maxSafeRate = Math.min(2.15, Math.max(1.65, vRate * 1.45));
+    return Number(Math.max(0.75, Math.min(maxSafeRate, neededRate)).toFixed(2));
+  }
+  function getAvailableWindowMs(cues, idx) {
+    const cue = cues?.[idx];
+    if (!cue) return 3e3;
+    const cueDur = Math.max(800, (cue.endMs || 0) - (cue.startMs || 0));
+    const nextCue = cues[idx + 1];
+    if (nextCue && typeof nextCue.startMs === "number" && nextCue.startMs > cue.startMs) {
+      return Math.max(cueDur, nextCue.startMs - cue.startMs);
+    }
+    return cueDur + 1500;
   }
   function finishCurrentTtsJob(myGen) {
     if (myGen !== ttsPlaybackGen) return;
@@ -6579,13 +6785,14 @@
       runTtsJob(nextJob);
     }
   }
-  function speakWithBrowserSpeech(text, targetLang, durationMs, voiceObj, myGen) {
+  function speakWithBrowserSpeech(text, targetLang, cueDurationMs, availableWindowMs, voiceObj, myGen) {
     if (typeof window === "undefined" || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
       finishCurrentTtsJob(myGen);
       return;
     }
     try {
       window.speechSynthesis.cancel();
+      const video = getWatchVideo2();
       const utter = new SpeechSynthesisUtterance(text);
       if (voiceObj) {
         utter.voice = voiceObj;
@@ -6594,7 +6801,12 @@
         utter.lang = normalizeLangCode(targetLang) || "vi";
       }
       utter.volume = getEffectiveDubVolume();
-      utter.rate = computeAdaptiveRate(text, durationMs);
+      utter.rate = computeTimelineAdaptiveRate({
+        text,
+        cueDurationMs,
+        availableWindowMs,
+        videoPlaybackRate: video?.playbackRate || 1
+      });
       utter.onend = () => finishCurrentTtsJob(myGen);
       utter.onerror = () => finishCurrentTtsJob(myGen);
       window.speechSynthesis.speak(utter);
@@ -6613,16 +6825,47 @@
     const myGen = ++ttsPlaybackGen;
     isTtsSpeaking = true;
     applyAudioDucking(true);
-    if (chosen.engine !== "tiktok") {
-      speakWithBrowserSpeech(cleaned, job.targetLang, job.durationMs, chosen.voiceObj, myGen);
+    const cueDur = job.durationMs || 2500;
+    const availWindow = job.availableWindowMs || cueDur;
+    if (chosen.engine === "speech") {
+      speakWithBrowserSpeech(cleaned, job.targetLang, cueDur, availWindow, chosen.voiceObj, myGen);
       return;
     }
     if (typeof Audio === "undefined") {
-      speakWithBrowserSpeech(cleaned, job.targetLang, job.durationMs, null, myGen);
+      speakWithBrowserSpeech(cleaned, job.targetLang, cueDur, availWindow, null, myGen);
       return;
     }
-    const chunks = splitTtsChunks(cleaned, 190);
-    const rate = computeAdaptiveRate(cleaned, job.durationMs);
+    const chunks = splitTtsChunks(cleaned, chosen.engine === "google" ? 170 : 190);
+    const totalLen = Math.max(1, cleaned.length);
+    const attachAudioAndPlay = async (audio, chunkText, chunkWindowMs, onNext, onFail) => {
+      activeTtsAudio = audio;
+      activeTtsJobMeta = {
+        text: chunkText,
+        cueDurationMs: cueDur,
+        availableWindowMs: chunkWindowMs
+      };
+      audio.volume = getEffectiveDubVolume();
+      const applyRate = () => {
+        const v = getWatchVideo2();
+        const actualSec = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        const r = computeTimelineAdaptiveRate({
+          text: chunkText,
+          cueDurationMs: cueDur,
+          availableWindowMs: chunkWindowMs,
+          actualAudioSec: actualSec,
+          videoPlaybackRate: v?.playbackRate || 1
+        });
+        try {
+          audio.playbackRate = r;
+        } catch (e) {
+        }
+      };
+      applyRate();
+      audio.onloadedmetadata = applyRate;
+      audio.onended = onNext;
+      audio.onerror = onFail;
+      await audio.play();
+    };
     const playChunk = async (idx) => {
       if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
       const v = getWatchVideo2();
@@ -6635,39 +6878,74 @@
         finishCurrentTtsJob(myGen);
         return;
       }
+      const chunkText = chunks[idx];
+      const chunkWindowMs = Math.max(900, Math.round(availWindow * (chunkText.length / totalLen)));
       try {
-        const b64 = await fetchTikTokTtsBase64(chunks[idx], chosen.voice);
+        if (chosen.engine === "google") {
+          releaseActiveTtsAudio();
+          const directUrl = buildGoogleTtsUrl(chunkText, chosen.voice || job.targetLang);
+          const audio2 = createNoReferrerAudioElement(directUrl);
+          if (!audio2) {
+            speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
+            return;
+          }
+          let retriedSoundOfText = false;
+          const handleGoogleFail = async () => {
+            if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
+            if (!retriedSoundOfText) {
+              retriedSoundOfText = true;
+              try {
+                const sotUrl = await fetchSoundOfTextUrl(chunkText, chosen.voice || job.targetLang);
+                if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
+                if (sotUrl) {
+                  releaseActiveTtsAudio();
+                  const fallbackAudio = new Audio(sotUrl);
+                  await attachAudioAndPlay(
+                    fallbackAudio,
+                    chunkText,
+                    chunkWindowMs,
+                    () => playChunk(idx + 1),
+                    () => playChunk(idx + 1)
+                  );
+                  return;
+                }
+              } catch (e) {
+              }
+            }
+            playChunk(idx + 1);
+          };
+          await attachAudioAndPlay(audio2, chunkText, chunkWindowMs, () => playChunk(idx + 1), handleGoogleFail);
+          return;
+        }
+        const b64 = await fetchTikTokTtsBase64(chunkText, chosen.voice);
         if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
         if (!b64) {
-          speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, job.durationMs, null, myGen);
+          speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
           return;
         }
         releaseActiveTtsAudio();
         const blobUrl = base64ToAudioBlobUrl(b64);
         activeTtsBlobUrl = blobUrl;
         const audio = new Audio(blobUrl);
-        activeTtsAudio = audio;
-        audio.volume = getEffectiveDubVolume();
-        try {
-          audio.playbackRate = rate;
-        } catch (e) {
-        }
-        audio.onended = () => playChunk(idx + 1);
-        audio.onerror = () => playChunk(idx + 1);
-        await audio.play();
+        await attachAudioAndPlay(audio, chunkText, chunkWindowMs, () => playChunk(idx + 1), () => playChunk(idx + 1));
       } catch (e) {
         if (myGen === ttsPlaybackGen) {
-          speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, job.durationMs, null, myGen);
+          speakWithBrowserSpeech(chunks.slice(idx).join(" "), job.targetLang, cueDur, availWindow, null, myGen);
         }
       }
     };
     playChunk(0);
   }
-  function speakCueText(text, targetLang, durationMs = 3e3) {
+  function speakCueText(text, targetLang, durationMs = 3e3, availableWindowMs = 0) {
     if (!currentConfig.subtitleTts || !text) return;
     const video = getWatchVideo2();
     if (video && video.paused) return;
-    const job = { text, targetLang, durationMs };
+    const job = {
+      text,
+      targetLang,
+      durationMs,
+      availableWindowMs: availableWindowMs || durationMs
+    };
     if (isTtsSpeaking) {
       pendingTtsJob = job;
       return;
@@ -6710,8 +6988,8 @@
         if (idx >= 0) {
           const cue = activeTranslatedCues[idx];
           lastSpokenCueKey = `${idx}:${cue.transText}`;
-          prefetchUpcomingTikTokCues(activeTranslatedCues, idx, activeTargetLang);
-          speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs);
+          prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
+          speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs, getAvailableWindowMs(activeTranslatedCues, idx));
         }
       }
       return;
@@ -6734,7 +7012,7 @@
         if (!currentConfig.subtitleTts || activeTranslatedCues?.length || activeStatus === "live") return;
         lastNativeTtsText = text;
         const lang = detectActiveNativeCaptionLang();
-        speakCueText(text, lang, 3200);
+        speakCueText(text, lang, 3200, 3800);
       }, 160);
     };
     nativeTtsObserver = new MutationObserver(handleNativeCaption);
@@ -6763,8 +7041,8 @@
     const speakKey = `${idx}:${cue.transText}`;
     if (currentConfig.subtitleTts && !video.paused && speakKey !== lastSpokenCueKey) {
       lastSpokenCueKey = speakKey;
-      prefetchUpcomingTikTokCues(activeTranslatedCues, idx, activeTargetLang);
-      speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs);
+      prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
+      speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs, getAvailableWindowMs(activeTranslatedCues, idx));
     }
   }
   function startPlaybackSyncLoop() {
@@ -6993,7 +7271,7 @@
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, GOOGLE_TRANSLATE_URL, TIKTOK_TTS_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, activeTtsAudio, activeTtsBlobUrl, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsAudioBase64Cache, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText;
+  var SUBTITLE_TARGET_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, TIKTOK_TTS_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsAudioBase64Cache, soundOfTextUrlCache, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -7017,45 +7295,89 @@
         { code: "hi", label: "हिन्दी (hi)" }
       ];
       GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single";
+      GOOGLE_TTS_URL = "https://translate.googleapis.com/translate_tts";
+      SOUNDOFTEXT_API_URL = "https://api.soundoftext.com/sounds";
       TIKTOK_TTS_URL = "https://tiktok-tts.weilnet.workers.dev/api/generation";
       MAX_BATCH_CHARS = 3200;
       MAX_CONCURRENCY = 3;
+      SOUNDOFTEXT_VOICE_MAP = {
+        vi: "vi-VN",
+        en: "en-US",
+        ja: "ja-JP",
+        ko: "ko-KR",
+        "zh-CN": "zh-CN",
+        "zh-TW": "zh-TW",
+        es: "es-ES",
+        fr: "fr-FR",
+        de: "de-DE",
+        pt: "pt-BR",
+        ru: "ru-RU",
+        th: "th-TH",
+        id: "id-ID",
+        hi: "hi-IN",
+        it: "it-IT"
+      };
       BUILTIN_TTS_VOICES = {
         vi: [
-          { id: "tiktok:BV074_streaming", voice: "BV074_streaming", name: "TikTok Linh (Nữ)", lang: "vi", engine: "tiktok" },
-          { id: "tiktok:BV075_streaming", voice: "BV075_streaming", name: "TikTok Minh (Nam)", lang: "vi", engine: "tiktok" }
+          { id: "google:vi", voice: "vi", name: "Google Tiếng Việt (Nữ)", lang: "vi", engine: "google" }
         ],
         en: [
           { id: "tiktok:en_us_001", voice: "en_us_001", name: "TikTok Jessie (Nữ)", lang: "en", engine: "tiktok" },
           { id: "tiktok:en_us_006", voice: "en_us_006", name: "TikTok Joey (Nam)", lang: "en", engine: "tiktok" },
-          { id: "tiktok:en_uk_001", voice: "en_uk_001", name: "TikTok Arthur (Nam UK)", lang: "en", engine: "tiktok" }
+          { id: "tiktok:en_uk_001", voice: "en_uk_001", name: "TikTok Arthur (Nam UK)", lang: "en", engine: "tiktok" },
+          { id: "google:en", voice: "en", name: "Google English (Nữ)", lang: "en", engine: "google" }
         ],
         ja: [
           { id: "tiktok:jp_001", voice: "jp_001", name: "TikTok Miho (Nữ)", lang: "ja", engine: "tiktok" },
-          { id: "tiktok:jp_006", voice: "jp_006", name: "TikTok Kenji (Nam)", lang: "ja", engine: "tiktok" }
+          { id: "tiktok:jp_006", voice: "jp_006", name: "TikTok Kenji (Nam)", lang: "ja", engine: "tiktok" },
+          { id: "google:ja", voice: "ja", name: "Google 日本語 (Nữ)", lang: "ja", engine: "google" }
         ],
         ko: [
           { id: "tiktok:kr_003", voice: "kr_003", name: "TikTok Jiyeon (Nữ)", lang: "ko", engine: "tiktok" },
-          { id: "tiktok:kr_002", voice: "kr_002", name: "TikTok Minho (Nam)", lang: "ko", engine: "tiktok" }
+          { id: "tiktok:kr_002", voice: "kr_002", name: "TikTok Minho (Nam)", lang: "ko", engine: "tiktok" },
+          { id: "google:ko", voice: "ko", name: "Google 한국어 (Nữ)", lang: "ko", engine: "google" }
+        ],
+        "zh-CN": [
+          { id: "google:zh-CN", voice: "zh-CN", name: "Google 中文 简体 (Nữ)", lang: "zh-CN", engine: "google" }
+        ],
+        "zh-TW": [
+          { id: "google:zh-TW", voice: "zh-TW", name: "Google 中文 繁體 (Nữ)", lang: "zh-TW", engine: "google" }
         ],
         es: [
           { id: "tiktok:es_002", voice: "es_002", name: "TikTok Mateo (Nam)", lang: "es", engine: "tiktok" },
-          { id: "tiktok:es_mx_002", voice: "es_mx_002", name: "TikTok Diego (Nam MX)", lang: "es", engine: "tiktok" }
+          { id: "tiktok:es_mx_002", voice: "es_mx_002", name: "TikTok Diego (Nam MX)", lang: "es", engine: "tiktok" },
+          { id: "google:es", voice: "es", name: "Google Español (Nữ)", lang: "es", engine: "google" }
         ],
         fr: [
           { id: "tiktok:fr_001", voice: "fr_001", name: "TikTok Lucas (Nam)", lang: "fr", engine: "tiktok" },
-          { id: "tiktok:fr_002", voice: "fr_002", name: "TikTok Hugo (Nam 2)", lang: "fr", engine: "tiktok" }
+          { id: "tiktok:fr_002", voice: "fr_002", name: "TikTok Hugo (Nam 2)", lang: "fr", engine: "tiktok" },
+          { id: "google:fr", voice: "fr", name: "Google Français (Nữ)", lang: "fr", engine: "google" }
         ],
         de: [
           { id: "tiktok:de_001", voice: "de_001", name: "TikTok Anna (Nữ)", lang: "de", engine: "tiktok" },
-          { id: "tiktok:de_002", voice: "de_002", name: "TikTok Felix (Nam)", lang: "de", engine: "tiktok" }
+          { id: "tiktok:de_002", voice: "de_002", name: "TikTok Felix (Nam)", lang: "de", engine: "tiktok" },
+          { id: "google:de", voice: "de", name: "Google Deutsch (Nữ)", lang: "de", engine: "google" }
         ],
         pt: [
           { id: "tiktok:br_003", voice: "br_003", name: "TikTok Sofia (Nữ)", lang: "pt", engine: "tiktok" },
-          { id: "tiktok:br_005", voice: "br_005", name: "TikTok Pedro (Nam)", lang: "pt", engine: "tiktok" }
+          { id: "tiktok:br_005", voice: "br_005", name: "TikTok Pedro (Nam)", lang: "pt", engine: "tiktok" },
+          { id: "google:pt", voice: "pt", name: "Google Português (Nữ)", lang: "pt", engine: "google" }
+        ],
+        ru: [
+          { id: "google:ru", voice: "ru", name: "Google Русский (Nữ)", lang: "ru", engine: "google" }
+        ],
+        th: [
+          { id: "google:th", voice: "th", name: "Google ไทย (Nữ)", lang: "th", engine: "google" }
         ],
         id: [
-          { id: "tiktok:id_001", voice: "id_001", name: "TikTok Sari (Nữ)", lang: "id", engine: "tiktok" }
+          { id: "tiktok:id_001", voice: "id_001", name: "TikTok Sari (Nữ)", lang: "id", engine: "tiktok" },
+          { id: "google:id", voice: "id", name: "Google Bahasa Indonesia (Nữ)", lang: "id", engine: "google" }
+        ],
+        hi: [
+          { id: "google:hi", voice: "hi", name: "Google हिन्दी (Nữ)", lang: "hi", engine: "google" }
+        ],
+        it: [
+          { id: "google:it", voice: "it", name: "Google Italiano (Nữ)", lang: "it", engine: "google" }
         ]
       };
       capturedPotByVideo = /* @__PURE__ */ new Map();
@@ -7084,12 +7406,19 @@
       savedVideoVolume = null;
       savedPlayerVolume = null;
       isDucked = false;
+      isApplyingDucking = false;
+      lastAppliedDuckPlayerVol = null;
+      lastAppliedDuckVideoVol = null;
       activeTtsAudio = null;
       activeTtsBlobUrl = "";
+      activeTtsJobMeta = null;
       isTtsSpeaking = false;
       pendingTtsJob = null;
       ttsPlaybackGen = 0;
       ttsAudioBase64Cache = /* @__PURE__ */ new Map();
+      soundOfTextUrlCache = /* @__PURE__ */ new Map();
+      noRefTtsIframe = null;
+      boundSyncVideo = null;
       nativeTtsObserver = null;
       nativeTtsDebounceTimer = null;
       lastNativeTtsText = "";
@@ -7392,11 +7721,8 @@
     panel.querySelectorAll(".ytc-sub-mode-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-sub-mode") === curMode);
     });
-    const curRate = Number(currentConfig.subtitleTtsRate || 1.15);
-    panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.getAttribute("data-rate")) === curRate);
-    });
-    const curDuck = Number(currentConfig.subtitleTtsDuckVolume ?? 15);
+    const rawDuck = Number(currentConfig.subtitleTtsDuckVolume);
+    const curDuck = [0, 15, 30, 50].includes(rawDuck) ? rawDuck : 50;
     panel.querySelectorAll(".ytc-sub-duck-btn").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.getAttribute("data-duck")) === curDuck);
     });
@@ -7908,21 +8234,12 @@
                         </button>
                     </div>
                     <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
-                        <div class="ytc-mode-group">
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.9 ? "active" : ""}" data-rate="0.9">0.9x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate || 1.15) === 1.15 ? "active" : ""}" data-rate="1.15">1.15x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? "active" : ""}" data-rate="1.35">1.35x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? "active" : ""}" data-rate="1.6">1.6x</button>
-                        </div>
-                    </div>
-                    <div class="ytc-sub-inline-row">
                         <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
                         <div class="ytc-mode-group">
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? "active" : ""}" data-duck="0">0%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume ?? 15) === 15 ? "active" : ""}" data-duck="15">15%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 15 ? "active" : ""}" data-duck="15">15%</button>
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 30 ? "active" : ""}" data-duck="30">30%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 50 ? "active" : ""}" data-duck="50">50%</button>
+                            <button class="ytc-sub-duck-btn ${![0, 15, 30].includes(Number(currentConfig.subtitleTtsDuckVolume)) ? "active" : ""}" data-duck="50">50%</button>
                         </div>
                     </div>
                 </div>
@@ -8065,20 +8382,11 @@
         });
       });
       panel.addEventListener("scroll", () => closeAllFloatingMenus(), { passive: true });
-      panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const rate = parseFloat(btn.getAttribute("data-rate")) || 1.15;
-          currentConfig.subtitleTtsRate = rate;
-          saveConfig(currentConfig);
-          panel.querySelectorAll(".ytc-sub-rate-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        });
-      });
       panel.querySelectorAll(".ytc-sub-duck-btn").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
           const duck = parseInt(btn.getAttribute("data-duck"), 10);
-          currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 15;
+          currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 50;
           saveConfig(currentConfig);
           panel.querySelectorAll(".ytc-sub-duck-btn").forEach((b) => b.classList.toggle("active", b === btn));
           if (currentConfig.subtitleTts) {

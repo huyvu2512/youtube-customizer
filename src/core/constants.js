@@ -2,7 +2,7 @@
 // CORE CONSTANTS & SVG ICONS
 // ==========================================================================
 
-export const APP_VERSION = '3.9.64';
+export const APP_VERSION = '3.9.65';
 export const CONFIG_KEY = 'ytc_config';
 
 
