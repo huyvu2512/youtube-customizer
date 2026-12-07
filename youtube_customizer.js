@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.68
-// @description  YouTube Customizer v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS mặc định (Hoài My Nữ, Nam Minh Nam & dàn giọng AI tự nhiên 15 ngôn ngữ, chạy mọi trình duyệt không cần API key).
+// @version      3.9.69
+// @description  YouTube Customizer v3.9.69 — Thêm icon quả địa cầu cho dòng Ngôn ngữ và cập nhật tiêu đề Cấu hình API (kèm icon & dịch đủ 20 ngôn ngữ).
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.69 — Thêm icon cho dòng Ngôn ngữ và đổi tiêu đề Cấu hình API (đủ 20 ngôn ngữ).
  * v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS (Hoài My, Nam Minh & 15 ngôn ngữ) mặc định.
  * v3.9.67 — Tối giản thẻ API, rút gọn Ngôn ngữ và dịch đủ Tab Phụ đề/API/Tự động sang 20 ngôn ngữ.
  * v3.9.66 — Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
@@ -23,7 +24,6 @@
  * v3.9.62 — Sửa mất tiếng TTS bằng giọng TikTok Nam/Nữ, hạ chuẩn âm lượng player và đọc cả CC gốc.
  * v3.9.61 — Thêm giọng đọc Google Tiếng Việt miễn phí và lọc chặt giọng theo ngôn ngữ đang chọn.
  * v3.9.60 — Gộp trạng thái vào nút Dịch, rút gọn Tự động và cân đối cỡ chữ Song ngữ.
- * v3.9.59 — Sửa phụ đề bị ép thành gạch dọc 1px và nhân bản trọn URL /api/timedtext.
  * ============================================================================
  */
 (() => {
@@ -43,10 +43,10 @@
   };
 
   // src/core/constants.js
-  var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, SUBTITLES_TAB_SVG, TTS_SVG;
+  var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, TTS_SVG, KEY_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.68";
+      APP_VERSION = "3.9.69";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -88,8 +88,10 @@
       GIFT_SVG = `<svg viewBox="0 0 24 24"><path d="M20 6h-2.18c.11-.31.18-.65.18-1 0-1.66-1.34-3-3-3-1.05 0-1.96.54-2.5 1.35l-.5.65-.5-.65C10.96 2.54 10.05 2 9 2 7.34 2 6 3.34 6 5c0 .35.07.69.18 1H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-5-2c.55 0 1 .45 1 1s-.45 1-1 1h-2.22l.8-1.07C13.86 4.38 14.4 4 15 4zM9 4c.6 0 1.14.38 1.42.93L11.22 6H9c-.55 0-1-.45-1-1s.45-1 1-1zm11 15H4v-2h16v2zm0-5H4V8h5.08L7 10.83 8.62 12 11 8.76V14h2V8.76L15.38 12 17 10.83 14.92 8H20v6z"/></svg>`;
       EXTERNAL_LINK_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>`;
       SHOPPING_SVG = `<svg viewBox="0 0 24 24"><path d="M19 6h-2c0-2.76-2.24-5-5-5S7 3.24 7 6H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-7-3c1.66 0 3 1.34 3 3H9c0-1.66 1.34-3 3-3zm7 17H5V8h14v12zm-7-8c-1.66 0-3-1.34-3-3H7c0 2.76 2.24 5 5 5s5-2.24 5-5h-2c0 1.66-1.34 3-3 3z"/></svg>`;
+      GLOBE_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>`;
       SUBTITLES_TAB_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v2H6v-2zm0 4h8v2H6v-2zm10 0h2v2h-2v-2zm-6-4h8v2h-8v-2z"/></svg>`;
       TTS_SVG = `<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>`;
+      KEY_SVG = `<svg viewBox="0 0 24 24"><path d="M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>`;
     }
   });
 
@@ -4723,6 +4725,7 @@
           sub_status_ready: "Đã dịch xong",
           sub_status_live: "Đang dịch Live...",
           sub_status_error: "Lỗi dịch, thử lại",
+          api_title: "Cấu hình API",
           api_provider_off: "Tắt",
           api_provider_custom: "Tùy chỉnh",
           api_show: "Hiện",
@@ -4751,6 +4754,7 @@
           sub_status_ready: "Translated",
           sub_status_live: "Live translating...",
           sub_status_error: "Failed, retry",
+          api_title: "API Settings",
           api_provider_off: "Off",
           api_provider_custom: "Custom",
           api_show: "Show",
@@ -4779,6 +4783,7 @@
           sub_status_ready: "翻訳完了",
           sub_status_live: "ライブ翻訳中...",
           sub_status_error: "エラー・再試行",
+          api_title: "API設定",
           api_provider_off: "オフ",
           api_provider_custom: "カスタム",
           api_show: "表示",
@@ -4807,6 +4812,7 @@
           sub_status_ready: "번역 완료",
           sub_status_live: "실시간 번역 중...",
           sub_status_error: "오류, 재시도",
+          api_title: "API 설정",
           api_provider_off: "끄기",
           api_provider_custom: "사용자 지정",
           api_show: "보기",
@@ -4835,6 +4841,7 @@
           sub_status_ready: "翻译完成",
           sub_status_live: "实时翻译中...",
           sub_status_error: "失败，重试",
+          api_title: "API 设置",
           api_provider_off: "关闭",
           api_provider_custom: "自定义",
           api_show: "显示",
@@ -4863,6 +4870,7 @@
           sub_status_ready: "翻譯完成",
           sub_status_live: "即時翻譯中...",
           sub_status_error: "失敗，重試",
+          api_title: "API 設定",
           api_provider_off: "關閉",
           api_provider_custom: "自訂",
           api_show: "顯示",
@@ -4891,6 +4899,7 @@
           sub_status_ready: "Traducido",
           sub_status_live: "Traducción en vivo...",
           sub_status_error: "Error, reintentar",
+          api_title: "Ajustes API",
           api_provider_off: "Desactivado",
           api_provider_custom: "Personalizado",
           api_show: "Ver",
@@ -4919,6 +4928,7 @@
           sub_status_ready: "Traduit",
           sub_status_live: "Traduction en direct...",
           sub_status_error: "Erreur, réessayer",
+          api_title: "Paramètres API",
           api_provider_off: "Désactivé",
           api_provider_custom: "Personnalisé",
           api_show: "Afficher",
@@ -4947,6 +4957,7 @@
           sub_status_ready: "Übersetzt",
           sub_status_live: "Live-Übersetzung...",
           sub_status_error: "Fehler, erneut",
+          api_title: "API-Einstellungen",
           api_provider_off: "Aus",
           api_provider_custom: "Benutzerdefiniert",
           api_show: "Zeigen",
@@ -4975,6 +4986,7 @@
           sub_status_ready: "Переведено",
           sub_status_live: "Перевод Live...",
           sub_status_error: "Ошибка",
+          api_title: "Настройки API",
           api_provider_off: "Выкл",
           api_provider_custom: "Свой",
           api_show: "Показать",
@@ -5003,6 +5015,7 @@
           sub_status_ready: "Traduzido",
           sub_status_live: "Traduzindo ao vivo...",
           sub_status_error: "Erro, tentar",
+          api_title: "Configurar API",
           api_provider_off: "Desligado",
           api_provider_custom: "Personalizado",
           api_show: "Mostrar",
@@ -5031,6 +5044,7 @@
           sub_status_ready: "Tradotto",
           sub_status_live: "Traduzione live...",
           sub_status_error: "Errore, riprova",
+          api_title: "Impostazioni API",
           api_provider_off: "Spento",
           api_provider_custom: "Personalizzato",
           api_show: "Mostra",
@@ -5059,6 +5073,7 @@
           sub_status_ready: "Selesai",
           sub_status_live: "Terjemahan Live...",
           sub_status_error: "Gagal, coba lagi",
+          api_title: "Pengaturan API",
           api_provider_off: "Mati",
           api_provider_custom: "Kustom",
           api_show: "Tampil",
@@ -5087,6 +5102,7 @@
           sub_status_ready: "แปลเสร็จแล้ว",
           sub_status_live: "กำลังแปลสด...",
           sub_status_error: "ผิดพลาด ลองใหม่",
+          api_title: "ตั้งค่า API",
           api_provider_off: "ปิด",
           api_provider_custom: "กำหนดเอง",
           api_show: "แสดง",
@@ -5115,6 +5131,7 @@
           sub_status_ready: "अनुवाद पूर्ण",
           sub_status_live: "लाइव अनुवाद...",
           sub_status_error: "त्रुटि, पुनः प्रयास",
+          api_title: "API सेटिंग्स",
           api_provider_off: "बंद",
           api_provider_custom: "कस्टम",
           api_show: "दिखाएं",
@@ -5143,6 +5160,7 @@
           sub_status_ready: "تمت الترجمة",
           sub_status_live: "ترجمة مباشرة...",
           sub_status_error: "خطأ، أعد المحاولة",
+          api_title: "إعدادات API",
           api_provider_off: "إيقاف",
           api_provider_custom: "مخصص",
           api_show: "إظهار",
@@ -5171,6 +5189,7 @@
           sub_status_ready: "Çevrildi",
           sub_status_live: "Canlı çeviri...",
           sub_status_error: "Hata, tekrar",
+          api_title: "API Ayarları",
           api_provider_off: "Kapalı",
           api_provider_custom: "Özel",
           api_show: "Göster",
@@ -5199,6 +5218,7 @@
           sub_status_ready: "Przetłumaczono",
           sub_status_live: "Tłumaczenie na żywo...",
           sub_status_error: "Błąd, ponów",
+          api_title: "Ustawienia API",
           api_provider_off: "Wył.",
           api_provider_custom: "Własny",
           api_show: "Pokaż",
@@ -5227,6 +5247,7 @@
           sub_status_ready: "Vertaald",
           sub_status_live: "Live vertalen...",
           sub_status_error: "Fout, opnieuw",
+          api_title: "API-instellingen",
           api_provider_off: "Uit",
           api_provider_custom: "Aangepast",
           api_show: "Toon",
@@ -5255,6 +5276,7 @@
           sub_status_ready: "Naisalin na",
           sub_status_live: "Live na pagsasalin...",
           sub_status_error: "Error, ulitin",
+          api_title: "Mga Setting ng API",
           api_provider_off: "Patay",
           api_provider_custom: "Custom",
           api_show: "Ipakita",
@@ -8926,9 +8948,10 @@ ${ctxParts.join("\n")}
                     </label>
                 </div>
 
-                <!-- CHỌN NGÔN NGỮ GIAO DIỆN SCRIPT (KHÔNG ICON, GIAO DIỆN NỔI ĐỘC LẬP) -->
+                <!-- CHỌN NGÔN NGỮ GIAO DIỆN SCRIPT -->
                 <div class="ytc-item ytc-item-lang" id="ytc-row-language" data-i18n-title="script_language">
                     <div class="ytc-item-left">
+                        ${GLOBE_SVG}
                         <span data-i18n="script_language">${t("script_language")}</span>
                     </div>
                     <div class="ytc-dropdown" id="ytc-lang-dropdown">
@@ -9379,7 +9402,10 @@ ${ctxParts.join("\n")}
                 <!-- Cấu hình AI API -->
                 <div class="ytc-ai-card" id="ytc-ai-config-card">
                     <div class="ytc-ai-card-head">
-                        <span class="ytc-ai-card-title">API</span>
+                        <div class="ytc-item-left">
+                            ${KEY_SVG}
+                            <span class="ytc-ai-card-title" data-i18n="api_title">${t("api_title")}</span>
+                        </div>
                     </div>
                     <button type="button" class="ytc-dropdown-trigger ytc-sub-dropdown-trigger" id="ytc-ai-provider-trigger" aria-haspopup="listbox" aria-expanded="false">
                         <span class="ytc-sub-dropdown-label" id="ytc-ai-provider-label">${(getAiProviders().find((p) => p.id === (currentConfig.aiProvider || "off")) || getAiProviders()[0]).label}</span>

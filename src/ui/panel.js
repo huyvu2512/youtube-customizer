@@ -46,9 +46,11 @@ import {
     GIFT_SVG,
     EXTERNAL_LINK_SVG,
     SHOPPING_SVG,
+    GLOBE_SVG,
     AMBIENT_LIGHT_SVG,
     SUBTITLES_TAB_SVG,
-    TTS_SVG
+    TTS_SVG,
+    KEY_SVG
 } from '../core/constants.js';
 import { SUPPORTED_LANGUAGES, getLanguageInfo, t } from '../core/i18n.js';
 import { syncPanelState } from './sync.js';
@@ -480,9 +482,10 @@ export function createSettingsPanel() {
                     </label>
                 </div>
 
-                <!-- CHỌN NGÔN NGỮ GIAO DIỆN SCRIPT (KHÔNG ICON, GIAO DIỆN NỔI ĐỘC LẬP) -->
+                <!-- CHỌN NGÔN NGỮ GIAO DIỆN SCRIPT -->
                 <div class="ytc-item ytc-item-lang" id="ytc-row-language" data-i18n-title="script_language">
                     <div class="ytc-item-left">
+                        ${GLOBE_SVG}
                         <span data-i18n="script_language">${t('script_language')}</span>
                     </div>
                     <div class="ytc-dropdown" id="ytc-lang-dropdown">
@@ -933,7 +936,10 @@ export function createSettingsPanel() {
                 <!-- Cấu hình AI API -->
                 <div class="ytc-ai-card" id="ytc-ai-config-card">
                     <div class="ytc-ai-card-head">
-                        <span class="ytc-ai-card-title">API</span>
+                        <div class="ytc-item-left">
+                            ${KEY_SVG}
+                            <span class="ytc-ai-card-title" data-i18n="api_title">${t('api_title')}</span>
+                        </div>
                     </div>
                     <button type="button" class="ytc-dropdown-trigger ytc-sub-dropdown-trigger" id="ytc-ai-provider-trigger" aria-haspopup="listbox" aria-expanded="false">
                         <span class="ytc-sub-dropdown-label" id="ytc-ai-provider-label">${(getAiProviders().find(p => p.id === (currentConfig.aiProvider || 'off')) || getAiProviders()[0]).label}</span>
