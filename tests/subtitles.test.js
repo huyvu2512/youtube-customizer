@@ -69,51 +69,63 @@ test('getVoicesForLanguage strictly filters by target language, uses genuine Vie
     }
 });
 
-test('computeTimelineAdaptiveRate keeps default/selected speech speed, never slows into wide gaps, and speeds up only on short timelines', () => {
+test('computeTimelineAdaptiveRate adapts speed to fast/slow subtitles (+0.5 next cue limit) and multiplies by user setting (0.85x-1.5x)', () => {
     assert.equal(DEFAULT_CONFIG.subtitleTtsDuckVolume, 50);
-    assert.equal(DEFAULT_CONFIG.subtitleTtsRate, 1.15);
+    assert.equal(DEFAULT_CONFIG.subtitleTtsRate, 1);
 
-    // 1s cue with tight 1s gap & 1.5s actual audio -> speeds up cleanly above default 1.15x to fit before next cue
+    // 1s tight cue with 1.5s audio & 1s next cue -> speeds up cleanly so it finishes before next cue / +0.5 next cue
     const tightRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 1000,
+        nextCueDurationMs: 1000,
         actualAudioSec: 1.5,
         videoPlaybackRate: 1,
-        baseRate: 1.15
+        baseRate: 1
     });
-    assert.equal(tightRate > 1.35 && tightRate <= 1.75, true);
+    assert.equal(tightRate >= 1.5 && tightRate <= 1.8, true);
 
-    // Wide 5s gap -> stays at configured default 1.15x (never dragged out or slowed down)
+    // Same fast sub + user picks fastest setting (1.5x) -> multiplies on top of adaptive speed for super-fast reading
+    const superFastRate = computeTimelineAdaptiveRate({
+        cueDurationMs: 1000,
+        availableWindowMs: 1000,
+        nextCueDurationMs: 1000,
+        actualAudioSec: 1.5,
+        videoPlaybackRate: 1,
+        baseRate: 1.5
+    });
+    assert.equal(superFastRate > 2.2 && superFastRate > tightRate, true);
+
+    // Wide 5s gap -> normal 1.0x speed (never slows down or drags out)
     const wideRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 5000,
         actualAudioSec: 1.5,
         videoPlaybackRate: 1,
-        baseRate: 1.15
+        baseRate: 1
     });
-    assert.equal(wideRate, 1.15);
+    assert.equal(wideRate, 1);
 
-    // Slow YouTube playback (0.75x) -> never slows TTS down below chosen base speed
+    // Slow YouTube playback (0.75x) with normal gap -> stays at 1.0x baseline
     const slowYtRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 5000,
         actualAudioSec: 1.5,
         videoPlaybackRate: 0.75,
-        baseRate: 1.15
+        baseRate: 1
     });
-    assert.equal(slowYtRate, 1.15);
+    assert.equal(slowYtRate, 1);
 
-    // User-selected speed 1.35x -> stays crisp at 1.35x on normal/wide timeline
-    const customRate = computeTimelineAdaptiveRate({
+    // User setting 0.85x scales proportionally from baseline
+    const slowerSettingRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 5000,
         actualAudioSec: 1.5,
         videoPlaybackRate: 1,
-        baseRate: 1.35
+        baseRate: 0.85
     });
-    assert.equal(customRate, 1.35);
+    assert.equal(slowerSettingRate, 0.85);
 
-    // YouTube playback speed 1.5x -> dubbing follows 1.5x automatically
+    // YouTube playback speed 1.5x -> baseline follows 1.5x automatically
     const fastYtRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 5000,

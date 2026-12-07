@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.76
-// @description  YouTube Customizer v3.9.76 — Làm mờ Kiểu hiển thị khi chưa dịch xong và chỉ bật Lồng tiếng (đúng ngôn ngữ) khi người dùng bật CC gốc trên video hoặc đã dịch xong.
+// @version      3.9.77
+// @description  YouTube Customizer v3.9.77 — Tốc độ đọc thích ứng theo nhịp phụ đề (không trễ quá +0.5 câu tiếp theo, câu chậm giữ bình thường 1.0x) và nhân theo hệ số cài đặt 0.85x–1.5x.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.77 — Tốc độ đọc thích ứng (tối đa +0.5 câu sau) nhân hệ số cài đặt 0.85x–1.5x.
  * v3.9.76 — Làm mờ Kiểu hiển thị & Lồng tiếng khi chưa có sub/CC, lọc giọng theo CC đang bật.
  * v3.9.75 — Hiện rõ nút Nghe & Dịch trực tiếp khi thiếu CC và tự ẩn lỗi dịch sau 3 giây.
  * v3.9.74 — Nạp trước TTS lô 30 câu cuốn chiếu & hủy hàng đợi cũ tức thì khi đổi giọng đọc.
@@ -23,7 +24,6 @@
  * v3.9.70 — Sửa trễ lồng tiếng TTS (dedupe prefetch 5 câu, lookahead 250ms, bắt kịp mốc thực) và luôn dịch trọn từ 00:00.
  * v3.9.69 — Thêm icon cho dòng Ngôn ngữ và đổi tiêu đề Cấu hình API (đủ 20 ngôn ngữ).
  * v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS (Hoài My, Nam Minh & 15 ngôn ngữ) mặc định.
- * v3.9.67 — Tối giản thẻ API, rút gọn Ngôn ngữ và dịch đủ Tab Phụ đề/API/Tự động sang 20 ngôn ngữ.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, TTS_SVG, KEY_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.76";
+      APP_VERSION = "3.9.77";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -104,9 +104,11 @@
         const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
         cfg.chatOverlay = "off";
         cfg.subtitleTts = false;
-        if (![1, 1.15, 1.35, 1.6].includes(Number(cfg.subtitleTtsRate))) {
-          cfg.subtitleTtsRate = 1.15;
-        }
+        const rawRate = Number(cfg.subtitleTtsRate);
+        if (rawRate === 1.15) cfg.subtitleTtsRate = 1;
+        else if (rawRate === 1.35) cfg.subtitleTtsRate = 1.25;
+        else if (rawRate === 1.6) cfg.subtitleTtsRate = 1.5;
+        else if (![0.85, 1, 1.25, 1.5].includes(rawRate)) cfg.subtitleTtsRate = 1;
         if (![0, 15, 30, 50].includes(Number(cfg.subtitleTtsDuckVolume))) {
           cfg.subtitleTtsDuckVolume = 50;
         }
@@ -272,11 +274,11 @@
         subtitleDisplayMode: "replace",
         // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
         subtitleTts: false,
-        // Lồng tiếng phụ đề (mặc định tốc độ 1.15x, chỉ tăng tốc khi timeline ngắn)
+        // Lồng tiếng phụ đề (mặc định tự động theo timeline, không trễ quá 0.5 câu sau)
         subtitleTtsVoice: "",
         // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
-        subtitleTtsRate: 1.15,
-        // Tốc độ đọc cơ bản (1.0x, 1.15x, 1.35x, 1.6x)
+        subtitleTtsRate: 1,
+        // Hệ số tốc độ đọc nhân thêm trên mức tự động (0.85x, 1.0x, 1.25x, 1.5x)
         subtitleTtsDuckVolume: 50,
         // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
         aiProvider: "off",
@@ -7989,13 +7991,16 @@ ${ctxParts.join("\n")}
     if (!currentConfig.subtitleTts || !activeTtsAudio || !activeTtsJobMeta) return;
     const video = getWatchVideo2();
     const vRate = video?.playbackRate || 1;
-    const actualSec = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const rawDuration = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const playedSec = Number.isFinite(activeTtsAudio.currentTime) && activeTtsAudio.currentTime > 0 ? activeTtsAudio.currentTime : 0;
+    const actualSec = rawDuration > 0 ? Math.max(0.25, rawDuration - playedSec) : 0;
     const curNowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
-    const liveWindowMs = activeTtsJobMeta.nextCueStartMs && curNowMs > 0 ? Math.max(700, activeTtsJobMeta.nextCueStartMs - curNowMs) : activeTtsJobMeta.availableWindowMs;
+    const liveWindowMs = activeTtsJobMeta.nextCueStartMs && curNowMs > 0 ? Math.max(350, activeTtsJobMeta.nextCueStartMs - curNowMs) : activeTtsJobMeta.availableWindowMs;
     const nextRate = computeTimelineAdaptiveRate({
       text: activeTtsJobMeta.text,
       cueDurationMs: activeTtsJobMeta.cueDurationMs,
       availableWindowMs: liveWindowMs,
+      nextCueDurationMs: activeTtsJobMeta.nextCueDurationMs || 0,
       actualAudioSec: actualSec,
       videoPlaybackRate: vRate,
       baseRate: currentConfig.subtitleTtsRate
@@ -8047,6 +8052,7 @@ ${ctxParts.join("\n")}
     isTtsSpeaking = false;
     pendingTtsJob = null;
     activeTtsCueEndMs = 0;
+    activeTtsMaxEndMs = 0;
     releaseActiveTtsAudio();
     if (typeof window !== "undefined" && window.speechSynthesis) {
       try {
@@ -8168,6 +8174,7 @@ ${ctxParts.join("\n")}
     isTtsSpeaking = false;
     pendingTtsJob = null;
     activeTtsCueEndMs = 0;
+    activeTtsMaxEndMs = 0;
     ttsPrefetchBatchEnd = -1;
     ttsPrefetchContextKey = "";
     if (speechWatchdogTimer) {
@@ -8190,37 +8197,54 @@ ${ctxParts.join("\n")}
     text = "",
     cueDurationMs = 2500,
     availableWindowMs = 0,
+    nextCueDurationMs = 0,
     actualAudioSec = 0,
     videoPlaybackRate = 1,
     baseRate = null
   } = {}) {
     const vRate = Math.max(0.5, Math.min(2.5, Number(videoPlaybackRate) || 1));
-    const configuredRate = baseRate !== null && baseRate !== void 0 ? Number(baseRate) : Number(currentConfig?.subtitleTtsRate);
-    const userRate = Math.max(0.9, Math.min(2, Number.isFinite(configuredRate) && configuredRate > 0 ? configuredRate : 1.15));
-    const floorRate = Math.max(0.9, Math.min(2.3, userRate * Math.max(1, vRate)));
-    const windowMs = Math.max(700, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
-    const wallWindowSec = Math.max(0.65, windowMs / 1e3 / vRate);
+    const configuredMul = baseRate !== null && baseRate !== void 0 ? Number(baseRate) : Number(currentConfig?.subtitleTtsRate);
+    const userMul = Math.max(0.75, Math.min(2, Number.isFinite(configuredMul) && configuredMul > 0 ? configuredMul : 1));
+    const naturalAutoRate = Math.max(1, vRate);
+    const baseSpanMs = Math.max(450, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
+    const nextDurMs = Number(nextCueDurationMs) > 0 ? Number(nextCueDurationMs) : 0;
+    const maxDeadlineMs = baseSpanMs + Math.round(nextDurMs * 0.5);
+    const wallBaseSec = Math.max(0.35, baseSpanMs / 1e3 / vRate);
+    const wallDeadlineSec = Math.max(0.4, maxDeadlineMs / 1e3 / vRate);
     let speechSec = Number(actualAudioSec) || 0;
     if (!Number.isFinite(speechSec) || speechSec <= 0) {
       const words = String(text || "").split(/\s+/).filter(Boolean).length;
-      speechSec = Math.max(0.75, words / 2.75);
+      speechSec = Math.max(0.65, words / 2.4);
     }
-    const durationAtFloor = speechSec / floorRate;
-    if (durationAtFloor <= wallWindowSec * 0.96) {
-      return Number(floorRate.toFixed(2));
+    let autoRate = naturalAutoRate;
+    if (speechSec / naturalAutoRate > wallBaseSec * 0.96) {
+      const rateForBase = speechSec / (wallBaseSec * 0.95);
+      const rateForHalfNext = speechSec / (wallDeadlineSec * 0.95);
+      const targetAuto = rateForBase <= 1.75 ? rateForBase : Math.max(rateForHalfNext, Math.min(rateForBase, 2.2));
+      autoRate = Math.max(naturalAutoRate, Math.min(2.8, targetAuto));
     }
-    const neededRate = speechSec / (wallWindowSec * 0.94);
-    const maxSafeRate = Math.min(2.4, Math.max(floorRate * 1.35, 1.85, vRate * 1.55));
-    return Number(Math.max(floorRate, Math.min(maxSafeRate, neededRate)).toFixed(2));
+    const finalRate = autoRate * userMul;
+    return Number(Math.max(0.7, Math.min(3.5, finalRate)).toFixed(2));
   }
   function getAvailableWindowMs(cues, idx, nowMs = null) {
     const cue = cues?.[idx];
     if (!cue) return 3e3;
-    const cueDur = Math.max(800, (cue.endMs || 0) - (cue.startMs || 0));
     const nextCue = cues[idx + 1];
     const targetEndMs = nextCue && typeof nextCue.startMs === "number" && nextCue.startMs > cue.startMs ? Math.max(cue.endMs || 0, nextCue.startMs) : (cue.endMs || 0) + 1200;
     const baseMs = typeof nowMs === "number" && nowMs > cue.startMs ? nowMs : cue.startMs;
-    return Math.max(700, targetEndMs - baseMs);
+    return Math.max(400, targetEndMs - baseMs);
+  }
+  function getCueHardDeadlineMs(cues, idx) {
+    const cue = cues?.[idx];
+    if (!cue) return 0;
+    const nextCue = cues[idx + 1];
+    if (nextCue && typeof nextCue.startMs === "number") {
+      const nextDur = Math.max(400, (nextCue.endMs || 0) - nextCue.startMs);
+      const anchorMs = Math.max(cue.endMs || 0, nextCue.startMs);
+      return anchorMs + Math.round(nextDur * 0.5);
+    }
+    const cueDur = Math.max(600, (cue.endMs || 0) - (cue.startMs || 0));
+    return (cue.endMs || 0) + Math.round(cueDur * 0.5);
   }
   function finishCurrentTtsJob(myGen) {
     if (myGen !== ttsPlaybackGen) return;
@@ -8229,10 +8253,18 @@ ${ctxParts.join("\n")}
       speechWatchdogTimer = null;
     }
     isTtsSpeaking = false;
+    activeTtsCueEndMs = 0;
+    activeTtsMaxEndMs = 0;
     releaseActiveTtsAudio();
     if (pendingTtsJob && currentConfig.subtitleTts) {
       const nextJob = pendingTtsJob;
       pendingTtsJob = null;
+      const video = getWatchVideo2();
+      const nowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
+      if (nextJob.maxAllowedEndMs > 0 && nowMs > nextJob.maxAllowedEndMs) {
+        onSubtitlePlaybackTick();
+        return;
+      }
       runTtsJob(nextJob);
     }
   }
@@ -8252,12 +8284,13 @@ ${ctxParts.join("\n")}
         utter.lang = normalizeLangCode(targetLang) || "vi";
       }
       utter.volume = getEffectiveDubVolume();
-      utter.rate = computeTimelineAdaptiveRate({
+      utter.rate = Math.min(2.5, computeTimelineAdaptiveRate({
         text,
         cueDurationMs,
         availableWindowMs,
+        nextCueDurationMs: Number(utter._nextCueDurMs) || 0,
         videoPlaybackRate: video?.playbackRate || 1
-      });
+      }));
       utter.onend = () => finishCurrentTtsJob(myGen);
       utter.onerror = () => finishCurrentTtsJob(myGen);
       if (speechWatchdogTimer) nativeClearTimeout(speechWatchdogTimer);
@@ -8279,10 +8312,12 @@ ${ctxParts.join("\n")}
     const myGen = ++ttsPlaybackGen;
     isTtsSpeaking = true;
     activeTtsCueEndMs = job.cueEndMs || 0;
+    activeTtsMaxEndMs = job.maxAllowedEndMs || 0;
     applyAudioDucking(true);
     const cueDur = job.durationMs || 2500;
+    const nextCueDur = job.nextCueDurationMs || 0;
     const liveNowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
-    const availWindow = job.nextCueStartMs && liveNowMs > 0 ? Math.max(700, job.nextCueStartMs - liveNowMs) : job.availableWindowMs || cueDur;
+    const availWindow = job.nextCueStartMs && liveNowMs > 0 ? Math.max(350, job.nextCueStartMs - liveNowMs) : job.availableWindowMs || cueDur;
     if (chosen.engine === "speech") {
       speakWithBrowserSpeech(cleaned, job.targetLang, cueDur, availWindow, chosen.voiceObj, myGen);
       return;
@@ -8296,22 +8331,27 @@ ${ctxParts.join("\n")}
     const attachAudioAndPlay = async (audio, chunkText, chunkWindowMs, onNext, onFail, isPooled = false) => {
       activeTtsAudio = audio;
       activeTtsIsPooledAudio = isPooled;
+      const chunkNextDur = chunks.length === 1 ? nextCueDur : Math.round(nextCueDur * (chunkText.length / totalLen));
       activeTtsJobMeta = {
         text: chunkText,
         cueDurationMs: cueDur,
         availableWindowMs: chunkWindowMs,
-        nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0
+        nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0,
+        nextCueDurationMs: chunkNextDur
       };
       audio.volume = getEffectiveDubVolume();
       const applyRate = () => {
         const v = getWatchVideo2();
-        const actualSec = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        const rawDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        const playedSec = Number.isFinite(audio.currentTime) && audio.currentTime > 0 ? audio.currentTime : 0;
+        const actualSec = rawDuration > 0 ? Math.max(0.25, rawDuration - playedSec) : 0;
         const curNowMs = v ? Math.floor((v.currentTime || 0) * 1e3) : 0;
-        const liveWindowMs = job.nextCueStartMs && curNowMs > 0 && chunks.length === 1 ? Math.max(700, job.nextCueStartMs - curNowMs) : chunkWindowMs;
+        const liveWindowMs = job.nextCueStartMs && curNowMs > 0 && chunks.length === 1 ? Math.max(350, job.nextCueStartMs - curNowMs) : chunkWindowMs;
         const r = computeTimelineAdaptiveRate({
           text: chunkText,
           cueDurationMs: cueDur,
           availableWindowMs: liveWindowMs,
+          nextCueDurationMs: chunkNextDur,
           actualAudioSec: actualSec,
           videoPlaybackRate: v?.playbackRate || 1
         });
@@ -8427,13 +8467,15 @@ ${ctxParts.join("\n")}
       durationMs,
       availableWindowMs: availableWindowMs || durationMs,
       cueEndMs: meta?.cueEndMs || 0,
-      nextCueStartMs: meta?.nextCueStartMs || 0
+      nextCueStartMs: meta?.nextCueStartMs || 0,
+      nextCueDurationMs: meta?.nextCueDurationMs || 0,
+      maxAllowedEndMs: meta?.maxAllowedEndMs || 0
     };
     if (isTtsSpeaking) {
       const nowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
       const isPlayingAudio = Boolean(activeTtsAudio && !activeTtsAudio.paused && activeTtsAudio.readyState >= 2);
-      const catchupGraceMs = isPlayingAudio ? 900 : 2e3;
-      if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + catchupGraceMs) {
+      const deadlineMs = activeTtsMaxEndMs > 0 ? activeTtsMaxEndMs : activeTtsCueEndMs > 0 ? activeTtsCueEndMs + (isPlayingAudio ? 600 : 1800) : 0;
+      if (deadlineMs > 0 && nowMs > deadlineMs) {
         pendingTtsJob = null;
         runTtsJob(job);
         return;
@@ -8478,12 +8520,18 @@ ${ctxParts.join("\n")}
           lastSpokenCueKey = `${idx}:${cue.transText}`;
           const nextCue = activeTranslatedCues[idx + 1];
           const nextStart = nextCue?.startMs || cue.endMs + 1200;
+          const nextDur = nextCue ? Math.max(400, (nextCue.endMs || 0) - nextCue.startMs) : 0;
           speakCueText(
             cue.transText,
             activeTargetLang,
             cue.endMs - cue.startMs,
             getAvailableWindowMs(activeTranslatedCues, idx, nowMs),
-            { cueEndMs: cue.endMs, nextCueStartMs: nextStart }
+            {
+              cueEndMs: cue.endMs,
+              nextCueStartMs: nextStart,
+              nextCueDurationMs: nextDur,
+              maxAllowedEndMs: getCueHardDeadlineMs(activeTranslatedCues, idx)
+            }
           );
         }
       }
@@ -8541,6 +8589,21 @@ ${ctxParts.join("\n")}
       return;
     }
     if (!currentConfig.subtitleTts) return;
+    if (isTtsSpeaking && activeTtsMaxEndMs > 0 && nowMs > activeTtsMaxEndMs) {
+      pendingTtsJob = null;
+      ttsPlaybackGen++;
+      isTtsSpeaking = false;
+      activeTtsCueEndMs = 0;
+      activeTtsMaxEndMs = 0;
+      releaseActiveTtsAudio();
+      if (typeof window !== "undefined" && window.speechSynthesis) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch (e) {
+        }
+      }
+      lastSpokenCueKey = "";
+    }
     const ttsIdx = findCueAtTime(activeTranslatedCues, nowMs + 250);
     if (ttsIdx >= 0) {
       const ttsCue = activeTranslatedCues[ttsIdx];
@@ -8549,12 +8612,18 @@ ${ctxParts.join("\n")}
         lastSpokenCueKey = speakKey;
         const nextCue = activeTranslatedCues[ttsIdx + 1];
         const nextStart = nextCue?.startMs || ttsCue.endMs + 1200;
+        const nextDur = nextCue ? Math.max(400, (nextCue.endMs || 0) - nextCue.startMs) : 0;
         speakCueText(
           ttsCue.transText,
           activeTargetLang,
           ttsCue.endMs - ttsCue.startMs,
           getAvailableWindowMs(activeTranslatedCues, ttsIdx, nowMs),
-          { cueEndMs: ttsCue.endMs, nextCueStartMs: nextStart }
+          {
+            cueEndMs: ttsCue.endMs,
+            nextCueStartMs: nextStart,
+            nextCueDurationMs: nextDur,
+            maxAllowedEndMs: getCueHardDeadlineMs(activeTranslatedCues, ttsIdx)
+          }
         );
         prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
       }
@@ -9245,7 +9314,7 @@ ${ctxParts.join("\n")}
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsQueueEpoch, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, speechWatchdogTimer, errorResetTimer, lastLiveSpokenEntry, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, nativeCcBtnObserver, watchedCcButton, liveSpeechState, EDGE_TTS_CONCURRENCY, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
+  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsQueueEpoch, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, speechWatchdogTimer, errorResetTimer, lastLiveSpokenEntry, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, activeTtsMaxEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, nativeCcBtnObserver, watchedCcButton, liveSpeechState, EDGE_TTS_CONCURRENCY, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -9439,6 +9508,7 @@ ${ctxParts.join("\n")}
       soundOfTextUrlCache = /* @__PURE__ */ new Map();
       activeTtsIsPooledAudio = false;
       activeTtsCueEndMs = 0;
+      activeTtsMaxEndMs = 0;
       ttsPrefetchBatchEnd = -1;
       ttsPrefetchContextKey = "";
       noRefTtsIframe = null;
@@ -9836,7 +9906,7 @@ ${ctxParts.join("\n")}
       btn.classList.toggle("active", btn.getAttribute("data-sub-mode") === curMode);
     });
     const rawRate = Number(currentConfig.subtitleTtsRate);
-    const curRate = [1, 1.15, 1.35, 1.6].includes(rawRate) ? rawRate : 1.15;
+    const curRate = [0.85, 1, 1.25, 1.5].includes(rawRate) ? rawRate : 1;
     panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.getAttribute("data-rate")) === curRate);
     });
@@ -10356,10 +10426,10 @@ ${ctxParts.join("\n")}
                     <div class="ytc-sub-inline-row">
                         <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
                         <div class="ytc-mode-group">
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1 ? "active" : ""}" data-rate="1">1.0x</button>
-                            <button class="ytc-sub-rate-btn ${![1, 1.35, 1.6].includes(Number(currentConfig.subtitleTtsRate)) ? "active" : ""}" data-rate="1.15">1.15x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? "active" : ""}" data-rate="1.35">1.35x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? "active" : ""}" data-rate="1.6">1.6x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.85 ? "active" : ""}" data-rate="0.85">0.85x</button>
+                            <button class="ytc-sub-rate-btn ${![0.85, 1.25, 1.5].includes(Number(currentConfig.subtitleTtsRate)) ? "active" : ""}" data-rate="1">1.0x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.25 ? "active" : ""}" data-rate="1.25">1.25x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.5 ? "active" : ""}" data-rate="1.5">1.5x</button>
                         </div>
                     </div>
                     <div class="ytc-sub-inline-row">
@@ -10540,7 +10610,7 @@ ${ctxParts.join("\n")}
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
           const rate = parseFloat(btn.getAttribute("data-rate"));
-          currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1.15;
+          currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1;
           saveConfig(currentConfig);
           panel.querySelectorAll(".ytc-sub-rate-btn").forEach((b) => b.classList.toggle("active", b === btn));
           if (currentConfig.subtitleTts) {

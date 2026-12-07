@@ -419,7 +419,7 @@ export function syncSubtitlesTabUI(targetPanel) {
         btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
     });
     const rawRate = Number(currentConfig.subtitleTtsRate);
-    const curRate = [1, 1.15, 1.35, 1.6].includes(rawRate) ? rawRate : 1.15;
+    const curRate = [0.85, 1, 1.25, 1.5].includes(rawRate) ? rawRate : 1;
     panel.querySelectorAll('.ytc-sub-rate-btn').forEach(btn => {
         btn.classList.toggle('active', Number(btn.getAttribute('data-rate')) === curRate);
     });
@@ -948,10 +948,10 @@ export function createSettingsPanel() {
                     <div class="ytc-sub-inline-row">
                         <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
                         <div class="ytc-mode-group">
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1 ? 'active' : ''}" data-rate="1">1.0x</button>
-                            <button class="ytc-sub-rate-btn ${![1, 1.35, 1.6].includes(Number(currentConfig.subtitleTtsRate)) ? 'active' : ''}" data-rate="1.15">1.15x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? 'active' : ''}" data-rate="1.35">1.35x</button>
-                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? 'active' : ''}" data-rate="1.6">1.6x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 0.85 ? 'active' : ''}" data-rate="0.85">0.85x</button>
+                            <button class="ytc-sub-rate-btn ${![0.85, 1.25, 1.5].includes(Number(currentConfig.subtitleTtsRate)) ? 'active' : ''}" data-rate="1">1.0x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.25 ? 'active' : ''}" data-rate="1.25">1.25x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.5 ? 'active' : ''}" data-rate="1.5">1.5x</button>
                         </div>
                     </div>
                     <div class="ytc-sub-inline-row">
@@ -1145,7 +1145,7 @@ export function createSettingsPanel() {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const rate = parseFloat(btn.getAttribute('data-rate'));
-                currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1.15;
+                currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1;
                 saveConfig(currentConfig);
                 panel.querySelectorAll('.ytc-sub-rate-btn').forEach(b => b.classList.toggle('active', b === btn));
                 if (currentConfig.subtitleTts) {

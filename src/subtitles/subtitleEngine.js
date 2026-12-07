@@ -213,6 +213,7 @@ let aiTtsBlobCache = new Map();
 let soundOfTextUrlCache = new Map();
 let activeTtsIsPooledAudio = false;
 let activeTtsCueEndMs = 0;
+let activeTtsMaxEndMs = 0;
 let ttsPrefetchBatchEnd = -1;
 let ttsPrefetchContextKey = '';
 let noRefTtsIframe = null;
@@ -1635,15 +1636,18 @@ export function syncActiveTtsPlaybackRate() {
     if (!currentConfig.subtitleTts || !activeTtsAudio || !activeTtsJobMeta) return;
     const video = getWatchVideo();
     const vRate = video?.playbackRate || 1;
-    const actualSec = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const rawDuration = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const playedSec = Number.isFinite(activeTtsAudio.currentTime) && activeTtsAudio.currentTime > 0 ? activeTtsAudio.currentTime : 0;
+    const actualSec = rawDuration > 0 ? Math.max(0.25, rawDuration - playedSec) : 0;
     const curNowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
     const liveWindowMs = (activeTtsJobMeta.nextCueStartMs && curNowMs > 0)
-        ? Math.max(700, activeTtsJobMeta.nextCueStartMs - curNowMs)
+        ? Math.max(350, activeTtsJobMeta.nextCueStartMs - curNowMs)
         : activeTtsJobMeta.availableWindowMs;
     const nextRate = computeTimelineAdaptiveRate({
         text: activeTtsJobMeta.text,
         cueDurationMs: activeTtsJobMeta.cueDurationMs,
         availableWindowMs: liveWindowMs,
+        nextCueDurationMs: activeTtsJobMeta.nextCueDurationMs || 0,
         actualAudioSec: actualSec,
         videoPlaybackRate: vRate,
         baseRate: currentConfig.subtitleTtsRate
@@ -1694,6 +1698,7 @@ function onVideoSeeked() {
     isTtsSpeaking = false;
     pendingTtsJob = null;
     activeTtsCueEndMs = 0;
+    activeTtsMaxEndMs = 0;
     releaseActiveTtsAudio();
     if (typeof window !== 'undefined' && window.speechSynthesis) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -1799,6 +1804,7 @@ export function stopTtsPlayback() {
     isTtsSpeaking = false;
     pendingTtsJob = null;
     activeTtsCueEndMs = 0;
+    activeTtsMaxEndMs = 0;
     ttsPrefetchBatchEnd = -1;
     ttsPrefetchContextKey = '';
     if (speechWatchdogTimer) {
@@ -1816,59 +1822,77 @@ export function stopTtsPlayback() {
 }
 
 /**
- * Cố định tốc độ đọc theo mức người dùng chọn (mặc định 1.15x, không bao giờ tự chậm hay kéo dài câu):
- * - Khoảng trống đủ rộng: giữ nguyên tốc độ chuẩn (nhân với tốc độ YouTube nếu > 1x)
- * - Chỉ tăng tốc khi timeline câu quá ngắn để đọc kịp trước câu kế tiếp
+ * Tốc độ đọc thích ứng theo nhịp phụ đề video + hệ số cài đặt của người dùng:
+ * - Nếu sub chạy chậm / khoảng trống rộng: giữ tốc độ bình thường (1.0x * YouTube rate), không kéo dài thêm.
+ * - Nếu sub chạy nhanh liên tục / timeline ngắn: tự động tăng tốc để đọc xong trước tối đa +0.5 câu tiếp theo.
+ * - Mức Tốc độ đọc trong Settings (0.85x, 1.0x, 1.25x, 1.5x) nhân trực tiếp trên tốc độ tự động đó.
  */
 export function computeTimelineAdaptiveRate({
     text = '',
     cueDurationMs = 2500,
     availableWindowMs = 0,
+    nextCueDurationMs = 0,
     actualAudioSec = 0,
     videoPlaybackRate = 1,
     baseRate = null
 } = {}) {
     const vRate = Math.max(0.5, Math.min(2.5, Number(videoPlaybackRate) || 1));
-    const configuredRate = baseRate !== null && baseRate !== undefined
+    const configuredMul = baseRate !== null && baseRate !== undefined
         ? Number(baseRate)
         : Number(currentConfig?.subtitleTtsRate);
-    const userRate = Math.max(0.9, Math.min(2.0, Number.isFinite(configuredRate) && configuredRate > 0 ? configuredRate : 1.15));
+    const userMul = Math.max(0.75, Math.min(2.0, Number.isFinite(configuredMul) && configuredMul > 0 ? configuredMul : 1));
 
-    // Giữ mức tốc độ chuẩn (không bao giờ tự hạ chậm hơn mức đã chọn dù timeline dài hay video phát chậm)
-    const floorRate = Math.max(0.9, Math.min(2.3, userRate * Math.max(1, vRate)));
+    const naturalAutoRate = Math.max(1.0, vRate);
 
-    const windowMs = Math.max(700, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
-    const wallWindowSec = Math.max(0.65, (windowMs / 1000) / vRate);
+    const baseSpanMs = Math.max(450, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
+    const nextDurMs = Number(nextCueDurationMs) > 0 ? Number(nextCueDurationMs) : 0;
+    const maxDeadlineMs = baseSpanMs + Math.round(nextDurMs * 0.5);
+
+    const wallBaseSec = Math.max(0.35, (baseSpanMs / 1000) / vRate);
+    const wallDeadlineSec = Math.max(0.4, (maxDeadlineMs / 1000) / vRate);
 
     let speechSec = Number(actualAudioSec) || 0;
     if (!Number.isFinite(speechSec) || speechSec <= 0) {
         const words = String(text || '').split(/\s+/).filter(Boolean).length;
-        speechSec = Math.max(0.75, words / 2.75);
+        speechSec = Math.max(0.65, words / 2.4);
     }
 
-    const durationAtFloor = speechSec / floorRate;
-
-    // Đủ thời gian đọc ở mức chuẩn -> giữ đúng tốc độ chuẩn, không kéo dài hay chậm đi
-    if (durationAtFloor <= wallWindowSec * 0.96) {
-        return Number(floorRate.toFixed(2));
+    let autoRate = naturalAutoRate;
+    if (speechSec / naturalAutoRate > wallBaseSec * 0.96) {
+        const rateForBase = speechSec / (wallBaseSec * 0.95);
+        const rateForHalfNext = speechSec / (wallDeadlineSec * 0.95);
+        const targetAuto = rateForBase <= 1.75
+            ? rateForBase
+            : Math.max(rateForHalfNext, Math.min(rateForBase, 2.2));
+        autoRate = Math.max(naturalAutoRate, Math.min(2.8, targetAuto));
     }
 
-    // Timeline ngắn / câu sát nút -> chỉ tăng tốc vừa đủ để đọc kịp trước câu tiếp theo
-    const neededRate = speechSec / (wallWindowSec * 0.94);
-    const maxSafeRate = Math.min(2.4, Math.max(floorRate * 1.35, 1.85, vRate * 1.55));
-    return Number(Math.max(floorRate, Math.min(maxSafeRate, neededRate)).toFixed(2));
+    const finalRate = autoRate * userMul;
+    return Number(Math.max(0.7, Math.min(3.5, finalRate)).toFixed(2));
 }
 
 function getAvailableWindowMs(cues, idx, nowMs = null) {
     const cue = cues?.[idx];
     if (!cue) return 3000;
-    const cueDur = Math.max(800, (cue.endMs || 0) - (cue.startMs || 0));
     const nextCue = cues[idx + 1];
     const targetEndMs = (nextCue && typeof nextCue.startMs === 'number' && nextCue.startMs > cue.startMs)
         ? Math.max(cue.endMs || 0, nextCue.startMs)
         : (cue.endMs || 0) + 1200;
     const baseMs = (typeof nowMs === 'number' && nowMs > cue.startMs) ? nowMs : cue.startMs;
-    return Math.max(700, targetEndMs - baseMs);
+    return Math.max(400, targetEndMs - baseMs);
+}
+
+function getCueHardDeadlineMs(cues, idx) {
+    const cue = cues?.[idx];
+    if (!cue) return 0;
+    const nextCue = cues[idx + 1];
+    if (nextCue && typeof nextCue.startMs === 'number') {
+        const nextDur = Math.max(400, (nextCue.endMs || 0) - nextCue.startMs);
+        const anchorMs = Math.max(cue.endMs || 0, nextCue.startMs);
+        return anchorMs + Math.round(nextDur * 0.5);
+    }
+    const cueDur = Math.max(600, (cue.endMs || 0) - (cue.startMs || 0));
+    return (cue.endMs || 0) + Math.round(cueDur * 0.5);
 }
 
 function finishCurrentTtsJob(myGen) {
@@ -1878,10 +1902,19 @@ function finishCurrentTtsJob(myGen) {
         speechWatchdogTimer = null;
     }
     isTtsSpeaking = false;
+    activeTtsCueEndMs = 0;
+    activeTtsMaxEndMs = 0;
     releaseActiveTtsAudio();
     if (pendingTtsJob && currentConfig.subtitleTts) {
         const nextJob = pendingTtsJob;
         pendingTtsJob = null;
+        const video = getWatchVideo();
+        const nowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
+        // Nếu câu chờ đã quá hạn > 0.5 câu kế tiếp -> bỏ qua câu cũ và đọc thẳng câu hiện tại trên video
+        if (nextJob.maxAllowedEndMs > 0 && nowMs > nextJob.maxAllowedEndMs) {
+            onSubtitlePlaybackTick();
+            return;
+        }
         runTtsJob(nextJob);
     }
 }
@@ -1902,12 +1935,13 @@ function speakWithBrowserSpeech(text, targetLang, cueDurationMs, availableWindow
             utter.lang = normalizeLangCode(targetLang) || 'vi';
         }
         utter.volume = getEffectiveDubVolume();
-        utter.rate = computeTimelineAdaptiveRate({
+        utter.rate = Math.min(2.5, computeTimelineAdaptiveRate({
             text,
             cueDurationMs,
             availableWindowMs,
+            nextCueDurationMs: Number(utter._nextCueDurMs) || 0,
             videoPlaybackRate: video?.playbackRate || 1
-        });
+        }));
         utter.onend = () => finishCurrentTtsJob(myGen);
         utter.onerror = () => finishCurrentTtsJob(myGen);
         if (speechWatchdogTimer) nativeClearTimeout(speechWatchdogTimer);
@@ -1933,12 +1967,14 @@ async function runTtsJob(job) {
     const myGen = ++ttsPlaybackGen;
     isTtsSpeaking = true;
     activeTtsCueEndMs = job.cueEndMs || 0;
+    activeTtsMaxEndMs = job.maxAllowedEndMs || 0;
     applyAudioDucking(true);
 
     const cueDur = job.durationMs || 2500;
+    const nextCueDur = job.nextCueDurationMs || 0;
     const liveNowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
     const availWindow = (job.nextCueStartMs && liveNowMs > 0)
-        ? Math.max(700, job.nextCueStartMs - liveNowMs)
+        ? Math.max(350, job.nextCueStartMs - liveNowMs)
         : (job.availableWindowMs || cueDur);
 
     if (chosen.engine === 'speech') {
@@ -1957,24 +1993,29 @@ async function runTtsJob(job) {
     const attachAudioAndPlay = async (audio, chunkText, chunkWindowMs, onNext, onFail, isPooled = false) => {
         activeTtsAudio = audio;
         activeTtsIsPooledAudio = isPooled;
+        const chunkNextDur = chunks.length === 1 ? nextCueDur : Math.round(nextCueDur * (chunkText.length / totalLen));
         activeTtsJobMeta = {
             text: chunkText,
             cueDurationMs: cueDur,
             availableWindowMs: chunkWindowMs,
-            nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0
+            nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0,
+            nextCueDurationMs: chunkNextDur
         };
         audio.volume = getEffectiveDubVolume();
         const applyRate = () => {
             const v = getWatchVideo();
-            const actualSec = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+            const rawDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+            const playedSec = Number.isFinite(audio.currentTime) && audio.currentTime > 0 ? audio.currentTime : 0;
+            const actualSec = rawDuration > 0 ? Math.max(0.25, rawDuration - playedSec) : 0;
             const curNowMs = v ? Math.floor((v.currentTime || 0) * 1000) : 0;
             const liveWindowMs = (job.nextCueStartMs && curNowMs > 0 && chunks.length === 1)
-                ? Math.max(700, job.nextCueStartMs - curNowMs)
+                ? Math.max(350, job.nextCueStartMs - curNowMs)
                 : chunkWindowMs;
             const r = computeTimelineAdaptiveRate({
                 text: chunkText,
                 cueDurationMs: cueDur,
                 availableWindowMs: liveWindowMs,
+                nextCueDurationMs: chunkNextDur,
                 actualAudioSec: actualSec,
                 videoPlaybackRate: v?.playbackRate || 1
             });
@@ -2094,15 +2135,19 @@ function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0
         durationMs,
         availableWindowMs: availableWindowMs || durationMs,
         cueEndMs: meta?.cueEndMs || 0,
-        nextCueStartMs: meta?.nextCueStartMs || 0
+        nextCueStartMs: meta?.nextCueStartMs || 0,
+        nextCueDurationMs: meta?.nextCueDurationMs || 0,
+        maxAllowedEndMs: meta?.maxAllowedEndMs || 0
     };
 
     if (isTtsSpeaking) {
         const nowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
         const isPlayingAudio = Boolean(activeTtsAudio && !activeTtsAudio.paused && activeTtsAudio.readyState >= 2);
-        // Nếu đang tải MP3 từ API (Edge/AI), cho phép tối đa 2000ms hoàn tất thay vì tự hủy ở 250ms gây vòng lặp mất tiếng
-        const catchupGraceMs = isPlayingAudio ? 900 : 2000;
-        if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + catchupGraceMs) {
+        // Nếu đã quá ngưỡng tối đa (câu đang đọc + 0.5 câu sau) -> ngắt ngay để bắt kịp câu hiện tại
+        const deadlineMs = activeTtsMaxEndMs > 0
+            ? activeTtsMaxEndMs
+            : (activeTtsCueEndMs > 0 ? activeTtsCueEndMs + (isPlayingAudio ? 600 : 1800) : 0);
+        if (deadlineMs > 0 && nowMs > deadlineMs) {
             pendingTtsJob = null;
             runTtsJob(job);
             return;
@@ -2155,12 +2200,18 @@ export function syncNativeCaptionTtsMode() {
                 lastSpokenCueKey = `${idx}:${cue.transText}`;
                 const nextCue = activeTranslatedCues[idx + 1];
                 const nextStart = nextCue?.startMs || (cue.endMs + 1200);
+                const nextDur = nextCue ? Math.max(400, (nextCue.endMs || 0) - nextCue.startMs) : 0;
                 speakCueText(
                     cue.transText,
                     activeTargetLang,
                     cue.endMs - cue.startMs,
                     getAvailableWindowMs(activeTranslatedCues, idx, nowMs),
-                    { cueEndMs: cue.endMs, nextCueStartMs: nextStart }
+                    {
+                        cueEndMs: cue.endMs,
+                        nextCueStartMs: nextStart,
+                        nextCueDurationMs: nextDur,
+                        maxAllowedEndMs: getCueHardDeadlineMs(activeTranslatedCues, idx)
+                    }
                 );
             }
         }
@@ -2231,6 +2282,20 @@ function onSubtitlePlaybackTick() {
 
     if (!currentConfig.subtitleTts) return;
 
+    // Giới hạn cứng: không cho phép đọc trễ sang quá nửa câu tiếp theo (+0.5 câu sau)
+    if (isTtsSpeaking && activeTtsMaxEndMs > 0 && nowMs > activeTtsMaxEndMs) {
+        pendingTtsJob = null;
+        ttsPlaybackGen++;
+        isTtsSpeaking = false;
+        activeTtsCueEndMs = 0;
+        activeTtsMaxEndMs = 0;
+        releaseActiveTtsAudio();
+        if (typeof window !== 'undefined' && window.speechSynthesis) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        lastSpokenCueKey = '';
+    }
+
     // Kích hoạt TTS sớm 250ms (lookahead) so với mốc phụ đề để giọng lồng khớp sát tiếng gốc, không bị đọc sau sub!
     const ttsIdx = findCueAtTime(activeTranslatedCues, nowMs + 250);
     if (ttsIdx >= 0) {
@@ -2240,12 +2305,18 @@ function onSubtitlePlaybackTick() {
             lastSpokenCueKey = speakKey;
             const nextCue = activeTranslatedCues[ttsIdx + 1];
             const nextStart = nextCue?.startMs || (ttsCue.endMs + 1200);
+            const nextDur = nextCue ? Math.max(400, (nextCue.endMs || 0) - nextCue.startMs) : 0;
             speakCueText(
                 ttsCue.transText,
                 activeTargetLang,
                 ttsCue.endMs - ttsCue.startMs,
                 getAvailableWindowMs(activeTranslatedCues, ttsIdx, nowMs),
-                { cueEndMs: ttsCue.endMs, nextCueStartMs: nextStart }
+                {
+                    cueEndMs: ttsCue.endMs,
+                    nextCueStartMs: nextStart,
+                    nextCueDurationMs: nextDur,
+                    maxAllowedEndMs: getCueHardDeadlineMs(activeTranslatedCues, ttsIdx)
+                }
             );
             prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
         }

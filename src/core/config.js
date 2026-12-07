@@ -37,9 +37,9 @@ export const DEFAULT_CONFIG = {
     ambientLighting: false,    // Hiệu ứng ánh sáng phòng (Ambilight) phản chiếu viền video (mặc định tắt)
     subtitleTargetLang: 'auto',// Ngôn ngữ dịch phụ đề ('auto' theo language script hoặc ngôn ngữ trình duyệt)
     subtitleDisplayMode: 'replace', // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
-    subtitleTts: false,        // Lồng tiếng phụ đề (mặc định tốc độ 1.15x, chỉ tăng tốc khi timeline ngắn)
+    subtitleTts: false,        // Lồng tiếng phụ đề (mặc định tự động theo timeline, không trễ quá 0.5 câu sau)
     subtitleTtsVoice: '',      // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
-    subtitleTtsRate: 1.15,     // Tốc độ đọc cơ bản (1.0x, 1.15x, 1.35x, 1.6x)
+    subtitleTtsRate: 1,        // Hệ số tốc độ đọc nhân thêm trên mức tự động (0.85x, 1.0x, 1.25x, 1.5x)
     subtitleTtsDuckVolume: 50, // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
     aiProvider: 'off',         // 'off' | 'gemini' | 'openai' | 'custom'
     aiApiKey: '',              // API Key AI lưu cục bộ trong localStorage máy người dùng
@@ -60,9 +60,11 @@ export function loadConfig() {
             const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
             cfg.chatOverlay = 'off'; // Chat luôn tắt khi mới vào trang / F5
             cfg.subtitleTts = false; // Lồng tiếng luôn tắt khi mới vào trang / F5
-            if (![1, 1.15, 1.35, 1.6].includes(Number(cfg.subtitleTtsRate))) {
-                cfg.subtitleTtsRate = 1.15;
-            }
+            const rawRate = Number(cfg.subtitleTtsRate);
+            if (rawRate === 1.15) cfg.subtitleTtsRate = 1;
+            else if (rawRate === 1.35) cfg.subtitleTtsRate = 1.25;
+            else if (rawRate === 1.6) cfg.subtitleTtsRate = 1.5;
+            else if (![0.85, 1, 1.25, 1.5].includes(rawRate)) cfg.subtitleTtsRate = 1;
             if (![0, 15, 30, 50].includes(Number(cfg.subtitleTtsDuckVolume))) {
                 cfg.subtitleTtsDuckVolume = 50; // Chuẩn hóa cấu hình cũ (vd 25%, 100%) về mặc định 50%
             }
