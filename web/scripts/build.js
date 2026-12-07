@@ -90,7 +90,9 @@ async function buildWeb() {
         fs.copyFileSync(favSrc, path.join(distDir, 'favicon.svg'));
     }
 
-    copyDirAssets(path.join(rootDir, 'assets'), path.join(distDir, 'assets'));
+    const rootAssets = path.join(rootDir, 'assets');
+    const localAssets = path.join(webDir, 'public', 'assets');
+    copyDirAssets(fs.existsSync(rootAssets) ? rootAssets : localAssets, path.join(distDir, 'assets'));
 
     const jsSize = (fs.statSync(path.join(distDir, 'app.js')).size / 1024).toFixed(1);
     const cssSize = (fs.statSync(path.join(distDir, 'app.css')).size / 1024).toFixed(1);

@@ -6,7 +6,7 @@ import {
     getFullStatsSnapshot
 } from '../web/lib/statsService.js';
 import { toFirestoreFields } from '../src/analytics/firebaseClient.js';
-import apiHandler from '../api/index.js';
+import apiHandler from '../web/api/index.js';
 
 function createMockRes() {
     const headers = {};
