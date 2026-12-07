@@ -746,16 +746,22 @@ function renderCueInYouTubeStyle(origText, transText) {
     const segStyle = getFallbackSegmentStyle();
     captionsText.replaceChildren();
 
+    const scaleFontSize = (styleStr, factor) => {
+        return styleStr.replace(/font-size\s*:\s*([\d.]+)(px|em|rem|%)/i, (_, num, unit) => {
+            const scaled = (parseFloat(num) * factor).toFixed(2).replace(/\.00$/, '');
+            return `font-size:${scaled}${unit}`;
+        });
+    };
+
     const makeLine = (text, extraClass = '') => {
         const line = document.createElement('span');
         line.className = `caption-visual-line${extraClass ? ' ' + extraClass : ''}`;
         line.style.display = 'block';
         const seg = document.createElement('span');
         seg.className = 'ytp-caption-segment ytc-sub-seg';
-        seg.setAttribute('style', segStyle);
+        seg.setAttribute('style', extraClass === 'ytc-sub-orig-line' ? scaleFontSize(segStyle, 0.82) : segStyle);
         if (extraClass === 'ytc-sub-orig-line') {
-            seg.style.opacity = '0.82';
-            seg.style.fontSize = '0.82em';
+            seg.style.color = 'rgba(235, 240, 245, 0.9)';
         }
         seg.textContent = text;
         line.appendChild(seg);

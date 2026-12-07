@@ -1281,6 +1281,14 @@ html:not([dark]) .ytc-sub-select option {
     opacity: 0.55;
     cursor: not-allowed;
 }
+.ytc-sub-primary-btn.is-ready {
+    background: #2ea043;
+    color: #fff;
+}
+.ytc-sub-primary-btn.is-error {
+    background: #e53935;
+    color: #fff;
+}
 .ytc-sub-stop-btn {
     padding: 7px 12px;
     border-radius: 7px;
@@ -1366,9 +1374,12 @@ html:not([dark]) .ytc-sub-stop-btn {
     margin: 0 !important;
 }
 .ytc-sub-overlay .ytc-sub-seg {
-    padding: 0.1em 0.35em !important;
-    border-radius: 3px !important;
+    padding: 0.1em 0.38em !important;
+    border-radius: 4px !important;
     line-height: 1.35 !important;
+}
+.ytc-sub-overlay .ytc-sub-orig-line {
+    margin-bottom: 4px !important;
 }
 
 /* Khi đang hiển thị phụ đề dịch chuẩn YouTube: ẩn dòng gốc YouTube, giữ nguyên overlay phụ đề dịch trong #movie_player */

@@ -109,7 +109,6 @@ export function syncSubtitlesTabUI(targetPanel) {
     const voiceSelect = panel.querySelector('#ytc-sub-tts-voice');
     const translateBtn = panel.querySelector('#ytc-sub-translate-btn');
     const stopBtn = panel.querySelector('#ytc-sub-stop-btn');
-    const statusEl = panel.querySelector('#ytc-sub-status');
     const status = getSubtitleStatus();
     const subSupported = hasSubtitleSupport();
 
@@ -148,8 +147,12 @@ export function syncSubtitlesTabUI(targetPanel) {
         }
     }
 
-    // 2. Nạp danh sách ngôn ngữ đích (mặc định Auto theo language script / trình duyệt)
+    // 2. Nạp danh sách ngôn ngữ đích (mặc định: "Tự động (Tiếng Việt)")
     const resolvedTarget = resolveDefaultTargetLang();
+    const resolvedLangEntry = SUBTITLE_TARGET_LANGUAGES.find(l => l.code === resolvedTarget);
+    const resolvedLangName = resolvedLangEntry
+        ? resolvedLangEntry.label.replace(/\s*\([^)]+\)\s*$/, '')
+        : resolvedTarget.toUpperCase();
     if (targetSelect) {
         const selectedTarget = currentConfig.subtitleTargetLang || 'auto';
         targetSelect.replaceChildren();
@@ -157,7 +160,7 @@ export function syncSubtitlesTabUI(targetPanel) {
             const opt = document.createElement('option');
             opt.value = lang.code;
             opt.textContent = lang.code === 'auto'
-                ? `${t('sub_auto_target')} (${resolvedTarget.toUpperCase()})`
+                ? `${t('quality_auto')} (${resolvedLangName})`
                 : lang.label;
             targetSelect.appendChild(opt);
         }
@@ -191,38 +194,38 @@ export function syncSubtitlesTabUI(targetPanel) {
         voiceSelect.classList.toggle('ytc-sub-select-single', isSingleVoice);
     }
 
-    // 4. Trạng thái nút bấm & thanh tiến độ dịch (ẩn mô tả khi idle)
+    // 4. Gộp trạng thái & tiến độ trực tiếp vào nút Dịch toàn bộ (đổi ngôn ngữ -> quay về nút xanh dương để bấm lại)
     const isBusy = status.status === 'fetching' || status.status === 'translating';
+    const currentEffectiveTarget = resolvedTarget;
+    const isSameSelectionAsTranslated =
+        (status.status === 'ready' && status.targetLang === currentEffectiveTarget && (!selectedSubSourceKey || status.sourceKey === selectedSubSourceKey)) ||
+        (status.status === 'live' && status.targetLang === currentEffectiveTarget);
+
     if (translateBtn) {
+        translateBtn.classList.remove('is-ready', 'is-error', 'is-busy');
         translateBtn.disabled = !subSupported || isBusy;
-        translateBtn.textContent = isBusy
-            ? (status.status === 'fetching' ? '...' : `${status.progress}%`)
-            : t('sub_btn_translate');
+
+        if (status.status === 'fetching') {
+            translateBtn.classList.add('is-busy');
+            translateBtn.textContent = t('sub_status_fetching');
+        } else if (status.status === 'translating') {
+            translateBtn.classList.add('is-busy');
+            translateBtn.textContent = `${t('sub_status_translating')}${status.progress}%`;
+        } else if (isSameSelectionAsTranslated && status.status === 'ready') {
+            translateBtn.classList.add('is-ready');
+            translateBtn.textContent = `${t('sub_status_ready')} (${status.cueCount})`;
+        } else if (isSameSelectionAsTranslated && status.status === 'live') {
+            translateBtn.classList.add('is-ready');
+            translateBtn.textContent = t('sub_status_live');
+        } else if (status.status === 'error') {
+            translateBtn.classList.add('is-error');
+            translateBtn.textContent = t('sub_status_error');
+        } else {
+            translateBtn.textContent = t('sub_btn_translate');
+        }
     }
     if (stopBtn) {
         stopBtn.disabled = !subSupported || (!status.isActive && !isBusy);
-    }
-
-    if (statusEl) {
-        statusEl.classList.remove('is-ready', 'is-error');
-        if (status.status === 'fetching') {
-            statusEl.textContent = t('sub_status_fetching');
-        } else if (status.status === 'translating') {
-            statusEl.textContent = `${t('sub_status_translating')}${status.progress}%`;
-        } else if (status.status === 'ready') {
-            statusEl.classList.add('is-ready');
-            statusEl.textContent = `${t('sub_status_ready')} (${status.cueCount} câu • ${(status.targetLang || resolvedTarget).toUpperCase()})`;
-        } else if (status.status === 'live') {
-            statusEl.classList.add('is-ready');
-            statusEl.textContent = `${t('sub_status_live')} (${(status.targetLang || resolvedTarget).toUpperCase()})`;
-        } else if (status.status === 'error') {
-            statusEl.classList.add('is-error');
-            if (status.error === 'no_video') statusEl.textContent = t('sub_status_no_video');
-            else if (status.error === 'no_tracks') statusEl.textContent = t('sub_status_no_tracks');
-            else statusEl.textContent = t('sub_status_error');
-        } else {
-            statusEl.textContent = '';
-        }
     }
 
     // 5. Đồng bộ các nút chọn chế độ hiển thị, tốc độ đọc & âm lượng video khi đọc
@@ -724,7 +727,6 @@ export function createSettingsPanel() {
                         <button class="ytc-sub-primary-btn" id="ytc-sub-translate-btn" data-i18n="sub_btn_translate">Dịch toàn bộ</button>
                         <button class="ytc-sub-stop-btn" id="ytc-sub-stop-btn" data-i18n="sub_btn_stop">Tắt</button>
                     </div>
-                    <div class="ytc-sub-status" id="ytc-sub-status"></div>
                 </div>
 
                 <div class="ytc-item" id="ytc-row-sub-mode">
@@ -881,6 +883,7 @@ export function createSettingsPanel() {
         if (subSourceSelect) {
             subSourceSelect.addEventListener('change', () => {
                 selectedSubSourceKey = subSourceSelect.value || '';
+                syncSubtitlesTabUI(panel);
             });
         }
 
