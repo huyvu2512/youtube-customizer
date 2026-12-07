@@ -1,3 +1,7 @@
+## v3.9.55 — 07/12/2026 13:32
+
+- **[29b2013](https://github.com/huyvu2512/youtube-customizer/commit/29b20137b63dc80bcf8e46f4f06c79ba3c0e7fb5)** Dùng `playerSeekContinuationData`, lọc tin mốc `0:00` và chặn trùng luồng khi tua Live cũ.
+
 ## v3.9.54 — 07/12/2026 11:56
 
 - **[4c3d81e](https://github.com/huyvu2512/youtube-customizer/commit/4c3d81e977359bcf988bcd6df7a3fe87f0c9d355)** Không ẩn bài đăng cộng đồng khi xem tab Bài đăng (`/posts`, `/community`) của kênh.
