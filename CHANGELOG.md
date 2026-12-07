@@ -1,3 +1,7 @@
+## v3.9.90 — 08/12/2026 01:54
+
+- **[6f866e6](https://github.com/huyvu2512/youtube-customizer/commit/6f866e690b517509657690af0d01373d3fbcb7e5)** Chống trùng `session_start` và lọc bỏ các khóa cấu hình cũ.
+
 ## v3.9.89 — 08/12/2026 01:43
 
 - **[85e8c03](https://github.com/huyvu2512/youtube-customizer/commit/85e8c034bd5a0de1e21df673304076598f7fde3c)** Chuyển đồng bộ telemetry sang `/api/sync` tránh adblock và tối ưu CORS đơn giản.
