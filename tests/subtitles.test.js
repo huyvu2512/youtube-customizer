@@ -6,6 +6,7 @@ import {
     parseTimedtextPayload,
     findCueAtTime,
     buildTranslationBatches,
+    getAvailableCaptionTracks,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
     getSubtitleStatus
@@ -76,6 +77,7 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
             appendChild(child) { this.children.push(child); appendedChildren.push(child); return child; },
             replaceChildren(...nodes) { this.children = [...nodes]; },
             querySelector(sel) {
+                if (sel === '.ytc-sub-overlay') return this.children.find(c => c.className.includes('ytc-sub-overlay')) || null;
                 if (sel === '.ytc-sub-window') return this.children.find(c => c.className.includes('ytc-sub-window')) || null;
                 if (sel === '.captions-text') return this.children.find(c => c.className.includes('captions-text')) || null;
                 return null;
@@ -87,23 +89,31 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
 
     const captionContainer = makeEl('div');
     const mockVideo = { paused: false, currentTime: 29899.5, volume: 1 };
-    const mockPlayer = {
-        getVideoData: () => ({ video_id: 'oNS8PHxWdp8', isLive: false, isPostLiveDvr: true }),
-        getPlayerResponse: () => ({
-            videoDetails: { videoId: 'oNS8PHxWdp8' },
-            captions: {
-                playerCaptionsTracklistRenderer: {
-                    captionTracks: [{
+    const mockPlayer = makeEl('div');
+    mockPlayer.getVideoData = () => ({ video_id: 'oNS8PHxWdp8', isLive: false, isPostLiveDvr: true });
+    mockPlayer.getPlayerResponse = () => ({
+        videoDetails: { videoId: 'oNS8PHxWdp8' },
+        captions: {
+            playerCaptionsTracklistRenderer: {
+                captionTracks: [
+                    {
                         languageCode: 'en',
                         kind: 'asr',
                         name: { simpleText: 'English (auto-generated)' },
                         baseUrl: 'https://www.youtube.com/api/timedtext?v=oNS8PHxWdp8&lang=en&kind=asr'
-                    }]
-                }
+                    },
+                    {
+                        languageCode: 'en',
+                        kind: '',
+                        name: { simpleText: 'English' },
+                        baseUrl: 'https://www.youtube.com/api/timedtext?v=oNS8PHxWdp8&lang=en'
+                    }
+                ]
             }
-        }),
-        querySelector: (sel) => (sel.includes('video') ? mockVideo : null)
-    };
+        }
+    });
+    const origPlayerQs = mockPlayer.querySelector.bind(mockPlayer);
+    mockPlayer.querySelector = (sel) => (sel.includes('video') ? mockVideo : origPlayerQs(sel));
 
     globalThis.location = { href: 'https://www.youtube.com/watch?v=oNS8PHxWdp8&t=29899s', origin: 'https://www.youtube.com', pathname: '/watch', search: '?v=oNS8PHxWdp8&t=29899s' };
     globalThis.window = { location: globalThis.location };
@@ -143,7 +153,12 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
         currentConfig.subtitleDisplayMode = 'dual';
         currentConfig.subtitleTts = false;
 
-        const ok = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        // Channel-uploaded manual track ('en:') must rank before YouTube auto-generated ('en:asr')
+        const orderedTracks = getAvailableCaptionTracks();
+        assert.equal(orderedTracks[0].key, 'en:');
+        assert.equal(orderedTracks[1].key, 'en:asr');
+
+        const ok = await startFullSubtitleTranslation({ sourceKey: 'en:', targetLang: 'vi' });
         assert.equal(ok, true);
         assert.equal(translateCalls, 1);
 
@@ -152,13 +167,14 @@ test('startFullSubtitleTranslation translates full track once, caches result, an
         assert.equal(status.cueCount, 2);
         assert.equal(classes.has('ytc-sub-override-native'), true);
 
-        const subWin = captionContainer.querySelector('.ytc-sub-window');
+        const overlay = mockPlayer.querySelector('.ytc-sub-overlay');
+        const subWin = overlay?.querySelector('.ytc-sub-window');
         const capText = subWin?.querySelector('.captions-text');
         assert.equal(capText?.children.length, 2); // Dual mode: original + translated line
         assert.equal(capText.children[1].children[0].textContent, 'Này, đó là Lý Tiểu Long.');
 
         // Re-running same video + language uses memory cache -> 0 additional translate calls
-        const okCached = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        const okCached = await startFullSubtitleTranslation({ sourceKey: 'en:', targetLang: 'vi' });
         assert.equal(okCached, true);
         assert.equal(translateCalls, 1);
     } finally {

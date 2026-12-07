@@ -316,8 +316,17 @@ export function initSubtitleInterceptor() {
             if (this._ytcUrl && this._ytcUrl.includes('/api/timedtext')) {
                 this.addEventListener('load', () => {
                     try {
-                        if (this.status >= 200 && this.status < 300 && typeof this.responseText === 'string') {
-                            recordTimedtextResponse(this._ytcUrl, this.responseText);
+                        if (this.status >= 200 && this.status < 300) {
+                            let text = '';
+                            const rt = this.responseType || '';
+                            if (rt === '' || rt === 'text') {
+                                text = this.responseText || '';
+                            } else if (rt === 'json' && this.response) {
+                                text = JSON.stringify(this.response);
+                            } else if (rt === 'arraybuffer' && this.response && typeof TextDecoder === 'function') {
+                                text = new TextDecoder('utf-8').decode(this.response);
+                            }
+                            if (text) recordTimedtextResponse(this._ytcUrl, text);
                         }
                     } catch (e) {}
                 }, { once: true });
@@ -325,6 +334,24 @@ export function initSubtitleInterceptor() {
             return origSend.apply(this, args);
         };
     }
+}
+
+function findPotFromPerformanceEntries(videoId) {
+    if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return '';
+    try {
+        const entries = performance.getEntriesByType('resource') || [];
+        for (let i = entries.length - 1; i >= 0; i--) {
+            const name = entries[i]?.name || '';
+            if (!name.includes('/api/timedtext')) continue;
+            const u = new URL(name);
+            const v = u.searchParams.get('v');
+            const pot = u.searchParams.get('pot');
+            if (pot && (!videoId || !v || v === videoId)) {
+                return pot;
+            }
+        }
+    } catch (e) {}
+    return '';
 }
 
 export function getCurrentWatchVideoId() {
@@ -349,6 +376,18 @@ export function isActiveLiveStream() {
             const vd = player.getVideoData();
             if (vd && vd.isLive && !vd.isPostLiveDvr) return true;
         } catch (e) {}
+    }
+    return false;
+}
+
+export function hasSubtitleSupport() {
+    if (typeof location === 'undefined') return false;
+    if (!location.pathname.startsWith('/watch') && !location.pathname.startsWith('/live')) return false;
+    if (getAvailableCaptionTracks().length > 0) return true;
+    const player = getWatchPlayer();
+    const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
+    if (ccBtn && !ccBtn.disabled && ccBtn.style?.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true') {
+        return true;
     }
     return false;
 }
@@ -416,7 +455,31 @@ export function getAvailableCaptionTracks() {
         });
     }
 
-    // Ưu tiên track chuẩn (không phải ASR) lên trước nếu cùng ngôn ngữ, nhưng giữ thứ tự gốc của YouTube
+    // Ưu tiên phụ đề chuẩn do chủ kênh thêm (kind !== 'asr') lên trước;
+    // trong nhóm chủ kênh ưu tiên đúng ngôn ngữ gốc video / tiếng Anh chuẩn, sau đó mới tới sub tự động YouTube (ASR)
+    const defaultAudioLang = (() => {
+        try {
+            const resp = player?.getPlayerResponse?.() || (typeof window !== 'undefined' ? window.ytInitialPlayerResponse : null);
+            const audioTracks = resp?.captions?.playerCaptionsTracklistRenderer?.audioTracks;
+            const defIdx = audioTracks?.[0]?.defaultCaptionTrackIndex;
+            if (typeof defIdx === 'number' && rawTracks[defIdx]?.languageCode) {
+                return normalizeLangCode(rawTracks[defIdx].languageCode);
+            }
+        } catch (e) {}
+        return '';
+    })();
+
+    const scoreTrack = (tr) => {
+        let score = tr.isAsr ? 100 : 0; // Sub chủ kênh (0) luôn xếp trước sub tự động YouTube (100)
+        const norm = normalizeLangCode(tr.languageCode);
+        if (!tr.isAsr) {
+            if (defaultAudioLang && norm === defaultAudioLang) score -= 20;
+            else if (norm === 'en') score -= 10;
+        }
+        return score;
+    };
+
+    result.sort((a, b) => scoreTrack(a) - scoreTrack(b));
     return result;
 }
 
@@ -488,15 +551,18 @@ async function acquireFullTrackCues(videoId, track, signal) {
         capturedCuesByKey.get(`${videoId}:${track.languageCode}:`);
     if (cached && cached.length > 0) return cached;
 
-    // 2. Thử fetch trực tiếp baseUrl (gắn kèm PO Token nếu đã bắt được trên cùng video)
+    // 2. Thử fetch trực tiếp baseUrl (gắn kèm PO Token từ interceptor hoặc Performance API nếu có)
     if (track.baseUrl) {
         try {
             const urlObj = new URL(track.baseUrl);
             urlObj.searchParams.set('fmt', 'json3');
             urlObj.searchParams.delete('tlang');
-            const pot = capturedPotByVideo.get(videoId);
-            if (pot && !urlObj.searchParams.has('pot')) {
-                urlObj.searchParams.set('pot', pot);
+            const pot = capturedPotByVideo.get(videoId) || findPotFromPerformanceEntries(videoId);
+            if (pot) {
+                capturedPotByVideo.set(videoId, pot);
+                if (!urlObj.searchParams.has('pot')) {
+                    urlObj.searchParams.set('pot', pot);
+                }
             }
             const res = await fetch(urlObj.toString(), { credentials: 'same-origin', signal });
             if (res.ok) {
@@ -515,24 +581,46 @@ async function acquireFullTrackCues(videoId, track, signal) {
     // 3. Kích hoạt YouTube player nạp track gốc (kèm PO Token chuẩn) và bắt qua interceptor
     const player = getWatchPlayer();
     if (player) {
-        const waitPromise = waitForInterceptedTimedtext(videoId, track.languageCode, 4000);
+        const waitPromise = waitForInterceptedTimedtext(videoId, track.languageCode, 4500);
         try {
             if (typeof player.loadModule === 'function') player.loadModule('captions');
+            const ccBtn = player.querySelector?.('.ytp-subtitles-button');
+            if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+                ccBtn.click();
+            }
             if (typeof player.setOption === 'function') {
                 player.setOption('captions', 'track', {
                     languageCode: track.languageCode,
                     kind: track.kind || undefined
                 });
             }
-            const ccBtn = player.querySelector?.('.ytp-subtitles-button');
-            if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
-                ccBtn.click();
-            }
         } catch (e) {}
 
         const intercepted = await waitPromise;
         if (intercepted && intercepted.length > 0) {
             return intercepted;
+        }
+
+        // Thử lại lần cuối với PO Token vừa mới xuất hiện trong Performance entries sau khi bật CC
+        const latePot = capturedPotByVideo.get(videoId) || findPotFromPerformanceEntries(videoId);
+        if (latePot && track.baseUrl) {
+            try {
+                const urlObj = new URL(track.baseUrl);
+                urlObj.searchParams.set('fmt', 'json3');
+                urlObj.searchParams.delete('tlang');
+                urlObj.searchParams.set('pot', latePot);
+                const res = await fetch(urlObj.toString(), { credentials: 'same-origin', signal });
+                if (res.ok) {
+                    const txt = await res.text();
+                    const parsed = parseTimedtextPayload(txt);
+                    if (parsed.length > 0) {
+                        capturedCuesByKey.set(`${videoId}:${track.languageCode}:${track.kind}`, parsed);
+                        return parsed;
+                    }
+                }
+            } catch (e) {
+                if (signal?.aborted) throw e;
+            }
         }
     }
 
@@ -580,43 +668,56 @@ function getFallbackSegmentStyle() {
 
 function removeCustomCaptionWindow() {
     if (typeof document === 'undefined') return;
-    document.querySelectorAll('#movie_player .ytc-sub-window').forEach(el => el.remove());
+    document.querySelectorAll('#movie_player .ytc-sub-overlay, #movie_player .ytc-sub-window').forEach(el => el.remove());
     document.querySelectorAll('#movie_player .ytc-sub-dual-line').forEach(el => el.remove());
+    const player = getWatchPlayer();
+    if (player) player.classList.remove('ytc-sub-override-native');
     const container = document.querySelector('#movie_player .ytp-caption-window-container');
     if (container) container.classList.remove('ytc-sub-override-native');
 }
 
 function renderCueInYouTubeStyle(origText, transText) {
     if (typeof document === 'undefined') return;
-    const container = document.querySelector('#movie_player .ytp-caption-window-container');
-    if (!container) return;
+    const player = getWatchPlayer();
+    const nativeContainer = document.querySelector('#movie_player .ytp-caption-window-container');
+    const host = player || nativeContainer;
+    if (!host) return;
 
     captureNativeCaptionStyle();
     const displayMode = currentConfig.subtitleDisplayMode || 'replace';
 
-    // Nếu không có text -> dọn cửa sổ custom
+    // Ẩn cửa sổ phụ đề gốc của YouTube bằng class trên #movie_player & container,
+    // còn khung phụ đề dịch đặt trong #ytc-subtitle-overlay ngang hàng trong #movie_player
+    // để YouTube KHÔNG BAO GIỜ xóa mất khi re-render caption!
+    if (player) player.classList.add('ytc-sub-override-native');
+    if (nativeContainer) nativeContainer.classList.add('ytc-sub-override-native');
+
+    let overlay = host.querySelector?.('.ytc-sub-overlay');
     if (!transText && !origText) {
-        const existing = container.querySelector('.ytc-sub-window');
-        if (existing) existing.style.display = 'none';
+        if (overlay) overlay.style.display = 'none';
         return;
     }
 
-    // Ẩn cửa sổ phụ đề gốc của YouTube bằng class nhẹ (vẫn giữ nguyên container & vị trí kéo thả của YouTube)
-    container.classList.add('ytc-sub-override-native');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'ytp-caption-window-container ytc-sub-overlay';
+        host.appendChild(overlay);
+    }
+    overlay.style.display = '';
 
-    let customWin = container.querySelector('.ytc-sub-window');
+    let customWin = overlay.querySelector?.('.ytc-sub-window');
     if (!customWin) {
         customWin = document.createElement('div');
         customWin.className = 'caption-window ytp-caption-window-bottom ytc-sub-window';
         customWin.setAttribute('dir', 'ltr');
-        container.appendChild(customWin);
+        overlay.appendChild(customWin);
     }
 
-    const baseWinStyle = capturedWindowStyle || 'touch-action:none;text-align:center;overflow:hidden;left:50%;transform:translateX(-50%);bottom:2%;max-width:90%;';
+    const baseWinStyle = capturedWindowStyle || 'touch-action:none;text-align:center;overflow:hidden;left:50%;transform:translateX(-50%);bottom:8%;max-width:90%;position:absolute;';
     customWin.setAttribute('style', baseWinStyle);
     customWin.style.display = '';
 
-    let captionsText = customWin.querySelector('.captions-text');
+    let captionsText = customWin.querySelector?.('.captions-text');
     if (!captionsText) {
         captionsText = document.createElement('span');
         captionsText.className = 'captions-text';
@@ -801,7 +902,7 @@ function startPlaybackSyncLoop() {
 // --------------------------------------------------------------------------
 function startLiveDomTranslation(targetLang) {
     stopLiveDomTranslation();
-    const container = document.querySelector('#movie_player .ytp-caption-window-container');
+    const container = document.querySelector('#movie_player .ytp-caption-window-container:not(.ytc-sub-overlay)');
     if (!container) return false;
 
     activeStatus = 'live';
