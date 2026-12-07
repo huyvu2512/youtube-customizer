@@ -2868,6 +2868,11 @@ html:not([dark]) .ytc-ai-input {
     flex-direction: column;
     gap: 6px;
 }
+.ytc-ai-custom-fields .ytc-ai-input {
+    flex: none;
+    width: 100%;
+    height: 30px;
+}
 .ytc-ai-custom-fields.ytc-hidden,
 .ytc-ai-key-row.ytc-hidden {
     display: none;
