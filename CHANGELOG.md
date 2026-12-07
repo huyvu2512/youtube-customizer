@@ -1,3 +1,7 @@
+## v3.9.75 — 07/12/2026 17:34
+
+- **[a717238](https://github.com/huyvu2512/youtube-customizer/commit/a71723827a7c61116df2ee30c428c458a341a538)** Hiện nút Nghe & Dịch trực tiếp, tự ẩn lỗi sau 3s.
+
 ## v3.9.74 — 07/12/2026 17:30
 
 - **[d2c93a3](https://github.com/huyvu2512/youtube-customizer/commit/d2c93a34fc0fa88ba55b451c750c6e9878ee93b0)** Nạp TTS lô 30 câu, ưu tiên phát ngay khi đổi giọng.
