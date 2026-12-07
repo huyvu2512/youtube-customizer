@@ -69,6 +69,7 @@ import {
     refreshSubtitleDisplay,
     stopTtsPlayback,
     syncNativeCaptionTtsMode,
+    syncActiveTtsPlaybackRate,
     applyAudioDucking
 } from '../subtitles/subtitleEngine.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
@@ -351,10 +352,15 @@ export function syncSubtitlesTabUI(targetPanel) {
         stopBtn.disabled = !subSupported || (!status.isActive && !isBusy);
     }
 
-    // 5. Đồng bộ các nút chọn chế độ hiển thị & âm lượng gốc khi lồng tiếng (mặc định 50%)
+    // 5. Đồng bộ các nút chọn chế độ hiển thị, tốc độ đọc & âm lượng gốc khi lồng tiếng
     const curMode = currentConfig.subtitleDisplayMode || 'replace';
     panel.querySelectorAll('.ytc-sub-mode-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-sub-mode') === curMode);
+    });
+    const rawRate = Number(currentConfig.subtitleTtsRate);
+    const curRate = [1, 1.15, 1.35, 1.6].includes(rawRate) ? rawRate : 1.15;
+    panel.querySelectorAll('.ytc-sub-rate-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.getAttribute('data-rate')) === curRate);
     });
     const rawDuck = Number(currentConfig.subtitleTtsDuckVolume);
     const curDuck = [0, 15, 30, 50].includes(rawDuck) ? rawDuck : 50;
@@ -879,6 +885,15 @@ export function createSettingsPanel() {
                         </button>
                     </div>
                     <div class="ytc-sub-inline-row">
+                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
+                        <div class="ytc-mode-group">
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1 ? 'active' : ''}" data-rate="1">1.0x</button>
+                            <button class="ytc-sub-rate-btn ${![1, 1.35, 1.6].includes(Number(currentConfig.subtitleTtsRate)) ? 'active' : ''}" data-rate="1.15">1.15x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? 'active' : ''}" data-rate="1.35">1.35x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? 'active' : ''}" data-rate="1.6">1.6x</button>
+                        </div>
+                    </div>
+                    <div class="ytc-sub-inline-row">
                         <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
                         <div class="ytc-mode-group">
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? 'active' : ''}" data-duck="0">0%</button>
@@ -1064,6 +1079,19 @@ export function createSettingsPanel() {
         });
 
         panel.addEventListener('scroll', () => closeAllFloatingMenus(), { passive: true });
+
+        panel.querySelectorAll('.ytc-sub-rate-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const rate = parseFloat(btn.getAttribute('data-rate'));
+                currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1.15;
+                saveConfig(currentConfig);
+                panel.querySelectorAll('.ytc-sub-rate-btn').forEach(b => b.classList.toggle('active', b === btn));
+                if (currentConfig.subtitleTts) {
+                    syncActiveTtsPlaybackRate();
+                }
+            });
+        });
 
         panel.querySelectorAll('.ytc-sub-duck-btn').forEach((btn) => {
             btn.addEventListener('click', (e) => {

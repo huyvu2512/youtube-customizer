@@ -61,33 +61,57 @@ test('getVoicesForLanguage strictly filters by target language, uses genuine Vie
     }
 });
 
-test('computeTimelineAdaptiveRate fits tight cues, relaxes into wide gaps, follows YouTube playbackRate, and defaults duck volume to 50%', () => {
+test('computeTimelineAdaptiveRate keeps default/selected speech speed, never slows into wide gaps, and speeds up only on short timelines', () => {
     assert.equal(DEFAULT_CONFIG.subtitleTtsDuckVolume, 50);
+    assert.equal(DEFAULT_CONFIG.subtitleTtsRate, 1.15);
 
-    // 1s cue with tight 1s gap & 1.5s actual audio -> speeds up cleanly to fit before next cue
+    // 1s cue with tight 1s gap & 1.5s actual audio -> speeds up cleanly above default 1.15x to fit before next cue
     const tightRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 1000,
         actualAudioSec: 1.5,
-        videoPlaybackRate: 1
+        videoPlaybackRate: 1,
+        baseRate: 1.15
     });
-    assert.equal(tightRate > 1.35 && tightRate <= 1.65, true);
+    assert.equal(tightRate > 1.35 && tightRate <= 1.75, true);
 
-    // 1s cue with wide 5s gap & 1.5s actual audio -> relaxes naturally at 1.0x (never rushed)
-    const relaxedRate = computeTimelineAdaptiveRate({
+    // Wide 5s gap -> stays at configured default 1.15x (never dragged out or slowed down)
+    const wideRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 5000,
         actualAudioSec: 1.5,
-        videoPlaybackRate: 1
+        videoPlaybackRate: 1,
+        baseRate: 1.15
     });
-    assert.equal(relaxedRate, 1);
+    assert.equal(wideRate, 1.15);
+
+    // Slow YouTube playback (0.75x) -> never slows TTS down below chosen base speed
+    const slowYtRate = computeTimelineAdaptiveRate({
+        cueDurationMs: 1000,
+        availableWindowMs: 5000,
+        actualAudioSec: 1.5,
+        videoPlaybackRate: 0.75,
+        baseRate: 1.15
+    });
+    assert.equal(slowYtRate, 1.15);
+
+    // User-selected speed 1.35x -> stays crisp at 1.35x on normal/wide timeline
+    const customRate = computeTimelineAdaptiveRate({
+        cueDurationMs: 1000,
+        availableWindowMs: 5000,
+        actualAudioSec: 1.5,
+        videoPlaybackRate: 1,
+        baseRate: 1.35
+    });
+    assert.equal(customRate, 1.35);
 
     // YouTube playback speed 1.5x -> dubbing follows 1.5x automatically
     const fastYtRate = computeTimelineAdaptiveRate({
         cueDurationMs: 1000,
         availableWindowMs: 5000,
         actualAudioSec: 1.5,
-        videoPlaybackRate: 1.5
+        videoPlaybackRate: 1.5,
+        baseRate: 1
     });
     assert.equal(fastYtRate, 1.5);
 });

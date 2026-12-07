@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.71
-// @description  YouTube Customizer v3.9.71 — Nạp trước cuốn chiếu 10 câu phụ đề (tới câu 7 tự nạp tiếp 10 câu sau), cố định 1 giọng duy nhất Google ~400ms không trễ 2 câu đầu và bổ sung hàng đợi retry 4 lần cho giọng Edge Neural.
+// @version      3.9.72
+// @description  YouTube Customizer v3.9.72 — Thêm tùy chọn chỉnh Tốc độ đọc lồng tiếng (1.0x–1.6x, mặc định 1.15x) và cố định tốc độ không tự chậm ở khoảng trống dài, chỉ tăng tốc khi timeline ngắn.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.72 — Thêm chỉnh Tốc độ đọc TTS (1.0x–1.6x, mặc định 1.15x), chỉ tăng tốc khi timeline ngắn.
  * v3.9.71 — Nạp cuốn chiếu 10 câu (tới câu 7 nạp tiếp), cố định 1 giọng Google nhanh ~400ms & retry Edge.
  * v3.9.70 — Sửa trễ lồng tiếng TTS (dedupe prefetch 5 câu, lookahead 250ms, bắt kịp mốc thực) và luôn dịch trọn từ 00:00.
  * v3.9.69 — Thêm icon cho dòng Ngôn ngữ và đổi tiêu đề Cấu hình API (đủ 20 ngôn ngữ).
@@ -23,7 +24,6 @@
  * v3.9.65 — Giọng Google Tiếng Việt chuẩn, tốc độ đọc theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
  * v3.9.64 — Sửa vòng lặp hủy câu TTS gây mất tiếng, tải trước 3 câu và chuẩn hóa Âm thanh gốc.
  * v3.9.63 — Sửa đóng chuẩn menu nổi khi chuyển tab/click ngoài và đồng bộ dropdown Tab Phụ đề.
- * v3.9.62 — Sửa mất tiếng TTS bằng giọng TikTok Nam/Nữ, hạ chuẩn âm lượng player và đọc cả CC gốc.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, TTS_SVG, KEY_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.71";
+      APP_VERSION = "3.9.72";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -104,6 +104,9 @@
         const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
         cfg.chatOverlay = "off";
         cfg.subtitleTts = false;
+        if (![1, 1.15, 1.35, 1.6].includes(Number(cfg.subtitleTtsRate))) {
+          cfg.subtitleTtsRate = 1.15;
+        }
         if (![0, 15, 30, 50].includes(Number(cfg.subtitleTtsDuckVolume))) {
           cfg.subtitleTtsDuckVolume = 50;
         }
@@ -269,9 +272,11 @@
         subtitleDisplayMode: "replace",
         // 'replace' (đè bản gốc) hoặc 'dual' (song ngữ)
         subtitleTts: false,
-        // Lồng tiếng phụ đề (miễn phí, tốc độ tự khớp timeline & tốc độ YouTube)
+        // Lồng tiếng phụ đề (mặc định tốc độ 1.15x, chỉ tăng tốc khi timeline ngắn)
         subtitleTtsVoice: "",
         // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
+        subtitleTtsRate: 1.15,
+        // Tốc độ đọc cơ bản (1.0x, 1.15x, 1.35x, 1.6x)
         subtitleTtsDuckVolume: 50,
         // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
         aiProvider: "off",
@@ -4719,6 +4724,7 @@
           sub_tts_enable: "Lồng tiếng phụ đề (TTS)",
           sub_tts_voice: "Giọng đọc",
           sub_tts_voice_auto: "Tự động",
+          sub_tts_rate: "Tốc độ đọc",
           sub_tts_duck: "Âm thanh gốc",
           sub_status_fetching: "Đang nạp phụ đề...",
           sub_status_translating: "Đang dịch: ",
@@ -4748,6 +4754,7 @@
           sub_tts_enable: "Subtitle Dubbing (TTS)",
           sub_tts_voice: "Voice",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Speech Speed",
           sub_tts_duck: "Original Audio",
           sub_status_fetching: "Loading captions...",
           sub_status_translating: "Translating: ",
@@ -4777,6 +4784,7 @@
           sub_tts_enable: "字幕読み上げ (TTS)",
           sub_tts_voice: "音声",
           sub_tts_voice_auto: "自動",
+          sub_tts_rate: "読み上げ速度",
           sub_tts_duck: "元の音声",
           sub_status_fetching: "字幕を取得中...",
           sub_status_translating: "翻訳中: ",
@@ -4806,6 +4814,7 @@
           sub_tts_enable: "자막 더빙 (TTS)",
           sub_tts_voice: "음성",
           sub_tts_voice_auto: "자동",
+          sub_tts_rate: "읽기 속도",
           sub_tts_duck: "원본 음량",
           sub_status_fetching: "자막 불러오는 중...",
           sub_status_translating: "번역 중: ",
@@ -4835,6 +4844,7 @@
           sub_tts_enable: "字幕配音 (TTS)",
           sub_tts_voice: "语音",
           sub_tts_voice_auto: "自动",
+          sub_tts_rate: "朗读速度",
           sub_tts_duck: "原声音量",
           sub_status_fetching: "加载字幕中...",
           sub_status_translating: "翻译中: ",
@@ -4864,6 +4874,7 @@
           sub_tts_enable: "字幕配音 (TTS)",
           sub_tts_voice: "語音",
           sub_tts_voice_auto: "自動",
+          sub_tts_rate: "朗讀速度",
           sub_tts_duck: "原聲音量",
           sub_status_fetching: "載入字幕中...",
           sub_status_translating: "翻譯中: ",
@@ -4893,6 +4904,7 @@
           sub_tts_enable: "Doblaje (TTS)",
           sub_tts_voice: "Voz",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Velocidad",
           sub_tts_duck: "Audio original",
           sub_status_fetching: "Cargando...",
           sub_status_translating: "Traduciendo: ",
@@ -4922,6 +4934,7 @@
           sub_tts_enable: "Doublage (TTS)",
           sub_tts_voice: "Voix",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Vitesse vocale",
           sub_tts_duck: "Audio original",
           sub_status_fetching: "Chargement...",
           sub_status_translating: "Traduction : ",
@@ -4951,6 +4964,7 @@
           sub_tts_enable: "Synchronisation (TTS)",
           sub_tts_voice: "Stimme",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Sprechtempo",
           sub_tts_duck: "Originalton",
           sub_status_fetching: "Wird geladen...",
           sub_status_translating: "Übersetze: ",
@@ -4980,6 +4994,7 @@
           sub_tts_enable: "Озвучка (TTS)",
           sub_tts_voice: "Голос",
           sub_tts_voice_auto: "Авто",
+          sub_tts_rate: "Скорость речи",
           sub_tts_duck: "Оригинал",
           sub_status_fetching: "Загрузка...",
           sub_status_translating: "Перевод: ",
@@ -5009,6 +5024,7 @@
           sub_tts_enable: "Dublagem (TTS)",
           sub_tts_voice: "Voz",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Velocidade",
           sub_tts_duck: "Áudio original",
           sub_status_fetching: "Carregando...",
           sub_status_translating: "Traduzindo: ",
@@ -5038,6 +5054,7 @@
           sub_tts_enable: "Doppiaggio (TTS)",
           sub_tts_voice: "Voce",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Velocità",
           sub_tts_duck: "Audio originale",
           sub_status_fetching: "Caricamento...",
           sub_status_translating: "Traduzione: ",
@@ -5067,6 +5084,7 @@
           sub_tts_enable: "Sulih Suara (TTS)",
           sub_tts_voice: "Suara",
           sub_tts_voice_auto: "Otomatis",
+          sub_tts_rate: "Kecepatan",
           sub_tts_duck: "Audio Asli",
           sub_status_fetching: "Memuat...",
           sub_status_translating: "Menerjemahkan: ",
@@ -5096,6 +5114,7 @@
           sub_tts_enable: "พากย์เสียง (TTS)",
           sub_tts_voice: "เสียงพากย์",
           sub_tts_voice_auto: "อัตโนมัติ",
+          sub_tts_rate: "ความเร็วพูด",
           sub_tts_duck: "เสียงต้นฉบับ",
           sub_status_fetching: "กำลังโหลด...",
           sub_status_translating: "กำลังแปล: ",
@@ -5125,6 +5144,7 @@
           sub_tts_enable: "डबिंग (TTS)",
           sub_tts_voice: "आवाज़",
           sub_tts_voice_auto: "ऑटो",
+          sub_tts_rate: "बोलने की गति",
           sub_tts_duck: "मूल ऑडियो",
           sub_status_fetching: "लोड हो रहा है...",
           sub_status_translating: "अनुवाद: ",
@@ -5154,6 +5174,7 @@
           sub_tts_enable: "دبلجة (TTS)",
           sub_tts_voice: "الصوت",
           sub_tts_voice_auto: "تلقائي",
+          sub_tts_rate: "سرعة القراءة",
           sub_tts_duck: "الصوت الأصلي",
           sub_status_fetching: "جاري التحميل...",
           sub_status_translating: "جاري الترجمة: ",
@@ -5183,6 +5204,7 @@
           sub_tts_enable: "Seslendirme (TTS)",
           sub_tts_voice: "Ses",
           sub_tts_voice_auto: "Otomatik",
+          sub_tts_rate: "Konuşma Hızı",
           sub_tts_duck: "Orijinal Ses",
           sub_status_fetching: "Yükleniyor...",
           sub_status_translating: "Çevriliyor: ",
@@ -5212,6 +5234,7 @@
           sub_tts_enable: "Lektor (TTS)",
           sub_tts_voice: "Głos",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Prędkość mowy",
           sub_tts_duck: "Oryginalny dźwięk",
           sub_status_fetching: "Ładowanie...",
           sub_status_translating: "Tłumaczenie: ",
@@ -5241,6 +5264,7 @@
           sub_tts_enable: "Nasynchronisatie (TTS)",
           sub_tts_voice: "Stem",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Spreeksnelheid",
           sub_tts_duck: "Origineel geluid",
           sub_status_fetching: "Laden...",
           sub_status_translating: "Vertalen: ",
@@ -5270,6 +5294,7 @@
           sub_tts_enable: "Dubbing (TTS)",
           sub_tts_voice: "Boses",
           sub_tts_voice_auto: "Auto",
+          sub_tts_rate: "Bilis ng Boses",
           sub_tts_duck: "Orihinal na Audio",
           sub_status_fetching: "Naglo-load...",
           sub_status_translating: "Isinasalin: ",
@@ -7691,22 +7716,28 @@ ${ctxParts.join("\n")}
     }
     return video ? Math.max(0, Math.min(1, video.volume ?? 1)) : 1;
   }
-  function onVideoRateChange() {
+  function syncActiveTtsPlaybackRate() {
     if (!currentConfig.subtitleTts || !activeTtsAudio || !activeTtsJobMeta) return;
     const video = getWatchVideo2();
     const vRate = video?.playbackRate || 1;
     const actualSec = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const curNowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
+    const liveWindowMs = activeTtsJobMeta.nextCueStartMs && curNowMs > 0 ? Math.max(700, activeTtsJobMeta.nextCueStartMs - curNowMs) : activeTtsJobMeta.availableWindowMs;
     const nextRate = computeTimelineAdaptiveRate({
       text: activeTtsJobMeta.text,
       cueDurationMs: activeTtsJobMeta.cueDurationMs,
-      availableWindowMs: activeTtsJobMeta.availableWindowMs,
+      availableWindowMs: liveWindowMs,
       actualAudioSec: actualSec,
-      videoPlaybackRate: vRate
+      videoPlaybackRate: vRate,
+      baseRate: currentConfig.subtitleTtsRate
     });
     try {
       activeTtsAudio.playbackRate = nextRate;
     } catch (e) {
     }
+  }
+  function onVideoRateChange() {
+    syncActiveTtsPlaybackRate();
   }
   function onVideoVolumeChange() {
     if (!currentConfig.subtitleTts || !isDucked || isApplyingDucking) return;
@@ -7882,24 +7913,27 @@ ${ctxParts.join("\n")}
     cueDurationMs = 2500,
     availableWindowMs = 0,
     actualAudioSec = 0,
-    videoPlaybackRate = 1
+    videoPlaybackRate = 1,
+    baseRate = null
   } = {}) {
     const vRate = Math.max(0.5, Math.min(2.5, Number(videoPlaybackRate) || 1));
-    const windowMs = Math.max(900, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
-    const wallWindowSec = Math.max(0.75, windowMs / 1e3 / vRate);
+    const configuredRate = baseRate !== null && baseRate !== void 0 ? Number(baseRate) : Number(currentConfig?.subtitleTtsRate);
+    const userRate = Math.max(0.9, Math.min(2, Number.isFinite(configuredRate) && configuredRate > 0 ? configuredRate : 1.15));
+    const floorRate = Math.max(0.9, Math.min(2.3, userRate * Math.max(1, vRate)));
+    const windowMs = Math.max(700, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
+    const wallWindowSec = Math.max(0.65, windowMs / 1e3 / vRate);
     let speechSec = Number(actualAudioSec) || 0;
     if (!Number.isFinite(speechSec) || speechSec <= 0) {
       const words = String(text || "").split(/\s+/).filter(Boolean).length;
       speechSec = Math.max(0.75, words / 2.75);
     }
-    const naturalRate = Math.max(0.85, Math.min(2, vRate));
-    const durationAtNatural = speechSec / naturalRate;
-    if (durationAtNatural <= wallWindowSec * 0.96) {
-      return Number(Math.max(0.75, Math.min(2.2, naturalRate)).toFixed(2));
+    const durationAtFloor = speechSec / floorRate;
+    if (durationAtFloor <= wallWindowSec * 0.96) {
+      return Number(floorRate.toFixed(2));
     }
     const neededRate = speechSec / (wallWindowSec * 0.94);
-    const maxSafeRate = Math.min(2.15, Math.max(1.65, vRate * 1.45));
-    return Number(Math.max(0.75, Math.min(maxSafeRate, neededRate)).toFixed(2));
+    const maxSafeRate = Math.min(2.4, Math.max(floorRate * 1.35, 1.85, vRate * 1.55));
+    return Number(Math.max(floorRate, Math.min(maxSafeRate, neededRate)).toFixed(2));
   }
   function getAvailableWindowMs(cues, idx, nowMs = null) {
     const cue = cues?.[idx];
@@ -7980,7 +8014,8 @@ ${ctxParts.join("\n")}
       activeTtsJobMeta = {
         text: chunkText,
         cueDurationMs: cueDur,
-        availableWindowMs: chunkWindowMs
+        availableWindowMs: chunkWindowMs,
+        nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0
       };
       audio.volume = getEffectiveDubVolume();
       const applyRate = () => {
@@ -9026,6 +9061,11 @@ ${ctxParts.join("\n")}
     panel.querySelectorAll(".ytc-sub-mode-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-sub-mode") === curMode);
     });
+    const rawRate = Number(currentConfig.subtitleTtsRate);
+    const curRate = [1, 1.15, 1.35, 1.6].includes(rawRate) ? rawRate : 1.15;
+    panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.getAttribute("data-rate")) === curRate);
+    });
     const rawDuck = Number(currentConfig.subtitleTtsDuckVolume);
     const curDuck = [0, 15, 30, 50].includes(rawDuck) ? rawDuck : 50;
     panel.querySelectorAll(".ytc-sub-duck-btn").forEach((btn) => {
@@ -9540,6 +9580,15 @@ ${ctxParts.join("\n")}
                         </button>
                     </div>
                     <div class="ytc-sub-inline-row">
+                        <span class="ytc-sub-label" data-i18n="sub_tts_rate">Tốc độ đọc</span>
+                        <div class="ytc-mode-group">
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1 ? "active" : ""}" data-rate="1">1.0x</button>
+                            <button class="ytc-sub-rate-btn ${![1, 1.35, 1.6].includes(Number(currentConfig.subtitleTtsRate)) ? "active" : ""}" data-rate="1.15">1.15x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.35 ? "active" : ""}" data-rate="1.35">1.35x</button>
+                            <button class="ytc-sub-rate-btn ${Number(currentConfig.subtitleTtsRate) === 1.6 ? "active" : ""}" data-rate="1.6">1.6x</button>
+                        </div>
+                    </div>
+                    <div class="ytc-sub-inline-row">
                         <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
                         <div class="ytc-mode-group">
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? "active" : ""}" data-duck="0">0%</button>
@@ -9713,6 +9762,18 @@ ${ctxParts.join("\n")}
         });
       });
       panel.addEventListener("scroll", () => closeAllFloatingMenus(), { passive: true });
+      panel.querySelectorAll(".ytc-sub-rate-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const rate = parseFloat(btn.getAttribute("data-rate"));
+          currentConfig.subtitleTtsRate = Number.isFinite(rate) ? rate : 1.15;
+          saveConfig(currentConfig);
+          panel.querySelectorAll(".ytc-sub-rate-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          if (currentConfig.subtitleTts) {
+            syncActiveTtsPlaybackRate();
+          }
+        });
+      });
       panel.querySelectorAll(".ytc-sub-duck-btn").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();

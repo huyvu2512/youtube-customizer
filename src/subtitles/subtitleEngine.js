@@ -1347,19 +1347,28 @@ function getEffectiveDubVolume() {
     return video ? Math.max(0, Math.min(1, video.volume ?? 1)) : 1;
 }
 
-function onVideoRateChange() {
+export function syncActiveTtsPlaybackRate() {
     if (!currentConfig.subtitleTts || !activeTtsAudio || !activeTtsJobMeta) return;
     const video = getWatchVideo();
     const vRate = video?.playbackRate || 1;
     const actualSec = Number.isFinite(activeTtsAudio.duration) && activeTtsAudio.duration > 0 ? activeTtsAudio.duration : 0;
+    const curNowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
+    const liveWindowMs = (activeTtsJobMeta.nextCueStartMs && curNowMs > 0)
+        ? Math.max(700, activeTtsJobMeta.nextCueStartMs - curNowMs)
+        : activeTtsJobMeta.availableWindowMs;
     const nextRate = computeTimelineAdaptiveRate({
         text: activeTtsJobMeta.text,
         cueDurationMs: activeTtsJobMeta.cueDurationMs,
-        availableWindowMs: activeTtsJobMeta.availableWindowMs,
+        availableWindowMs: liveWindowMs,
         actualAudioSec: actualSec,
-        videoPlaybackRate: vRate
+        videoPlaybackRate: vRate,
+        baseRate: currentConfig.subtitleTtsRate
     });
     try { activeTtsAudio.playbackRate = nextRate; } catch (e) {}
+}
+
+function onVideoRateChange() {
+    syncActiveTtsPlaybackRate();
 }
 
 function onVideoVolumeChange() {
@@ -1514,21 +1523,29 @@ export function stopTtsPlayback() {
 }
 
 /**
- * Tự động căn tốc độ đọc khớp timeline phụ đề & tốc độ phát của YouTube:
- * - Nếu khoảng trống tới câu kế tiếp rộng (vd câu 1s nhưng 5s sau mới có câu tiếp): đọc thong thả tự nhiên (~1.0x * tốc độ YouTube)
- * - Nếu khoảng trống ngắn (vd câu 1s và câu tiếp nối liền ngay): tăng tốc vừa đủ để đọc hết gọn gàng (không quá nhanh, không quá chậm)
- * - Luôn bám sát tốc độ phát YouTube (`video.playbackRate`)
+ * Cố định tốc độ đọc theo mức người dùng chọn (mặc định 1.15x, không bao giờ tự chậm hay kéo dài câu):
+ * - Khoảng trống đủ rộng: giữ nguyên tốc độ chuẩn (nhân với tốc độ YouTube nếu > 1x)
+ * - Chỉ tăng tốc khi timeline câu quá ngắn để đọc kịp trước câu kế tiếp
  */
 export function computeTimelineAdaptiveRate({
     text = '',
     cueDurationMs = 2500,
     availableWindowMs = 0,
     actualAudioSec = 0,
-    videoPlaybackRate = 1
+    videoPlaybackRate = 1,
+    baseRate = null
 } = {}) {
     const vRate = Math.max(0.5, Math.min(2.5, Number(videoPlaybackRate) || 1));
-    const windowMs = Math.max(900, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
-    const wallWindowSec = Math.max(0.75, (windowMs / 1000) / vRate);
+    const configuredRate = baseRate !== null && baseRate !== undefined
+        ? Number(baseRate)
+        : Number(currentConfig?.subtitleTtsRate);
+    const userRate = Math.max(0.9, Math.min(2.0, Number.isFinite(configuredRate) && configuredRate > 0 ? configuredRate : 1.15));
+
+    // Giữ mức tốc độ chuẩn (không bao giờ tự hạ chậm hơn mức đã chọn dù timeline dài hay video phát chậm)
+    const floorRate = Math.max(0.9, Math.min(2.3, userRate * Math.max(1, vRate)));
+
+    const windowMs = Math.max(700, Number(availableWindowMs) || Number(cueDurationMs) || 2500);
+    const wallWindowSec = Math.max(0.65, (windowMs / 1000) / vRate);
 
     let speechSec = Number(actualAudioSec) || 0;
     if (!Number.isFinite(speechSec) || speechSec <= 0) {
@@ -1536,18 +1553,17 @@ export function computeTimelineAdaptiveRate({
         speechSec = Math.max(0.75, words / 2.75);
     }
 
-    const naturalRate = Math.max(0.85, Math.min(2.0, vRate));
-    const durationAtNatural = speechSec / naturalRate;
+    const durationAtFloor = speechSec / floorRate;
 
-    // Nếu đọc ở tốc độ tự nhiên vẫn kịp trước câu kế tiếp -> giữ tốc độ tự nhiên (không bị đọc gấp)
-    if (durationAtNatural <= wallWindowSec * 0.96) {
-        return Number(Math.max(0.75, Math.min(2.2, naturalRate)).toFixed(2));
+    // Đủ thời gian đọc ở mức chuẩn -> giữ đúng tốc độ chuẩn, không kéo dài hay chậm đi
+    if (durationAtFloor <= wallWindowSec * 0.96) {
+        return Number(floorRate.toFixed(2));
     }
 
-    // Nếu câu kế tiếp sát nút -> tăng tốc vừa khít khoảng trống, kẹp trần an toàn để nghe rõ chữ
+    // Timeline ngắn / câu sát nút -> chỉ tăng tốc vừa đủ để đọc kịp trước câu tiếp theo
     const neededRate = speechSec / (wallWindowSec * 0.94);
-    const maxSafeRate = Math.min(2.15, Math.max(1.65, vRate * 1.45));
-    return Number(Math.max(0.75, Math.min(maxSafeRate, neededRate)).toFixed(2));
+    const maxSafeRate = Math.min(2.4, Math.max(floorRate * 1.35, 1.85, vRate * 1.55));
+    return Number(Math.max(floorRate, Math.min(maxSafeRate, neededRate)).toFixed(2));
 }
 
 function getAvailableWindowMs(cues, idx, nowMs = null) {
@@ -1644,7 +1660,8 @@ async function runTtsJob(job) {
         activeTtsJobMeta = {
             text: chunkText,
             cueDurationMs: cueDur,
-            availableWindowMs: chunkWindowMs
+            availableWindowMs: chunkWindowMs,
+            nextCueStartMs: chunks.length === 1 ? job.nextCueStartMs : 0
         };
         audio.volume = getEffectiveDubVolume();
         const applyRate = () => {
