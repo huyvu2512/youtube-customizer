@@ -1,3 +1,7 @@
+## v3.9.80 — 07/12/2026 22:58
+
+- **[7758d42](https://github.com/huyvu2512/youtube-customizer/commit/7758d423d5c523e92feda5f7892a0bdce5354e9a)** Gọn hóa hàng nạp file phụ đề thành 1 dòng.
+
 ## v3.9.79 — 07/12/2026 22:44
 
 - **[113b354](https://github.com/huyvu2512/youtube-customizer/commit/113b3547153a713e32d6e1939022b1b1f9bd3a35)** Nạp file phụ đề ngoài đa định dạng và đồng bộ nền YouTube.
