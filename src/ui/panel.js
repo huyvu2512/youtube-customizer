@@ -66,7 +66,8 @@ import {
     stopSubtitleTranslation,
     refreshSubtitleDisplay,
     stopTtsPlayback,
-    syncNativeCaptionTtsMode
+    syncNativeCaptionTtsMode,
+    applyAudioDucking
 } from '../subtitles/subtitleEngine.js';
 
 export function updatePanelLanguage(targetPanel) {
@@ -331,7 +332,7 @@ export function syncSubtitlesTabUI(targetPanel) {
     panel.querySelectorAll('.ytc-sub-rate-btn').forEach(btn => {
         btn.classList.toggle('active', Number(btn.getAttribute('data-rate')) === curRate);
     });
-    const curDuck = Number(currentConfig.subtitleTtsDuckVolume ?? 25);
+    const curDuck = Number(currentConfig.subtitleTtsDuckVolume ?? 15);
     panel.querySelectorAll('.ytc-sub-duck-btn').forEach(btn => {
         btn.classList.toggle('active', Number(btn.getAttribute('data-duck')) === curDuck);
     });
@@ -861,12 +862,12 @@ export function createSettingsPanel() {
                         </div>
                     </div>
                     <div class="ytc-sub-inline-row">
-                        <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm lượng video khi đọc</span>
+                        <span class="ytc-sub-label" data-i18n="sub_tts_duck">Âm thanh gốc</span>
                         <div class="ytc-mode-group">
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 0 ? 'active' : ''}" data-duck="0">0%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume ?? 25) === 25 ? 'active' : ''}" data-duck="25">25%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume ?? 15) === 15 ? 'active' : ''}" data-duck="15">15%</button>
+                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 30 ? 'active' : ''}" data-duck="30">30%</button>
                             <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 50 ? 'active' : ''}" data-duck="50">50%</button>
-                            <button class="ytc-sub-duck-btn ${Number(currentConfig.subtitleTtsDuckVolume) === 100 ? 'active' : ''}" data-duck="100">100%</button>
                         </div>
                     </div>
                 </div>
@@ -1036,9 +1037,12 @@ export function createSettingsPanel() {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const duck = parseInt(btn.getAttribute('data-duck'), 10);
-                currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 25;
+                currentConfig.subtitleTtsDuckVolume = Number.isFinite(duck) ? duck : 15;
                 saveConfig(currentConfig);
                 panel.querySelectorAll('.ytc-sub-duck-btn').forEach(b => b.classList.toggle('active', b === btn));
+                if (currentConfig.subtitleTts) {
+                    applyAudioDucking(true);
+                }
             });
         });
 

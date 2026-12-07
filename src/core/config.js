@@ -40,7 +40,7 @@ export const DEFAULT_CONFIG = {
     subtitleTts: false,        // Lồng tiếng phụ đề (Web Speech API miễn phí)
     subtitleTtsVoice: '',      // Giọng đọc TTS ('' = tự chọn giọng tự nhiên nhất)
     subtitleTtsRate: 1.15,     // Tốc độ đọc TTS (0.8 - 1.8)
-    subtitleTtsDuckVolume: 25, // Âm lượng video gốc khi đang đọc lồng tiếng (%)
+    subtitleTtsDuckVolume: 15, // Tỷ lệ âm lượng video gốc khi bật lồng tiếng (0%, 15%, 30%, 50%)
     language: 'auto',          // Ngôn ngữ hiển thị giao diện của Script (mặc định 'auto' theo YouTube/trình duyệt)
     autoUpdate: false,         // Tự động kiểm tra phiên bản; không tự mở trang cập nhật (mặc định tắt)
 };
