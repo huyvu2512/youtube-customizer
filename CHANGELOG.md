@@ -1,3 +1,7 @@
+## v3.9.67 — 07/12/2026 15:38
+
+- **[cab74c0](https://github.com/huyvu2512/youtube-customizer/commit/cab74c0a5186b23ebc61818171f830f00b75fd6a)** Tối giản thẻ `API`, rút gọn `Ngôn ngữ` và dịch đủ Tab Phụ đề, API, `Tự động` sang 20 ngôn ngữ.
+
 ## v3.9.66 — 07/12/2026 15:27
 
 - **[e72a611](https://github.com/huyvu2512/youtube-customizer/commit/e72a6111b63c886b17fee53155868cd4a4505c76)** Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
