@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.74
-// @description  YouTube Customizer v3.9.74 — Nạp trước lồng tiếng TTS lô 30 câu (tới câu 10 tự nạp tiếp 30 câu sau) và ưu tiên luồng phát ngay khi đổi giọng đọc để không bị đứng tiếng.
+// @version      3.9.75
+// @description  YouTube Customizer v3.9.75 — Sửa lỗi nhận nhầm nút CC để hiện rõ chế độ Nghe & Dịch trực tiếp khi video/live chưa có CC, và tự ẩn thông báo lỗi dịch sau 3 giây.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.75 — Hiện rõ nút Nghe & Dịch trực tiếp khi thiếu CC và tự ẩn lỗi dịch sau 3 giây.
  * v3.9.74 — Nạp trước TTS lô 30 câu cuốn chiếu & hủy hàng đợi cũ tức thì khi đổi giọng đọc.
  * v3.9.73 — Dịch real-time live không CC qua Chrome SpeechRecognition(audioTrack) + làm mờ nếu trình duyệt cũ.
  * v3.9.72 — Thêm chỉnh Tốc độ đọc TTS (1.0x–1.6x, mặc định 1.15x), chỉ tăng tốc khi timeline ngắn.
@@ -23,7 +24,6 @@
  * v3.9.68 — Tích hợp Cloudflare Worker Edge Neural TTS (Hoài My, Nam Minh & 15 ngôn ngữ) mặc định.
  * v3.9.67 — Tối giản thẻ API, rút gọn Ngôn ngữ và dịch đủ Tab Phụ đề/API/Tự động sang 20 ngôn ngữ.
  * v3.9.66 — Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
- * v3.9.65 — Giọng Google Tiếng Việt chuẩn, tốc độ đọc theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, TTS_SVG, KEY_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.74";
+      APP_VERSION = "3.9.75";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -3337,6 +3337,7 @@
           sub_no_tracks: "Video chưa có phụ đề gốc",
           sub_speech_unsupported: "Cần Chrome 135+ (chưa có phụ đề)",
           sub_btn_translate: "Dịch toàn bộ",
+          sub_btn_live_listen: "Nghe & Dịch trực tiếp",
           sub_btn_stop: "Tắt",
           sub_display_mode: "Kiểu hiển thị",
           sub_mode_replace: "Đè bản gốc",
@@ -3434,6 +3435,7 @@
           sub_no_tracks: "No captions found on this video",
           sub_speech_unsupported: "Requires Chrome 135+ (no captions)",
           sub_btn_translate: "Translate Full",
+          sub_btn_live_listen: "Listen & Translate Live",
           sub_btn_stop: "Stop",
           sub_display_mode: "Display Mode",
           sub_mode_replace: "Replace",
@@ -4720,6 +4722,7 @@
           sub_no_tracks: "Video chưa có phụ đề gốc",
           sub_speech_unsupported: "Cần Chrome 135+ (chưa có phụ đề)",
           sub_btn_translate: "Dịch toàn bộ",
+          sub_btn_live_listen: "Nghe & Dịch trực tiếp",
           sub_btn_stop: "Tắt",
           sub_display_mode: "Kiểu hiển thị",
           sub_mode_replace: "Đè bản gốc",
@@ -4751,6 +4754,7 @@
           sub_no_tracks: "No captions available",
           sub_speech_unsupported: "Requires Chrome 135+ (no captions)",
           sub_btn_translate: "Translate All",
+          sub_btn_live_listen: "Listen & Translate Live",
           sub_btn_stop: "Stop",
           sub_display_mode: "Display Mode",
           sub_mode_replace: "Replace",
@@ -4782,6 +4786,7 @@
           sub_no_tracks: "字幕がありません",
           sub_speech_unsupported: "Chrome 135以降が必要（字幕なし）",
           sub_btn_translate: "すべて翻訳",
+          sub_btn_live_listen: "音声認識・ライブ翻訳",
           sub_btn_stop: "停止",
           sub_display_mode: "表示モード",
           sub_mode_replace: "置換",
@@ -4813,6 +4818,7 @@
           sub_no_tracks: "자막 없음",
           sub_speech_unsupported: "Chrome 135+ 필요 (자막 없음)",
           sub_btn_translate: "전체 번역",
+          sub_btn_live_listen: "음성 인식 및 실시간 번역",
           sub_btn_stop: "중지",
           sub_display_mode: "표시 모드",
           sub_mode_replace: "대체",
@@ -4844,6 +4850,7 @@
           sub_no_tracks: "暂无可用字幕",
           sub_speech_unsupported: "需 Chrome 135+（无原字幕）",
           sub_btn_translate: "全部翻译",
+          sub_btn_live_listen: "听音实时翻译",
           sub_btn_stop: "停止",
           sub_display_mode: "显示模式",
           sub_mode_replace: "替换原字幕",
@@ -4875,6 +4882,7 @@
           sub_no_tracks: "無可用字幕",
           sub_speech_unsupported: "需 Chrome 135+（無原字幕）",
           sub_btn_translate: "全部翻譯",
+          sub_btn_live_listen: "聽音即時翻譯",
           sub_btn_stop: "停止",
           sub_display_mode: "顯示模式",
           sub_mode_replace: "取代原字幕",
@@ -4906,6 +4914,7 @@
           sub_no_tracks: "Sin subtítulos",
           sub_speech_unsupported: "Requiere Chrome 135+ (sin subtítulos)",
           sub_btn_translate: "Traducir todo",
+          sub_btn_live_listen: "Escuchar y Traducir en vivo",
           sub_btn_stop: "Detener",
           sub_display_mode: "Modo de vista",
           sub_mode_replace: "Reemplazar",
@@ -4937,6 +4946,7 @@
           sub_no_tracks: "Aucun sous-titre",
           sub_speech_unsupported: "Chrome 135+ requis (sans sous-titres)",
           sub_btn_translate: "Tout traduire",
+          sub_btn_live_listen: "Écouter et Traduire en direct",
           sub_btn_stop: "Arrêter",
           sub_display_mode: "Affichage",
           sub_mode_replace: "Remplacer",
@@ -4968,6 +4978,7 @@
           sub_no_tracks: "Keine Untertitel",
           sub_speech_unsupported: "Chrome 135+ erforderlich (ohne Untertitel)",
           sub_btn_translate: "Alle übersetzen",
+          sub_btn_live_listen: "Live zuhören & übersetzen",
           sub_btn_stop: "Stopp",
           sub_display_mode: "Anzeigemodus",
           sub_mode_replace: "Ersetzen",
@@ -4999,6 +5010,7 @@
           sub_no_tracks: "Нет субтитров",
           sub_speech_unsupported: "Нужен Chrome 135+ (нет субтитров)",
           sub_btn_translate: "Перевести всё",
+          sub_btn_live_listen: "Слушать и переводить Live",
           sub_btn_stop: "Стоп",
           sub_display_mode: "Режим показа",
           sub_mode_replace: "Заменить",
@@ -5030,6 +5042,7 @@
           sub_no_tracks: "Sem legendas",
           sub_speech_unsupported: "Requer Chrome 135+ (sem legendas)",
           sub_btn_translate: "Traduzir tudo",
+          sub_btn_live_listen: "Ouvir e Traduzir ao vivo",
           sub_btn_stop: "Parar",
           sub_display_mode: "Exibição",
           sub_mode_replace: "Substituir",
@@ -5061,6 +5074,7 @@
           sub_no_tracks: "Nessun sottotitolo",
           sub_speech_unsupported: "Richiede Chrome 135+ (nessun sottotitolo)",
           sub_btn_translate: "Traduci tutto",
+          sub_btn_live_listen: "Ascolta e Traduci dal vivo",
           sub_btn_stop: "Stop",
           sub_display_mode: "Modalità",
           sub_mode_replace: "Sostituisci",
@@ -5092,6 +5106,7 @@
           sub_no_tracks: "Tidak ada subtitle",
           sub_speech_unsupported: "Butuh Chrome 135+ (tanpa subtitle)",
           sub_btn_translate: "Terjemahkan Semua",
+          sub_btn_live_listen: "Dengar & Terjemah Live",
           sub_btn_stop: "Berhenti",
           sub_display_mode: "Mode Tampilan",
           sub_mode_replace: "Ganti",
@@ -5123,6 +5138,7 @@
           sub_no_tracks: "ไม่มีคำบรรยาย",
           sub_speech_unsupported: "ต้องใช้ Chrome 135+ (ไม่มีคำบรรยาย)",
           sub_btn_translate: "แปลทั้งหมด",
+          sub_btn_live_listen: "ฟังและแปลสด",
           sub_btn_stop: "หยุด",
           sub_display_mode: "การแสดงผล",
           sub_mode_replace: "แทนที่",
@@ -5154,6 +5170,7 @@
           sub_no_tracks: "कोई उपशीर्षक नहीं",
           sub_speech_unsupported: "Chrome 135+ आवश्यक (कैप्शन नहीं)",
           sub_btn_translate: "सभी अनुवाद करें",
+          sub_btn_live_listen: "सुनें और लाइव अनुवाद करें",
           sub_btn_stop: "रोकें",
           sub_display_mode: "प्रदर्शन मोड",
           sub_mode_replace: "बदलें",
@@ -5185,6 +5202,7 @@
           sub_no_tracks: "لا توجد ترجمة",
           sub_speech_unsupported: "يتطلب Chrome 135+ (بدون ترجمة)",
           sub_btn_translate: "ترجمة الكل",
+          sub_btn_live_listen: "استمع وترجم مباشرة",
           sub_btn_stop: "إيقاف",
           sub_display_mode: "وضع العرض",
           sub_mode_replace: "استبدال",
@@ -5216,6 +5234,7 @@
           sub_no_tracks: "Altyazı yok",
           sub_speech_unsupported: "Chrome 135+ gerekli (altyazı yok)",
           sub_btn_translate: "Tümünü Çevir",
+          sub_btn_live_listen: "Dinle ve Canlı Çevir",
           sub_btn_stop: "Durdur",
           sub_display_mode: "Görünüm",
           sub_mode_replace: "Değiştir",
@@ -5247,6 +5266,7 @@
           sub_no_tracks: "Brak napisów",
           sub_speech_unsupported: "Wymaga Chrome 135+ (brak napisów)",
           sub_btn_translate: "Przetłumacz",
+          sub_btn_live_listen: "Słuchaj i tłumacz na żywo",
           sub_btn_stop: "Stop",
           sub_display_mode: "Tryb wyświetlania",
           sub_mode_replace: "Zastąp",
@@ -5278,6 +5298,7 @@
           sub_no_tracks: "Geen ondertitels",
           sub_speech_unsupported: "Chrome 135+ vereist (geen ondertitels)",
           sub_btn_translate: "Alles vertalen",
+          sub_btn_live_listen: "Luister en vertaal live",
           sub_btn_stop: "Stop",
           sub_display_mode: "Weergave",
           sub_mode_replace: "Vervangen",
@@ -5309,6 +5330,7 @@
           sub_no_tracks: "Walang subtitle",
           sub_speech_unsupported: "Kailangan ng Chrome 135+ (walang subtitle)",
           sub_btn_translate: "Isalin Lahat",
+          sub_btn_live_listen: "Makinig at Isalin nang Live",
           sub_btn_stop: "Ihinto",
           sub_display_mode: "Display Mode",
           sub_mode_replace: "Palitan",
@@ -6737,12 +6759,26 @@ ${ctxParts.join("\n")}
 
   // src/subtitles/subtitleEngine.js
   function notifyStatus() {
+    if (errorResetTimer) {
+      nativeClearTimeout(errorResetTimer);
+      errorResetTimer = null;
+    }
     const snapshot = getSubtitleStatus();
     for (const fn of statusListeners) {
       try {
         fn(snapshot);
       } catch (e) {
       }
+    }
+    if (activeStatus === "error") {
+      errorResetTimer = nativeSetTimeout(() => {
+        errorResetTimer = null;
+        if (activeStatus === "error") {
+          activeStatus = "idle";
+          activeError = "";
+          notifyStatus();
+        }
+      }, 3e3);
     }
   }
   function onSubtitleStatusChange(fn) {
@@ -7090,9 +7126,23 @@ ${ctxParts.join("\n")}
   function hasNativeCaptions() {
     if (getAvailableCaptionTracks().length > 0) return true;
     const player = getWatchPlayer();
+    const vid = getCurrentWatchVideoId2();
+    if (player && typeof player.getPlayerResponse === "function") {
+      try {
+        const resp = player.getPlayerResponse();
+        if (resp?.videoDetails?.videoId && (!vid || resp.videoDetails.videoId === vid)) {
+          return false;
+        }
+      } catch (e) {
+      }
+    }
     const ccBtn = player?.querySelector?.(".ytp-subtitles-button");
-    if (ccBtn && !ccBtn.disabled && ccBtn.style?.display !== "none" && ccBtn.getAttribute("aria-disabled") !== "true") {
-      return true;
+    if (ccBtn && !ccBtn.disabled && ccBtn.getAttribute("aria-disabled") !== "true") {
+      const styleDisplay = typeof window !== "undefined" && typeof window.getComputedStyle === "function" ? window.getComputedStyle(ccBtn).display : ccBtn.style?.display;
+      const hint = `${ccBtn.getAttribute?.("data-title-no-tooltip") || ""} ${ccBtn.title || ""}`;
+      if (styleDisplay !== "none" && !/unavailable|không khả dụng/i.test(hint)) {
+        return true;
+      }
     }
     return false;
   }
@@ -9112,7 +9162,7 @@ ${ctxParts.join("\n")}
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsQueueEpoch, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, speechWatchdogTimer, lastLiveSpokenEntry, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, liveSpeechState, EDGE_TTS_CONCURRENCY, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
+  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsQueueEpoch, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, speechWatchdogTimer, errorResetTimer, lastLiveSpokenEntry, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, liveSpeechState, EDGE_TTS_CONCURRENCY, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -9299,6 +9349,7 @@ ${ctxParts.join("\n")}
       edgeActiveRequests = 0;
       edgeWaitQueue = [];
       speechWatchdogTimer = null;
+      errorResetTimer = null;
       lastLiveSpokenEntry = null;
       googlePreloadedAudioCache = /* @__PURE__ */ new Map();
       aiTtsBlobCache = /* @__PURE__ */ new Map();
@@ -9664,7 +9715,8 @@ ${ctxParts.join("\n")}
         translateBtn.classList.add("is-error");
         translateBtn.textContent = t("sub_status_error");
       } else {
-        translateBtn.textContent = isAiConfigured(currentConfig) ? `${t("sub_btn_translate")} (AI)` : t("sub_btn_translate");
+        const baseBtnText = capState === "speech" ? t("sub_btn_live_listen") : t("sub_btn_translate");
+        translateBtn.textContent = isAiConfigured(currentConfig) ? `${baseBtnText} (AI)` : baseBtnText;
       }
     }
     if (stopBtn) {

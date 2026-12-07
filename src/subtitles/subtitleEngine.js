@@ -206,6 +206,7 @@ let edgeTtsInFlight = new Map();
 let edgeActiveRequests = 0;
 const edgeWaitQueue = [];
 let speechWatchdogTimer = null;
+let errorResetTimer = null;
 let lastLiveSpokenEntry = null;
 let googlePreloadedAudioCache = new Map();
 let aiTtsBlobCache = new Map();
@@ -233,9 +234,23 @@ const liveSpeechState = {
 };
 
 function notifyStatus() {
+    if (errorResetTimer) {
+        nativeClearTimeout(errorResetTimer);
+        errorResetTimer = null;
+    }
     const snapshot = getSubtitleStatus();
     for (const fn of statusListeners) {
         try { fn(snapshot); } catch (e) {}
+    }
+    if (activeStatus === 'error') {
+        errorResetTimer = nativeSetTimeout(() => {
+            errorResetTimer = null;
+            if (activeStatus === 'error') {
+                activeStatus = 'idle';
+                activeError = '';
+                notifyStatus();
+            }
+        }, 3000);
     }
 }
 
@@ -638,9 +653,25 @@ export function getLiveSpeechCapability({
 export function hasNativeCaptions() {
     if (getAvailableCaptionTracks().length > 0) return true;
     const player = getWatchPlayer();
+    const vid = getCurrentWatchVideoId();
+    // Nếu playerResponse của video hiện tại đã có nhưng không có captionTracks nào -> chắc chắn video/live KHÔNG có CC gốc (bỏ qua nút CC giả trong DOM)
+    if (player && typeof player.getPlayerResponse === 'function') {
+        try {
+            const resp = player.getPlayerResponse();
+            if (resp?.videoDetails?.videoId && (!vid || resp.videoDetails.videoId === vid)) {
+                return false;
+            }
+        } catch (e) {}
+    }
     const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
-    if (ccBtn && !ccBtn.disabled && ccBtn.style?.display !== 'none' && ccBtn.getAttribute('aria-disabled') !== 'true') {
-        return true;
+    if (ccBtn && !ccBtn.disabled && ccBtn.getAttribute('aria-disabled') !== 'true') {
+        const styleDisplay = (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function')
+            ? window.getComputedStyle(ccBtn).display
+            : ccBtn.style?.display;
+        const hint = `${ccBtn.getAttribute?.('data-title-no-tooltip') || ''} ${ccBtn.title || ''}`;
+        if (styleDisplay !== 'none' && !/unavailable|không khả dụng/i.test(hint)) {
+            return true;
+        }
     }
     return false;
 }

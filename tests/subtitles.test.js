@@ -16,6 +16,7 @@ import {
     getSubtitleStatus,
     getChromiumMajorVersion,
     getLiveSpeechCapability,
+    hasNativeCaptions,
     getSubtitleCapabilityState,
     extractSpeechClauseToCommit
 } from '../src/subtitles/subtitleEngine.js';
@@ -393,19 +394,47 @@ test('getChromiumMajorVersion, getLiveSpeechCapability, and getSubtitleCapabilit
             'speech'
         );
 
-        // All 20 UI languages must carry their own localized sub_speech_unsupported notice for dimmed state
+        // Dummy .ytp-subtitles-button on uncaptioned livestream must NOT block 'speech' mode when playerResponse has 0 captionTracks
+        const dummyCcBtn = {
+            disabled: false,
+            style: { display: '' },
+            title: 'Subtitles/closed captions',
+            getAttribute: () => null
+        };
+        const mockLivePlayer = {
+            getPlayerResponse: () => ({ videoDetails: { videoId: 'liveNoCc123' } }),
+            querySelector: (sel) => (sel.includes('.ytp-subtitles-button') ? dummyCcBtn : null)
+        };
+        globalThis.document = {
+            querySelector: (sel) => (sel.includes('#movie_player') ? mockLivePlayer : null)
+        };
+        assert.equal(hasNativeCaptions(), false);
+        assert.equal(
+            getSubtitleCapabilityState({
+                win: { SpeechRecognition: MockLocalSpeechRec },
+                nav: { userAgent: 'Mozilla/5.0 Chrome/139.0.0.0 Safari/537.36' }
+            }),
+            'speech'
+        );
+
+        // All 20 UI languages must carry their own localized sub_speech_unsupported & sub_btn_live_listen
         const prevLang = currentConfig.language;
         try {
             currentConfig.language = 'vi';
             const viMsg = t('sub_speech_unsupported');
+            const viLiveBtn = t('sub_btn_live_listen');
             assert.equal(Boolean(viMsg) && viMsg !== 'sub_speech_unsupported', true);
+            assert.equal(Boolean(viLiveBtn) && viLiveBtn !== 'sub_btn_live_listen', true);
             for (const lang of SUPPORTED_LANGUAGES) {
                 if (lang.code === 'auto') continue;
                 currentConfig.language = lang.code;
                 const localized = t('sub_speech_unsupported');
+                const liveBtn = t('sub_btn_live_listen');
                 assert.equal(Boolean(localized) && localized !== 'sub_speech_unsupported', true, `Missing sub_speech_unsupported in ${lang.code}`);
+                assert.equal(Boolean(liveBtn) && liveBtn !== 'sub_btn_live_listen', true, `Missing sub_btn_live_listen in ${lang.code}`);
                 if (lang.code !== 'vi') {
                     assert.notEqual(localized, viMsg, `Untranslated fallback in ${lang.code}`);
+                    assert.notEqual(liveBtn, viLiveBtn, `Untranslated sub_btn_live_listen in ${lang.code}`);
                 }
             }
         } finally {
@@ -431,4 +460,20 @@ test('extractSpeechClauseToCommit segments non-stop live speech cleanly without 
     const c2 = extractSpeechClauseToCommit(stream2, c1.nextCommittedLen, { isFinal: true });
     assert.equal(c2.text, 'playing Minecraft right now');
     assert.equal(c2.nextCommittedLen, stream2.length);
+});
+
+test('subtitle error state auto-resets back to idle after brief display timeout', async () => {
+    const prevLoc = globalThis.location;
+    try {
+        globalThis.location = { href: 'https://www.youtube.com/', pathname: '/', search: '' };
+        stopSubtitleTranslation();
+        const ok = await startFullSubtitleTranslation({ targetLang: 'vi' });
+        assert.equal(ok, false);
+        assert.equal(getSubtitleStatus().status, 'error');
+        await new Promise(r => setTimeout(r, 3150));
+        assert.equal(getSubtitleStatus().status, 'idle');
+    } finally {
+        stopSubtitleTranslation();
+        globalThis.location = prevLoc;
+    }
 });

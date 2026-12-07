@@ -378,9 +378,10 @@ export function syncSubtitlesTabUI(targetPanel) {
             translateBtn.classList.add('is-error');
             translateBtn.textContent = t('sub_status_error');
         } else {
+            const baseBtnText = capState === 'speech' ? t('sub_btn_live_listen') : t('sub_btn_translate');
             translateBtn.textContent = isAiConfigured(currentConfig)
-                ? `${t('sub_btn_translate')} (AI)`
-                : t('sub_btn_translate');
+                ? `${baseBtnText} (AI)`
+                : baseBtnText;
         }
     }
     if (stopBtn) {
