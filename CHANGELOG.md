@@ -1,3 +1,7 @@
+## v3.9.64 — 07/12/2026 14:54
+
+- **[676640a](https://github.com/huyvu2512/youtube-customizer/commit/676640a66ff7607340d9078fb9eddadc6e9a1c92)** Sửa vòng lặp hủy câu TTS gây mất tiếng, tải trước 3 câu và chuẩn hóa `Âm thanh gốc`.
+
 ## v3.9.63 — 07/12/2026 14:49
 
 - **[8f84baf](https://github.com/huyvu2512/youtube-customizer/commit/8f84bafa74bd7e1e1a37b1787ce77a2e4af15d15)** Sửa đóng chuẩn menu nổi khi chuyển tab/click ngoài và đồng bộ dropdown Tab Phụ đề.
