@@ -5,8 +5,10 @@ import {
     aggregateLogInsights,
     getFullStatsSnapshot
 } from '../web/lib/statsService.js';
-import { toFirestoreFields } from '../src/analytics/firebaseClient.js';
-import apiHandler from '../web/api/index.js';
+import { toFirestoreFields } from '../web/lib/firestoreRest.js';
+import healthHandler from '../web/api/health.js';
+import statsHandler from '../web/api/stats.js';
+import collectHandler from '../web/api/collect.js';
 
 function createMockRes() {
     const headers = {};
@@ -25,14 +27,14 @@ test('web statsService masks raw user IDs and aggregates feature & version insig
 
     const insights = aggregateLogInsights(
         [
-            { feature_key: 'youtube_session', event_type: 'session_start', app_version: '3.9.84' },
-            { feature_key: 'hideShorts', event_type: 'toggle_on', app_version: '3.9.84' },
-            { feature_key: 'hideShorts', event_type: 'toggle_off', app_version: '3.9.84' },
-            { feature_key: 'sponsorBlock', event_type: 'toggle_on', app_version: '3.9.83' }
+            { feature_key: 'youtube_session', event_type: 'session_start', app_version: '3.9.87' },
+            { feature_key: 'hideShorts', event_type: 'toggle_on', app_version: '3.9.87' },
+            { feature_key: 'hideShorts', event_type: 'toggle_off', app_version: '3.9.87' },
+            { feature_key: 'sponsorBlock', event_type: 'toggle_on', app_version: '3.9.86' }
         ],
         [
-            { platform: 'Chrome 136', app_version: '3.9.84' },
-            { platform: 'Edge 135', app_version: '3.9.84' }
+            { platform: 'Chrome 136', app_version: '3.9.87' },
+            { platform: 'Edge 135', app_version: '3.9.87' }
         ]
     );
 
@@ -40,7 +42,7 @@ test('web statsService masks raw user IDs and aggregates feature & version insig
     assert.equal(insights.features[0].total, 2);
     assert.equal(insights.features[0].toggle_on, 1);
     assert.equal(insights.features[0].toggle_off, 1);
-    assert.equal(insights.versions[0].version, '3.9.84');
+    assert.equal(insights.versions[0].version, '3.9.87');
     assert.equal(insights.platforms.length, 2);
 });
 
@@ -91,7 +93,7 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     json: async () => [{
                         document: {
                             name: 'projects/p/databases/(default)/documents/users/yt_1234567890abcdef',
-                            fields: toFirestoreFields({ user_id: 'yt_1234567890abcdef', display_name: 'Huy Vu', username: '@huyvu2512', is_guest: false, current_streak: 9, best_streak: 14, platform: 'Chrome 136', app_version: '3.9.84' })
+                            fields: toFirestoreFields({ user_id: 'yt_1234567890abcdef', display_name: 'Huy Vu', username: '@huyvu2512', is_guest: false, current_streak: 9, best_streak: 14, platform: 'Chrome 136', app_version: '3.9.87' })
                         }
                     }]
                 };
@@ -102,7 +104,7 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     json: async () => [{
                         document: {
                             name: 'projects/p/databases/(default)/documents/feature_logs/log_1',
-                            fields: toFirestoreFields({ user_id: 'yt_1234567890abcdef', log_date: '2026-02-01', day_slot: 0, event_type: 'toggle_on', feature_key: 'ambientLighting', detail_value: '1', app_version: '3.9.84' })
+                            fields: toFirestoreFields({ user_id: 'yt_1234567890abcdef', log_date: '2026-02-01', day_slot: 0, event_type: 'toggle_on', feature_key: 'ambientLighting', detail_value: '1', app_version: '3.9.87' })
                         }
                     }]
                 };
@@ -113,7 +115,7 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
 
     try {
         const snap = await getFullStatsSnapshot(
-            { apiKey: 'k', projectId: 'p' },
+            { projectId: 'p' },
             { nowMs: Date.parse('2026-02-01T05:00:00.000Z') }
         );
         assert.equal(snap.ok, true);
@@ -129,15 +131,24 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
     }
 });
 
-test('/api handler serves health, rejects POST, and catches unknown routes cleanly', async () => {
+test('dedicated /api handlers validate HTTP methods and expose clean endpoints', async () => {
     const resHealth = createMockRes();
-    await apiHandler({ method: 'GET', url: '/api/health' }, resHealth);
+    await healthHandler({ method: 'GET', url: '/api/health' }, resHealth);
     assert.equal(resHealth.statusCode, 200);
     const healthJson = JSON.parse(resHealth.body);
     assert.equal(healthJson.ok, true);
     assert.ok(healthJson.endpoints.includes('/api/stats'));
+    assert.ok(healthJson.endpoints.includes('/api/collect'));
 
-    const resMethod = createMockRes();
-    await apiHandler({ method: 'POST', url: '/api/stats' }, resMethod);
-    assert.equal(resMethod.statusCode, 405);
+    const resStatsPost = createMockRes();
+    await statsHandler({ method: 'POST', url: '/api/stats' }, resStatsPost);
+    assert.equal(resStatsPost.statusCode, 405);
+
+    const resCollectGet = createMockRes();
+    await collectHandler({ method: 'GET', url: '/api/collect' }, resCollectGet);
+    assert.equal(resCollectGet.statusCode, 405);
+
+    const resCollectBad = createMockRes();
+    await collectHandler({ method: 'POST', url: '/api/collect', body: { user: { user_id: 'bad' } } }, resCollectBad);
+    assert.equal(resCollectBad.statusCode, 400);
 });

@@ -3,15 +3,5 @@
   "framework": null,
   "cleanUrls": true,
   "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "rewrites": [
-    {
-      "source": "/api",
-      "destination": "/api/index?route=health"
-    },
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/index?route=$1"
-    }
-  ]
+  "outputDirectory": "dist"
 }

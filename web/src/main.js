@@ -3,13 +3,8 @@
 // ==========================================================================
 import { WEB_DICT } from './i18n.js';
 import { renderTrafficChart } from './charts.js';
-import { getFullStatsSnapshot } from '../lib/statsService.js';
 
 const SCRIPT_INSTALL_URL = 'https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js';
-
-const BUILD_FB_CFG = {
-    projectId: typeof __YTC_FIREBASE_PROJECT_ID__ !== 'undefined' ? __YTC_FIREBASE_PROJECT_ID__ : ''
-};
 
 let currentLang = (() => {
     try {
@@ -199,7 +194,7 @@ async function fetchStatsData() {
         const res = await fetch('./api/stats');
         if (res.ok) {
             const json = await res.json();
-            if (json && json.configured !== false) {
+            if (json && json.ok !== false) {
                 if (sourcePill) sourcePill.textContent = 'API /api/stats';
                 latestSnapshot = json;
                 renderStatsPage(json);
@@ -208,15 +203,7 @@ async function fetchStatsData() {
         }
     } catch (e) {}
 
-    if (BUILD_FB_CFG.projectId) {
-        const fallback = await getFullStatsSnapshot(BUILD_FB_CFG);
-        if (sourcePill) sourcePill.textContent = 'Firestore Direct';
-        latestSnapshot = fallback;
-        renderStatsPage(fallback);
-        return fallback;
-    }
-
-    if (sourcePill) sourcePill.textContent = 'Offline';
+    if (sourcePill) sourcePill.textContent = 'API Error';
     return null;
 }
 

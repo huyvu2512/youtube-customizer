@@ -10,39 +10,11 @@ const outFile = path.join(rootDir, 'youtube_customizer.js');
 
 const isWatch = process.argv.includes('--watch');
 
-function loadEnvConfig() {
-    const envVars = {};
-    const envPath = path.join(rootDir, '.env');
-    try {
-        if (fs.existsSync(envPath)) {
-            const raw = fs.readFileSync(envPath, 'utf8');
-            for (const line of raw.split(/\r?\n/)) {
-                const trimmed = line.trim();
-                if (!trimmed || trimmed.startsWith('#')) continue;
-                const eqIdx = trimmed.indexOf('=');
-                if (eqIdx <= 0) continue;
-                const key = trimmed.slice(0, eqIdx).trim();
-                let val = trimmed.slice(eqIdx + 1).trim();
-                if (
-                    (val.startsWith('"') && val.endsWith('"')) ||
-                    (val.startsWith("'") && val.endsWith("'"))
-                ) {
-                    val = val.slice(1, -1);
-                }
-                envVars[key] = val;
-            }
-        }
-    } catch (e) {}
-    return {
-        projectId: process.env.YTC_FIREBASE_PROJECT_ID || envVars.YTC_FIREBASE_PROJECT_ID || ''
-    };
-}
-
 const banner = `// ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.86
-// @description  YouTube Customizer v3.9.86 — Gỡ bỏ công tắc ẩn tên khỏi BXH để mặc định luôn ghi nhận đầy đủ Top 5 và đơn giản hóa Tab Thông tin.
+// @version      3.9.87
+// @description  YouTube Customizer v3.9.87 — Gửi telemetry gọn qua API web (https://youtube.huyvu2512.io.vn/api/collect) và ẩn toàn bộ đường dẫn DB về phía máy chủ.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -54,6 +26,7 @@ const banner = `// ==UserScript==
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
  * v3.9.86 — Gỡ công tắc ẩn tên BXH, mặc định mọi người dùng đều tham gia Top 5.
  * v3.9.85 — Gỡ hoàn toàn API key khỏi bundle client, kết nối Firestore an toàn bằng projectId.
  * v3.9.84 — Tích hợp Firebase Firestore, log xoay vòng 7 ngày, lưu lượng Ngày/Tháng/Năm, Streak & BXH Top 5.
@@ -63,13 +36,11 @@ const banner = `// ==UserScript==
  * v3.9.80 — Gọn hóa hàng nạp file phụ đề ngoài thành 1 dòng (ô bé + nút Bật/Tắt).
  * v3.9.79 — Nạp file phụ đề ngoài đa định dạng & đồng bộ khung nền phụ đề chuẩn YouTube.
  * v3.9.78 — Gỡ bỏ hoàn toàn tính năng lồng tiếng (TTS) & Cloudflare Worker, giữ nguyên dịch phụ đề.
- * v3.9.77 — Tốc độ đọc thích ứng (tối đa +0.5 câu sau) nhân hệ số cài đặt 0.85x–1.5x.
  * ============================================================================
  */`;
 
 async function buildWithEsbuild() {
     const esbuild = await import('esbuild');
-    const fb = loadEnvConfig();
 
     const buildOptions = {
         entryPoints: [srcEntry],
@@ -79,9 +50,6 @@ async function buildWithEsbuild() {
         target: ['es2020'],
         loader: { '.css': 'text' },
         banner: { js: banner },
-        define: {
-            __YTC_FIREBASE_PROJECT_ID__: JSON.stringify(fb.projectId)
-        },
         charset: 'utf8',
         legalComments: 'none',
     };

@@ -8,37 +8,8 @@ const webDir = path.resolve(__dirname, '..');
 const rootDir = path.resolve(webDir, '..');
 const distDir = path.join(webDir, 'dist');
 
-function loadEnvConfig() {
-    const envVars = {};
-    const envPath = path.join(rootDir, '.env');
-    try {
-        if (fs.existsSync(envPath)) {
-            const raw = fs.readFileSync(envPath, 'utf8');
-            for (const line of raw.split(/\r?\n/)) {
-                const trimmed = line.trim();
-                if (!trimmed || trimmed.startsWith('#')) continue;
-                const eqIdx = trimmed.indexOf('=');
-                if (eqIdx <= 0) continue;
-                const key = trimmed.slice(0, eqIdx).trim();
-                let val = trimmed.slice(eqIdx + 1).trim();
-                if (
-                    (val.startsWith('"') && val.endsWith('"')) ||
-                    (val.startsWith("'") && val.endsWith("'"))
-                ) {
-                    val = val.slice(1, -1);
-                }
-                envVars[key] = val;
-            }
-        }
-    } catch (e) {}
-    return {
-        projectId: process.env.YTC_FIREBASE_PROJECT_ID || envVars.YTC_FIREBASE_PROJECT_ID || ''
-    };
-}
-
 async function buildWeb() {
     const esbuild = await import('esbuild');
-    const fb = loadEnvConfig();
 
     fs.rmSync(distDir, { recursive: true, force: true });
     fs.mkdirSync(distDir, { recursive: true });
@@ -51,9 +22,6 @@ async function buildWeb() {
             outfile: path.join(distDir, 'app.js'),
             format: 'iife',
             target: ['es2020'],
-            define: {
-                __YTC_FIREBASE_PROJECT_ID__: JSON.stringify(fb.projectId)
-            },
             charset: 'utf8',
             legalComments: 'none'
         }),

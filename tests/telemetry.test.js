@@ -1,26 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    setFirebaseConfigForTest,
+    setTelemetryApiUrlForTest,
     resetTelemetryRuntimeForTest,
-    isFirebaseConfigured,
+    isTelemetryConfigured,
     getVietnamDateParts,
     diffDaysYmd,
     addDaysYmd,
-    toFirestoreFields,
-    fromFirestoreDoc,
-    computeNextStreak,
     buildSanitizedConfigJson,
     getOrCreatePersistentGuestId,
     resolveUserIdentity,
     extractAccountInfoFromMenuPayload,
     syncSessionStart,
     trackFeatureEvent,
-    flushTelemetryQueue,
-    runCompactionIfNeeded,
-    fetchLeaderboardTop5,
-    fetchTrafficOverview
+    flushTelemetryQueue
 } from '../src/analytics/firebaseClient.js';
+import {
+    toFirestoreFields,
+    decodeFirestoreDoc
+} from '../web/lib/firestoreRest.js';
+import {
+    computeNextStreak,
+    collectTelemetryPayload,
+    runCompactionIfNeeded
+} from '../web/lib/collectService.js';
 
 function createMemoryStorage() {
     const store = new Map();
@@ -68,13 +71,11 @@ function createMockIndexedDb() {
             };
             queueMicrotask(() => req.onsuccess?.());
             return req;
-        },
-        _dump: dbStore
+        }
     };
 }
 
 test('Vietnam UTC+7 date conversion and 7-day slot rotation align accurately', () => {
-    // 2026-12-07 17:05:00 UTC === 2026-12-08 00:05:00 VN
     const utcMs = Date.parse('2026-12-07T17:05:00.000Z');
     const parts = getVietnamDateParts(utcMs);
     assert.equal(parts.day, '2026-12-08');
@@ -85,7 +86,6 @@ test('Vietnam UTC+7 date conversion and 7-day slot rotation align accurately', (
 
     const sevenDaysLater = getVietnamDateParts(utcMs + 7 * 86400 * 1000);
     assert.equal(sevenDaysLater.day, '2026-12-15');
-    // Day 8 wraps cleanly back onto Day 1's slot
     assert.equal(sevenDaysLater.daySlot, parts.daySlot);
 
     assert.equal(diffDaysYmd('2026-12-07', '2026-12-08'), 1);
@@ -94,17 +94,18 @@ test('Vietnam UTC+7 date conversion and 7-day slot rotation align accurately', (
 });
 
 test('computeNextStreak tracks same day, consecutive day, and gaps properly', () => {
-    const first = computeNextStreak(null, '2026-12-08');
-    assert.deepEqual(first, { current_streak: 1, best_streak: 1, last_active_date: '2026-12-08' });
-
-    const sameDay = computeNextStreak({ current_streak: 4, best_streak: 7, last_active_date: '2026-12-08' }, '2026-12-08');
-    assert.deepEqual(sameDay, { current_streak: 4, best_streak: 7, last_active_date: '2026-12-08' });
-
-    const nextDay = computeNextStreak({ current_streak: 7, best_streak: 7, last_active_date: '2026-12-08' }, '2026-12-09');
-    assert.deepEqual(nextDay, { current_streak: 8, best_streak: 8, last_active_date: '2026-12-09' });
-
-    const broken = computeNextStreak({ current_streak: 8, best_streak: 10, last_active_date: '2026-12-09' }, '2026-12-11');
-    assert.deepEqual(broken, { current_streak: 1, best_streak: 10, last_active_date: '2026-12-11' });
+    assert.deepEqual(computeNextStreak(null, '2026-12-08'), {
+        current_streak: 1, best_streak: 1, last_active_date: '2026-12-08'
+    });
+    assert.deepEqual(computeNextStreak({ current_streak: 4, best_streak: 7, last_active_date: '2026-12-08' }, '2026-12-08'), {
+        current_streak: 4, best_streak: 7, last_active_date: '2026-12-08'
+    });
+    assert.deepEqual(computeNextStreak({ current_streak: 7, best_streak: 7, last_active_date: '2026-12-08' }, '2026-12-09'), {
+        current_streak: 8, best_streak: 8, last_active_date: '2026-12-09'
+    });
+    assert.deepEqual(computeNextStreak({ current_streak: 8, best_streak: 10, last_active_date: '2026-12-09' }, '2026-12-11'), {
+        current_streak: 1, best_streak: 10, last_active_date: '2026-12-11'
+    });
 });
 
 test('buildSanitizedConfigJson excludes personal AI API keys and URLs', () => {
@@ -132,27 +133,22 @@ test('Guest identity persists across localStorage & IndexedDB, and YouTube login
 
     globalThis.localStorage = createMemoryStorage();
     globalThis.indexedDB = createMockIndexedDb();
-    globalThis.window = { ytcfg: { get: (k) => (k === 'LOGGED_IN' ? false : null) } };
+    globalThis.window = { ytcfg: { get: () => false } };
 
     try {
         const g1 = await getOrCreatePersistentGuestId();
         assert.match(g1, /^guest_[a-zA-Z0-9_-]{8,48}$/);
 
-        // Simulate clearing localStorage only -> IndexedDB recovers the exact same guest ID
         globalThis.localStorage.clear();
         const g2 = await getOrCreatePersistentGuestId();
         assert.equal(g2, g1);
 
-        // Logged-out identity uses guest profile
         const guestIdentity = await resolveUserIdentity();
         assert.equal(guestIdentity.is_guest, true);
         assert.equal(guestIdentity.user_id, g1);
 
-        // Signed-in YouTube account produces stable yt_<hex16> ID and links prior guest ID
         globalThis.window = {
-            ytcfg: {
-                get: (k) => ({ LOGGED_IN: true, DATASYNC_ID: 'channel_datasync_12345' }[k] ?? null)
-            }
+            ytcfg: { get: (k) => ({ LOGGED_IN: true, DATASYNC_ID: 'channel_datasync_12345' }[k] ?? null) }
         };
         const ytIdentity = await resolveUserIdentity();
         assert.equal(ytIdentity.is_guest, false);
@@ -183,7 +179,7 @@ test('Guest identity persists across localStorage & IndexedDB, and YouTube login
     }
 });
 
-test('Firestore telemetry sync, debounced batch logging, 7-day rotation, and month rollover work end-to-end', async () => {
+test('Userscript telemetry client posts exclusively to web /api/collect with zero direct DB URLs', async () => {
     const prevLS = globalThis.localStorage;
     const prevIdb = globalThis.indexedDB;
     const prevWin = globalThis.window;
@@ -193,7 +189,63 @@ test('Firestore telemetry sync, debounced batch logging, 7-day rotation, and mon
     globalThis.indexedDB = createMockIndexedDb();
     globalThis.window = { ytcfg: { get: () => false } };
 
-    // In-memory mock Firestore store
+    const postedUrls = [];
+    const payloads = [];
+    globalThis.fetch = async (url, init = {}) => {
+        postedUrls.push(url);
+        payloads.push(JSON.parse(init.body));
+        return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+                ok: true,
+                profile: {
+                    user_id: payloads[payloads.length - 1]?.user?.user_id,
+                    is_guest: true,
+                    display_name: 'Guest',
+                    username: '',
+                    current_streak: 3,
+                    best_streak: 5,
+                    last_active_date: '2026-02-01',
+                    total_sessions: 4,
+                    total_toggles: 2,
+                    day: '2026-02-01',
+                    month: '2026-02'
+                }
+            })
+        };
+    };
+
+    try {
+        resetTelemetryRuntimeForTest();
+        setTelemetryApiUrlForTest('https://youtube.huyvu2512.io.vn/api/collect');
+        assert.equal(isTelemetryConfigured(), true);
+
+        const feb1VnMs = Date.parse('2026-01-31T17:10:00.000Z');
+        const profile = await syncSessionStart(feb1VnMs);
+        assert.equal(profile.current_streak, 3);
+
+        trackFeatureEvent('toggle_on', 'hideShorts', '1', feb1VnMs);
+        trackFeatureEvent('action', 'columns', '4', feb1VnMs);
+        const flushed = await flushTelemetryQueue();
+        assert.equal(flushed, true);
+
+        assert.equal(postedUrls.length, 2);
+        assert.ok(postedUrls.every(u => u === 'https://youtube.huyvu2512.io.vn/api/collect'));
+        assert.equal(payloads[0].type, 'session_start');
+        assert.equal(payloads[1].type, 'events_batch');
+        assert.equal(payloads[1].events.length, 2);
+    } finally {
+        resetTelemetryRuntimeForTest();
+        setTelemetryApiUrlForTest(null);
+        globalThis.localStorage = prevLS;
+        globalThis.indexedDB = prevIdb;
+        globalThis.window = prevWin;
+        globalThis.fetch = prevFetch;
+    }
+});
+
+test('Server collectService handles session upsert, event batches, 7-day rotation, and month rollover', async () => {
     const mockDb = {
         users: new Map(),
         feature_logs: new Map(),
@@ -222,7 +274,6 @@ test('Firestore telemetry sync, debounced batch logging, 7-day rotation, and mon
         ])
     };
 
-    // Seed old feature logs from > 7 days ago and recent logs within 7 days
     mockDb.feature_logs.set('old_log_1', {
         name: 'projects/test-proj/databases/(default)/documents/feature_logs/old_log_1',
         fields: toFirestoreFields({ log_date: '2026-01-20', day_slot: 0, feature_key: 'hideShorts' })
@@ -232,12 +283,9 @@ test('Firestore telemetry sync, debounced batch logging, 7-day rotation, and mon
         fields: toFirestoreFields({ log_date: '2026-01-30', day_slot: 3, feature_key: 'hideShorts' })
     });
 
-    const commits = [];
-    globalThis.fetch = async (url, init = {}) => {
+    const mockFetch = async (url, init = {}) => {
         const body = init.body ? JSON.parse(init.body) : null;
-
         if (url.includes(':commit')) {
-            commits.push(body);
             for (const w of body.writes || []) {
                 if (w.delete) {
                     const [, col, id] = w.delete.match(/documents\/([^/]+)\/([^/]+)$/) || [];
@@ -253,8 +301,8 @@ test('Firestore telemetry sync, debounced batch logging, 7-day rotation, and mon
                     }
                     const merged = Object.assign(
                         {},
-                        prevDoc ? fromFirestoreDoc(prevDoc) : {},
-                        fromFirestoreDoc({ fields: w.update.fields || {} })
+                        prevDoc ? decodeFirestoreDoc(prevDoc) : {},
+                        decodeFirestoreDoc({ fields: w.update.fields || {} })
                     );
                     delete merged._id;
                     for (const tr of w.updateTransforms || []) {
@@ -269,102 +317,71 @@ test('Firestore telemetry sync, debounced batch logging, 7-day rotation, and mon
             }
             return { ok: true, status: 200, json: async () => ({ writeResults: [] }) };
         }
-
         if (url.includes(':runQuery')) {
             const q = body.structuredQuery;
             const colId = q.from[0].collectionId;
             const docs = Array.from(mockDb[colId]?.values() || []);
-            if (colId === 'feature_logs' && q.where?.fieldFilter?.op === 'LESS_THAN') {
+            if (colId === 'feature_logs') {
                 const cutoff = q.where.fieldFilter.value.stringValue;
                 const matched = docs.filter(d => d.fields.log_date.stringValue < cutoff);
                 return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
             }
-            if (colId === 'traffic_daily' && q.where?.fieldFilter?.op === 'LESS_THAN') {
+            if (colId === 'traffic_daily') {
                 const targetIdx = Number(q.where.fieldFilter.value.integerValue);
                 const matched = docs.filter(d => Number(d.fields.month_index.integerValue) < targetIdx);
                 return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
             }
-            if (colId === 'users') {
-                const matched = docs
-                    .filter(d => d.fields.hide_on_leaderboard?.booleanValue === false)
-                    .sort((a, b) => Number(b.fields.current_streak.integerValue) - Number(a.fields.current_streak.integerValue))
-                    .slice(0, q.limit || 5);
-                return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
-            }
-            if (colId === 'traffic_monthly') {
-                const targetYear = Number(q.where.fieldFilter.value.integerValue);
-                const matched = docs.filter(d => Number(d.fields.year.integerValue) === targetYear);
-                return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
-            }
             return { ok: true, status: 200, json: async () => [] };
         }
-
         const docMatch = url.match(/documents\/([^/]+)\/([^?]+)/);
         if (docMatch) {
-            const col = docMatch[1];
-            const id = decodeURIComponent(docMatch[2]);
-            const doc = mockDb[col]?.get(id);
-            if (!doc) return { ok: false, status: 404, json: async () => ({ error: { code: 404 } }) };
+            const doc = mockDb[docMatch[1]]?.get(decodeURIComponent(docMatch[2]));
+            if (!doc) return { ok: false, status: 404, json: async () => ({}) };
             return { ok: true, status: 200, json: async () => doc };
         }
-
         return { ok: false, status: 404, json: async () => ({}) };
     };
 
-    try {
-        resetTelemetryRuntimeForTest();
-        setFirebaseConfigForTest({ apiKey: 'test-key', projectId: 'test-proj' });
-        assert.equal(isFirebaseConfigured(), true);
+    const feb1VnMs = Date.parse('2026-01-31T17:10:00.000Z');
+    const cfg = { projectId: 'test-proj' };
 
-        // Day 2026-02-01 VN morning (2026-01-31 17:10 UTC)
-        const feb1VnMs = Date.parse('2026-01-31T17:10:00.000Z');
-        const profile = await syncSessionStart(feb1VnMs);
-        assert.ok(profile);
-        assert.equal(profile.current_streak, 1);
-        assert.equal(mockDb.users.size, 1);
-        assert.equal(mockDb.traffic_daily.has('2026-02-01'), true);
+    const sessionRes = await collectTelemetryPayload({
+        type: 'session_start',
+        user: {
+            user_id: 'guest_abc123456789',
+            is_guest: true,
+            display_name: 'Guest #6789',
+            username: '',
+            app_version: '3.9.87',
+            platform: 'Chrome 158',
+            last_config_json: '{}'
+        }
+    }, cfg, { nowMs: feb1VnMs, fetchImpl: mockFetch });
 
-        // Toggle events batched & flushed on 2026-02-01
-        trackFeatureEvent('toggle_on', 'hideShorts', '1', feb1VnMs);
-        trackFeatureEvent('action', 'columns', '4', feb1VnMs);
-        const flushed = await flushTelemetryQueue();
-        assert.equal(flushed, true);
-        assert.equal(profile.total_toggles, 1);
+    assert.equal(sessionRes.ok, true);
+    assert.equal(sessionRes.profile.current_streak, 1);
+    assert.equal(mockDb.users.size, 1);
+    assert.equal(mockDb.traffic_daily.has('2026-02-01'), true);
+    assert.equal(mockDb.feature_logs.has('old_log_1'), false);
+    assert.equal(mockDb.feature_logs.has('recent_log_1'), true);
+    assert.equal(mockDb.traffic_daily.has('2026-01-01'), false);
+    assert.equal(mockDb.traffic_daily.has('2026-01-31'), false);
 
-        // Run compaction: deletes >7d log ('old_log_1'), rolls up 2026-01 daily docs into traffic_monthly/2026-01, deletes 2026-01 daily docs
-        const compRes = await runCompactionIfNeeded(feb1VnMs, { force: true });
-        assert.equal(compRes.deletedLogs, 1);
-        assert.equal(mockDb.feature_logs.has('old_log_1'), false);
-        assert.equal(mockDb.feature_logs.has('recent_log_1'), true);
+    const janSummary = decodeFirestoreDoc(mockDb.traffic_monthly.get('2026-01'));
+    assert.equal(janSummary.finalized, true);
+    assert.equal(janSummary.avg_dau, 15);
+    assert.equal(janSummary.peak_dau, 20);
+    assert.equal(janSummary.total_sessions, 40);
+    assert.equal(janSummary.total_events, 100);
 
-        assert.equal(compRes.rolledMonths, 1);
-        assert.equal(compRes.deletedDailyDocs, 2);
-        assert.equal(mockDb.traffic_daily.has('2026-01-01'), false);
-        assert.equal(mockDb.traffic_daily.has('2026-01-31'), false);
-        assert.equal(mockDb.traffic_daily.has('2026-02-01'), true);
+    const batchRes = await collectTelemetryPayload({
+        type: 'events_batch',
+        user: { user_id: 'guest_abc123456789', last_config_json: '{"hideShorts":true}' },
+        events: [{ event_type: 'toggle_on', feature_key: 'hideShorts', detail_value: '1', log_date: '2026-02-01', day_slot: 0 }]
+    }, cfg, { nowMs: feb1VnMs, fetchImpl: mockFetch });
 
-        const janSummary = fromFirestoreDoc(mockDb.traffic_monthly.get('2026-01'));
-        assert.equal(janSummary.finalized, true);
-        assert.equal(janSummary.avg_dau, 15);
-        assert.equal(janSummary.peak_dau, 20);
-        assert.equal(janSummary.total_sessions, 40);
-        assert.equal(janSummary.total_events, 100);
-
-        const top5 = await fetchLeaderboardTop5({ force: true });
-        assert.equal(top5.length, 1);
-        assert.equal(top5[0].current_streak, 1);
-
-        const overview = await fetchTrafficOverview(feb1VnMs, { force: true });
-        assert.equal(overview.today.day, '2026-02-01');
-        assert.equal(overview.today.active_users, 1);
-        assert.equal(overview.year.year, 2026);
-        assert.ok(overview.year.total_sessions >= 40);
-    } finally {
-        resetTelemetryRuntimeForTest();
-        setFirebaseConfigForTest(null);
-        globalThis.localStorage = prevLS;
-        globalThis.indexedDB = prevIdb;
-        globalThis.window = prevWin;
-        globalThis.fetch = prevFetch;
-    }
+    assert.equal(batchRes.ok, true);
+    assert.equal(batchRes.toggleDelta, 1);
+    const savedUser = decodeFirestoreDoc(mockDb.users.get('guest_abc123456789'));
+    assert.equal(savedUser.total_toggles, 1);
 });

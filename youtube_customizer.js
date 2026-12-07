@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.86
-// @description  YouTube Customizer v3.9.86 — Gỡ bỏ công tắc ẩn tên khỏi BXH để mặc định luôn ghi nhận đầy đủ Top 5 và đơn giản hóa Tab Thông tin.
+// @version      3.9.87
+// @description  YouTube Customizer v3.9.87 — Gửi telemetry gọn qua API web (https://youtube.huyvu2512.io.vn/api/collect) và ẩn toàn bộ đường dẫn DB về phía máy chủ.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
  * v3.9.86 — Gỡ công tắc ẩn tên BXH, mặc định mọi người dùng đều tham gia Top 5.
  * v3.9.85 — Gỡ hoàn toàn API key khỏi bundle client, kết nối Firestore an toàn bằng projectId.
  * v3.9.84 — Tích hợp Firebase Firestore, log xoay vòng 7 ngày, lưu lượng Ngày/Tháng/Năm, Streak & BXH Top 5.
@@ -23,7 +24,6 @@
  * v3.9.80 — Gọn hóa hàng nạp file phụ đề ngoài thành 1 dòng (ô bé + nút Bật/Tắt).
  * v3.9.79 — Nạp file phụ đề ngoài đa định dạng & đồng bộ khung nền phụ đề chuẩn YouTube.
  * v3.9.78 — Gỡ bỏ hoàn toàn tính năng lồng tiếng (TTS) & Cloudflare Worker, giữ nguyên dịch phụ đề.
- * v3.9.77 — Tốc độ đọc thích ứng (tối đa +0.5 câu sau) nhân hệ số cài đặt 0.85x–1.5x.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG, UPLOAD_FILE_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.86";
+      APP_VERSION = "3.9.87";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -8846,168 +8846,28 @@ ${ctxParts.join("\n")}
   });
 
   // src/analytics/firebaseClient.js
-  function getFirebaseConfig() {
-    if (runtimeConfigOverride) return runtimeConfigOverride;
-    return {
-      projectId: true ? "customizer-3b75d" : ""
-    };
+  function getTelemetryApiUrl() {
+    return collectApiOverride !== null ? collectApiOverride : DEFAULT_COLLECT_API;
   }
-  function isFirebaseConfigured() {
-    const cfg = getFirebaseConfig();
-    return Boolean(cfg && cfg.projectId);
+  function isTelemetryConfigured() {
+    return Boolean(getTelemetryApiUrl());
   }
   function getVietnamDateParts(nowMs = Date.now()) {
     const vnMs = Number(nowMs) + VN_OFFSET_MS;
     const vnDate = new Date(vnMs);
     const iso = vnDate.toISOString();
-    const day = iso.slice(0, 10);
-    const month = iso.slice(0, 7);
     const year = vnDate.getUTCFullYear();
     const monthNum = vnDate.getUTCMonth() + 1;
-    const monthIndex = year * 12 + monthNum;
     const epochDay = Math.floor(vnMs / DAY_MS);
-    const daySlot = (epochDay % 7 + 7) % 7;
-    return { day, month, year, monthNum, monthIndex, epochDay, daySlot };
-  }
-  function diffDaysYmd(fromYmd, toYmd) {
-    if (!fromYmd || !toYmd) return null;
-    const a = Date.parse(`${fromYmd}T00:00:00.000Z`);
-    const b = Date.parse(`${toYmd}T00:00:00.000Z`);
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-    return Math.round((b - a) / DAY_MS);
-  }
-  function addDaysYmd(ymd, deltaDays) {
-    const base = Date.parse(`${ymd}T00:00:00.000Z`);
-    if (!Number.isFinite(base)) return ymd;
-    return new Date(base + deltaDays * DAY_MS).toISOString().slice(0, 10);
-  }
-  function monthIdToParts(monthId) {
-    const m = String(monthId || "").match(/^(\d{4})-(\d{2})$/);
-    if (!m) return { year: 2026, monthNum: 1, monthIndex: 2026 * 12 + 1 };
-    const year = Number(m[1]);
-    const monthNum = Number(m[2]);
-    return { year, monthNum, monthIndex: year * 12 + monthNum };
-  }
-  function toFirestoreValue(val) {
-    if (val === null || val === void 0) return { nullValue: null };
-    if (typeof val === "boolean") return { booleanValue: val };
-    if (typeof val === "number") {
-      if (!Number.isFinite(val)) return { integerValue: "0" };
-      return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
-    }
-    if (typeof val === "string") return { stringValue: val };
-    if (val instanceof Date) return { timestampValue: val.toISOString() };
-    if (Array.isArray(val)) {
-      return { arrayValue: { values: val.map(toFirestoreValue) } };
-    }
-    if (typeof val === "object") {
-      if (val.__timestampValue) return { timestampValue: String(val.__timestampValue) };
-      const fields = {};
-      for (const [k, v] of Object.entries(val)) {
-        if (v !== void 0) fields[k] = toFirestoreValue(v);
-      }
-      return { mapValue: { fields } };
-    }
-    return { stringValue: String(val) };
-  }
-  function toFirestoreFields(obj) {
-    const fields = {};
-    for (const [k, v] of Object.entries(obj || {})) {
-      if (v !== void 0) fields[k] = toFirestoreValue(v);
-    }
-    return fields;
-  }
-  function fromFirestoreValue(v) {
-    if (!v || typeof v !== "object") return null;
-    if ("nullValue" in v) return null;
-    if ("booleanValue" in v) return Boolean(v.booleanValue);
-    if ("integerValue" in v) return Number(v.integerValue);
-    if ("doubleValue" in v) return Number(v.doubleValue);
-    if ("stringValue" in v) return String(v.stringValue);
-    if ("timestampValue" in v) return String(v.timestampValue);
-    if ("arrayValue" in v) {
-      const values = v.arrayValue?.values || [];
-      return values.map(fromFirestoreValue);
-    }
-    if ("mapValue" in v) {
-      const out = {};
-      const fields = v.mapValue?.fields || {};
-      for (const [k, fv] of Object.entries(fields)) {
-        out[k] = fromFirestoreValue(fv);
-      }
-      return out;
-    }
-    return null;
-  }
-  function fromFirestoreDoc(doc) {
-    if (!doc || typeof doc !== "object") return null;
-    const out = {};
-    if (typeof doc.name === "string") {
-      out._id = doc.name.split("/").pop();
-    }
-    const fields = doc.fields || {};
-    for (const [k, fv] of Object.entries(fields)) {
-      out[k] = fromFirestoreValue(fv);
-    }
-    return out;
-  }
-  function getDocsBaseUrl() {
-    const cfg = getFirebaseConfig();
-    return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents`;
-  }
-  function getDocFullName(collection, docId) {
-    const cfg = getFirebaseConfig();
-    return `projects/${cfg.projectId}/databases/(default)/documents/${collection}/${docId}`;
-  }
-  async function firestoreRequest(pathSuffix, options = {}) {
-    const cfg = getFirebaseConfig();
-    if (!cfg.projectId || typeof fetch !== "function") return null;
-    const sep = pathSuffix.includes("?") ? "&" : "?";
-    const keyQuery = cfg.apiKey ? `${sep}key=${encodeURIComponent(cfg.apiKey)}` : "";
-    const url = `${getDocsBaseUrl()}${pathSuffix}${keyQuery}`;
-    const res = await fetch(url, {
-      method: options.method || "GET",
-      headers: options.body ? { "Content-Type": "application/json" } : void 0,
-      body: options.body ? JSON.stringify(options.body) : void 0,
-      keepalive: Boolean(options.keepalive)
-    });
-    if (res.status === 404) return { notFound: true, status: 404, data: null };
-    let data = null;
-    try {
-      data = await res.json();
-    } catch (e) {
-    }
-    if (!res.ok) {
-      return { error: true, status: res.status, data };
-    }
-    return { ok: true, status: res.status, data };
-  }
-  async function getDocument(collection, docId) {
-    const res = await firestoreRequest(`/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`);
-    if (!res || res.notFound || res.error || !res.data) return null;
-    return fromFirestoreDoc(res.data);
-  }
-  async function commitWrites(writes, { keepalive = false } = {}) {
-    if (!Array.isArray(writes) || writes.length === 0) return { ok: true, empty: true };
-    return firestoreRequest(":commit", {
-      method: "POST",
-      body: { writes },
-      keepalive
-    });
-  }
-  async function runQuery(structuredQuery) {
-    const res = await firestoreRequest(":runQuery", {
-      method: "POST",
-      body: { structuredQuery }
-    });
-    if (!res || res.error || !Array.isArray(res.data)) return [];
-    const docs = [];
-    for (const row of res.data) {
-      if (row && row.document) {
-        docs.push(fromFirestoreDoc(row.document));
-      }
-    }
-    return docs;
+    return {
+      day: iso.slice(0, 10),
+      month: iso.slice(0, 7),
+      year,
+      monthNum,
+      monthIndex: year * 12 + monthNum,
+      epochDay,
+      daySlot: (epochDay % 7 + 7) % 7
+    };
   }
   async function sha256Hex16(input) {
     const text = String(input || "");
@@ -9129,13 +8989,9 @@ ${ctxParts.join("\n")}
   }
   async function getOrCreatePersistentGuestId() {
     let localId = safeReadLocal(GUEST_ID_STORAGE_KEY);
-    if (localId && !/^guest_[a-zA-Z0-9_-]{8,48}$/.test(localId)) {
-      localId = null;
-    }
+    if (localId && !/^guest_[a-zA-Z0-9_-]{8,48}$/.test(localId)) localId = null;
     let idbId = await readIdbGuestId();
-    if (idbId && !/^guest_[a-zA-Z0-9_-]{8,48}$/.test(idbId)) {
-      idbId = null;
-    }
+    if (idbId && !/^guest_[a-zA-Z0-9_-]{8,48}$/.test(idbId)) idbId = null;
     const resolved = localId || idbId || `guest_${generateUuid()}`;
     if (localId !== resolved) safeWriteLocal(GUEST_ID_STORAGE_KEY, resolved);
     if (idbId !== resolved) await writeIdbGuestId(resolved);
@@ -9145,16 +9001,13 @@ ${ctxParts.join("\n")}
     try {
       const actions = payload?.actions || [];
       for (const act of actions) {
-        const popup = act?.openPopupAction?.popup?.multiPageMenuRenderer;
-        const header = popup?.header?.activeAccountHeaderRenderer;
+        const header = act?.openPopupAction?.popup?.multiPageMenuRenderer?.header?.activeAccountHeaderRenderer;
         if (header) {
           const nameRuns = header.accountName?.runs || [];
           const displayName = (header.accountName?.simpleText || nameRuns.map((r) => r.text).join("") || "").trim();
           const handleRuns = header.channelHandle?.runs || [];
           const username = (header.channelHandle?.simpleText || handleRuns.map((r) => r.text).join("") || "").trim();
-          if (displayName || username) {
-            return { displayName, username };
-          }
+          if (displayName || username) return { displayName, username };
         }
       }
     } catch (e) {
@@ -9172,17 +9025,14 @@ ${ctxParts.join("\n")}
       const p = prevFetch.apply(this, args);
       if (reqUrl && reqUrl.includes("/youtubei/v1/account/account_menu")) {
         p.then((res) => {
-          try {
-            if (!res || !res.ok) return;
-            res.clone().json().then((json) => {
-              const info = extractAccountInfoFromMenuPayload(json);
-              if (info && activeProfileState && !activeProfileState.is_guest) {
-                cacheYtAccountProfile(activeProfileState.user_id, info);
-              }
-            }).catch(() => {
-            });
-          } catch (e) {
-          }
+          if (!res || !res.ok) return;
+          res.clone().json().then((json) => {
+            const info = extractAccountInfoFromMenuPayload(json);
+            if (info && activeProfileState && !activeProfileState.is_guest) {
+              cacheYtAccountProfile(activeProfileState.user_id, info);
+            }
+          }).catch(() => {
+          });
         }).catch(() => {
         });
       }
@@ -9204,8 +9054,7 @@ ${ctxParts.join("\n")}
   function readCachedYtAccountProfile(userId) {
     try {
       const raw = safeReadLocal(`ytc_yt_profile_${userId}`);
-      if (!raw) return null;
-      return JSON.parse(raw);
+      return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
     }
@@ -9228,10 +9077,7 @@ ${ctxParts.join("\n")}
       }
     } catch (e) {
     }
-    return {
-      displayName: displayName.slice(0, 100),
-      username: username.slice(0, 80)
-    };
+    return { displayName: displayName.slice(0, 100), username: username.slice(0, 80) };
   }
   async function resolveUserIdentity() {
     const ytcfg = typeof window !== "undefined" ? window.ytcfg : null;
@@ -9239,8 +9085,7 @@ ${ctxParts.join("\n")}
     const guestId = await getOrCreatePersistentGuestId();
     if (isLoggedIn) {
       const rawKey = ytcfg?.get?.("DELEGATED_SESSION_ID") || ytcfg?.get?.("CHANNEL_ID") || ytcfg?.get?.("DATASYNC_ID") || "logged_fallback";
-      const hash16 = await sha256Hex16(rawKey);
-      const userId = `yt_${hash16}`;
+      const userId = `yt_${await sha256Hex16(rawKey)}`;
       const domInfo = readDomYouTubeAccountInfo();
       const cached = readCachedYtAccountProfile(userId) || {};
       const displayName = domInfo.displayName || cached.displayName || "YouTube User";
@@ -9288,38 +9133,6 @@ ${ctxParts.join("\n")}
     if (ff) return `Firefox ${ff[1]}`;
     return "Browser";
   }
-  function computeNextStreak(prev, todayYmd) {
-    if (!prev || !prev.last_active_date) {
-      return {
-        current_streak: 1,
-        best_streak: Math.max(1, Number(prev?.best_streak) || 1),
-        last_active_date: todayYmd
-      };
-    }
-    const diff = diffDaysYmd(prev.last_active_date, todayYmd);
-    const prevCurrent = Math.max(1, Number(prev.current_streak) || 1);
-    const prevBest = Math.max(prevCurrent, Number(prev.best_streak) || 1);
-    if (diff === null || diff >= 2) {
-      return {
-        current_streak: 1,
-        best_streak: prevBest,
-        last_active_date: todayYmd
-      };
-    }
-    if (diff <= 0) {
-      return {
-        current_streak: prevCurrent,
-        best_streak: prevBest,
-        last_active_date: diff < 0 ? prev.last_active_date : todayYmd
-      };
-    }
-    const nextCurrent = Math.min(3650, prevCurrent + 1);
-    return {
-      current_streak: nextCurrent,
-      best_streak: Math.max(prevBest, nextCurrent),
-      last_active_date: todayYmd
-    };
-  }
   function readLocalStreakCache(userId) {
     try {
       const raw = safeReadLocal(`ytc_streak_${userId}`);
@@ -9329,119 +9142,26 @@ ${ctxParts.join("\n")}
     }
   }
   function writeLocalStreakCache(userId, state) {
-    if (!userId || !state) return;
-    safeWriteLocal(`ytc_streak_${userId}`, JSON.stringify(state));
+    if (userId && state) safeWriteLocal(`ytc_streak_${userId}`, JSON.stringify(state));
   }
-  function createLogDocId(logDate, userId) {
-    const cleanDate = String(logDate).replace(/[^0-9]/g, "");
-    const shortUid = String(userId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20);
-    const rand = Math.random().toString(36).slice(2, 8);
-    return `${cleanDate}_${shortUid}_${Date.now().toString(36)}${rand}`.slice(0, 90);
-  }
-  async function upsertTrafficDaily(todayParts, { isNewDauToday, isGuest, sessionDelta = 1, eventDelta = 1 }) {
-    const existing = await getDocument("traffic_daily", todayParts.day);
-    const docName = getDocFullName("traffic_daily", todayParts.day);
-    if (!existing) {
-      const write = {
-        currentDocument: { exists: false },
-        update: {
-          name: docName,
-          fields: toFirestoreFields({
-            day: todayParts.day,
-            month: todayParts.month,
-            year: todayParts.year,
-            month_index: todayParts.monthIndex,
-            active_users: isNewDauToday ? 1 : 0,
-            guest_users: isNewDauToday && isGuest ? 1 : 0,
-            logged_users: isNewDauToday && !isGuest ? 1 : 0,
-            sessions: sessionDelta,
-            events_count: eventDelta
-          })
-        },
-        updateTransforms: [
-          { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      };
-      const res = await commitWrites([write]);
-      if (res && !res.error) return res;
-    }
-    const transforms = [
-      { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-    ];
-    if (isNewDauToday) {
-      transforms.push({ fieldPath: "active_users", increment: { integerValue: "1" } });
-      transforms.push({
-        fieldPath: isGuest ? "guest_users" : "logged_users",
-        increment: { integerValue: "1" }
+  async function postCollectApi(body, { keepalive = false } = {}) {
+    const apiUrl = getTelemetryApiUrl();
+    if (!apiUrl || typeof fetch !== "function") return null;
+    try {
+      const res = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: Boolean(keepalive)
       });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      return null;
     }
-    if (sessionDelta > 0) {
-      transforms.push({ fieldPath: "sessions", increment: { integerValue: String(sessionDelta) } });
-    }
-    if (eventDelta > 0) {
-      transforms.push({ fieldPath: "events_count", increment: { integerValue: String(eventDelta) } });
-    }
-    return commitWrites([{
-      currentDocument: { exists: true },
-      update: { name: docName, fields: {} },
-      updateMask: { fieldPaths: [] },
-      updateTransforms: transforms
-    }]);
-  }
-  async function upsertTrafficMonthlyLive(todayParts, { isNewMauThisMonth, isGuest, sessionDelta = 1, eventDelta = 1 }) {
-    const existing = await getDocument("traffic_monthly", todayParts.month);
-    const docName = getDocFullName("traffic_monthly", todayParts.month);
-    if (!existing) {
-      const write = {
-        currentDocument: { exists: false },
-        update: {
-          name: docName,
-          fields: toFirestoreFields({
-            month: todayParts.month,
-            year: todayParts.year,
-            mau: isNewMauThisMonth ? 1 : 0,
-            avg_dau: isNewMauThisMonth ? 1 : 0,
-            peak_dau: isNewMauThisMonth ? 1 : 0,
-            guest_users: isNewMauThisMonth && isGuest ? 1 : 0,
-            logged_users: isNewMauThisMonth && !isGuest ? 1 : 0,
-            total_sessions: sessionDelta,
-            total_events: eventDelta,
-            days_recorded: 1,
-            finalized: false
-          })
-        },
-        updateTransforms: [
-          { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      };
-      const res = await commitWrites([write]);
-      if (res && !res.error) return res;
-    }
-    const transforms = [
-      { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-    ];
-    if (isNewMauThisMonth) {
-      transforms.push({ fieldPath: "mau", increment: { integerValue: "1" } });
-      transforms.push({
-        fieldPath: isGuest ? "guest_users" : "logged_users",
-        increment: { integerValue: "1" }
-      });
-    }
-    if (sessionDelta > 0) {
-      transforms.push({ fieldPath: "total_sessions", increment: { integerValue: String(sessionDelta) } });
-    }
-    if (eventDelta > 0) {
-      transforms.push({ fieldPath: "total_events", increment: { integerValue: String(eventDelta) } });
-    }
-    return commitWrites([{
-      currentDocument: { exists: true },
-      update: { name: docName, fields: {} },
-      updateMask: { fieldPaths: [] },
-      updateTransforms: transforms
-    }]);
   }
   async function syncSessionStart(nowMs = Date.now()) {
-    if (!isFirebaseConfigured()) return null;
+    if (!isTelemetryConfigured()) return null;
     const identity = await resolveUserIdentity();
     if (sessionStartedKey === identity.user_id && activeProfileState) {
       return activeProfileState;
@@ -9449,17 +9169,9 @@ ${ctxParts.join("\n")}
     sessionStartedKey = identity.user_id;
     const todayParts = getVietnamDateParts(nowMs);
     const localStreak = readLocalStreakCache(identity.user_id);
-    const remoteUser = await getDocument("users", identity.user_id);
-    const prevBase = remoteUser || localStreak || null;
-    const nextStreak = computeNextStreak(prevBase, todayParts.day);
-    const totalSessions = Math.max(1, (Number(remoteUser?.total_sessions) || Number(localStreak?.total_sessions) || 0) + 1);
-    const totalToggles = Number(remoteUser?.total_toggles) || Number(localStreak?.total_toggles) || 0;
-    const localLastDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`);
-    const isNewDauToday = remoteUser?.last_active_date !== todayParts.day && localLastDauDay !== todayParts.day;
-    const remoteMonth = typeof remoteUser?.last_active_date === "string" ? remoteUser.last_active_date.slice(0, 7) : "";
-    const localLastMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`);
-    const isNewMauThisMonth = remoteMonth !== todayParts.month && localLastMauMonth !== todayParts.month;
-    const profileDoc = {
+    const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || "";
+    const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || "";
+    const userPayload = {
       user_id: identity.user_id,
       is_guest: identity.is_guest,
       display_name: identity.display_name,
@@ -9467,96 +9179,34 @@ ${ctxParts.join("\n")}
       app_version: APP_VERSION,
       ui_language: String(currentConfig.language || "auto").slice(0, 16),
       platform: detectBrowserPlatform(),
-      last_active_date: nextStreak.last_active_date,
-      current_streak: nextStreak.current_streak,
-      best_streak: nextStreak.best_streak,
-      total_sessions: totalSessions,
-      total_toggles: totalToggles,
-      linked_guest_id: identity.linked_guest_id || remoteUser?.linked_guest_id || "",
-      hide_on_leaderboard: false,
+      linked_guest_id: identity.linked_guest_id,
       last_config_json: buildSanitizedConfigJson(currentConfig)
     };
-    const userDocName = getDocFullName("users", identity.user_id);
-    let writeResult = null;
-    if (!remoteUser) {
-      writeResult = await commitWrites([{
-        currentDocument: { exists: false },
-        update: {
-          name: userDocName,
-          fields: toFirestoreFields(profileDoc)
-        },
-        updateTransforms: [
-          { fieldPath: "first_seen_at", setToServerValue: "REQUEST_TIME" },
-          { fieldPath: "last_seen_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      }]);
-    }
-    if (remoteUser || writeResult && writeResult.error) {
-      const updateFieldPaths = Object.keys(profileDoc);
-      writeResult = await commitWrites([{
-        currentDocument: { exists: true },
-        update: {
-          name: userDocName,
-          fields: toFirestoreFields(profileDoc)
-        },
-        updateMask: { fieldPaths: updateFieldPaths },
-        updateTransforms: [
-          { fieldPath: "last_seen_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      }]);
-    }
-    activeProfileState = {
-      ...profileDoc,
-      first_seen_at: remoteUser?.first_seen_at || new Date(nowMs).toISOString(),
-      remote_synced: Boolean(writeResult && !writeResult.error)
-    };
-    writeLocalStreakCache(identity.user_id, {
-      current_streak: nextStreak.current_streak,
-      best_streak: nextStreak.best_streak,
-      last_active_date: nextStreak.last_active_date,
-      total_sessions: totalSessions,
-      total_toggles: totalToggles
+    const res = await postCollectApi({
+      type: "session_start",
+      user: userPayload,
+      local_streak: localStreak,
+      seen_dau_day: seenDauDay,
+      seen_mau_month: seenMauMonth
     });
-    safeWriteLocal(`ytc_dau_day_${identity.user_id}`, todayParts.day);
-    safeWriteLocal(`ytc_mau_month_${identity.user_id}`, todayParts.month);
-    const sessionLogId = createLogDocId(todayParts.day, identity.user_id);
-    await Promise.allSettled([
-      upsertTrafficDaily(todayParts, {
-        isNewDauToday,
-        isGuest: identity.is_guest,
-        sessionDelta: 1,
-        eventDelta: 1
-      }),
-      upsertTrafficMonthlyLive(todayParts, {
-        isNewMauThisMonth,
-        isGuest: identity.is_guest,
-        sessionDelta: 1,
-        eventDelta: 1
-      }),
-      commitWrites([{
-        currentDocument: { exists: false },
-        update: {
-          name: getDocFullName("feature_logs", sessionLogId),
-          fields: toFirestoreFields({
-            user_id: identity.user_id,
-            log_date: todayParts.day,
-            day_slot: todayParts.daySlot,
-            event_type: "session_start",
-            feature_key: "youtube_session",
-            detail_value: identity.is_guest ? "guest" : "youtube_account",
-            app_version: APP_VERSION
-          })
-        },
-        updateTransforms: [
-          { fieldPath: "created_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      }])
-    ]);
+    if (res && res.ok && res.profile) {
+      activeProfileState = res.profile;
+      writeLocalStreakCache(identity.user_id, {
+        current_streak: res.profile.current_streak,
+        best_streak: res.profile.best_streak,
+        last_active_date: res.profile.last_active_date,
+        total_sessions: res.profile.total_sessions,
+        total_toggles: res.profile.total_toggles
+      });
+      safeWriteLocal(`ytc_dau_day_${identity.user_id}`, res.profile.day || todayParts.day);
+      safeWriteLocal(`ytc_mau_month_${identity.user_id}`, res.profile.month || todayParts.month);
+    } else {
+      activeProfileState = userPayload;
+    }
     return activeProfileState;
   }
   function trackFeatureEvent(eventType, featureKey, detailValue = "", nowMs = Date.now()) {
-    if (!isFirebaseConfigured()) return;
-    if (!featureKey) return;
+    if (!isTelemetryConfigured() || !featureKey) return;
     const todayParts = getVietnamDateParts(nowMs);
     pendingEvents.push({
       event_type: String(eventType || "action"),
@@ -9570,9 +9220,7 @@ ${ctxParts.join("\n")}
       flushTelemetryQueue();
       return;
     }
-    if (flushTimer !== null) {
-      nativeClearTimeout(flushTimer);
-    }
+    if (flushTimer !== null) nativeClearTimeout(flushTimer);
     flushTimer = nativeSetTimeout(() => {
       flushTimer = null;
       flushTelemetryQueue();
@@ -9583,268 +9231,63 @@ ${ctxParts.join("\n")}
       nativeClearTimeout(flushTimer);
       flushTimer = null;
     }
-    if (!isFirebaseConfigured() || pendingEvents.length === 0) return false;
+    if (!isTelemetryConfigured() || pendingEvents.length === 0) return false;
     const batch = pendingEvents.splice(0, MAX_BATCH_SIZE);
-    let profile = activeProfileState;
-    if (!profile) {
+    let userPayload = activeProfileState;
+    if (!userPayload) {
       try {
         const identity = await resolveUserIdentity();
-        profile = { user_id: identity.user_id, remote_synced: false };
+        userPayload = { ...identity, app_version: APP_VERSION };
       } catch (e) {
         return false;
       }
     }
-    const writes = [];
-    let toggleDelta = 0;
-    const countsByDay = /* @__PURE__ */ new Map();
-    for (const ev of batch) {
-      if (ev.event_type === "toggle_on" || ev.event_type === "toggle_off") {
-        toggleDelta++;
-      }
-      countsByDay.set(ev.log_date, (countsByDay.get(ev.log_date) || 0) + 1);
-      const logId = createLogDocId(ev.log_date, profile.user_id);
-      writes.push({
-        currentDocument: { exists: false },
-        update: {
-          name: getDocFullName("feature_logs", logId),
-          fields: toFirestoreFields({
-            user_id: profile.user_id,
-            log_date: ev.log_date,
-            day_slot: ev.day_slot,
-            event_type: ev.event_type,
-            feature_key: ev.feature_key,
-            detail_value: ev.detail_value,
-            app_version: ev.app_version
-          })
-        },
-        updateTransforms: [
-          { fieldPath: "created_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      });
-    }
-    if (activeProfileState?.remote_synced) {
-      const userTransforms = [{ fieldPath: "last_seen_at", setToServerValue: "REQUEST_TIME" }];
-      if (toggleDelta > 0) {
-        userTransforms.push({ fieldPath: "total_toggles", increment: { integerValue: String(toggleDelta) } });
-        activeProfileState.total_toggles = (activeProfileState.total_toggles || 0) + toggleDelta;
-      }
-      writes.push({
-        currentDocument: { exists: true },
-        update: {
-          name: getDocFullName("users", profile.user_id),
-          fields: toFirestoreFields({
-            hide_on_leaderboard: false,
-            last_config_json: buildSanitizedConfigJson(currentConfig)
-          })
-        },
-        updateMask: { fieldPaths: ["hide_on_leaderboard", "last_config_json"] },
-        updateTransforms: userTransforms
-      });
-    }
-    for (const [dayStr, count] of countsByDay.entries()) {
-      writes.push({
-        currentDocument: { exists: true },
-        update: { name: getDocFullName("traffic_daily", dayStr), fields: {} },
-        updateMask: { fieldPaths: [] },
-        updateTransforms: [
-          { fieldPath: "events_count", increment: { integerValue: String(count) } },
-          { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      });
-    }
-    const res = await commitWrites(writes, { keepalive });
-    if (res && res.error && !keepalive && pendingEvents.length === 0) {
-      const logOnlyWrites = writes.filter((w) => w.update?.name?.includes("/feature_logs/"));
-      if (logOnlyWrites.length > 0) {
-        await commitWrites(logOnlyWrites);
-      }
-    }
-    return Boolean(res && !res.error);
-  }
-  async function runCompactionIfNeeded(nowMs = Date.now(), { force = false } = {}) {
-    if (!isFirebaseConfigured()) return { skipped: true, reason: "unconfigured" };
-    const todayParts = getVietnamDateParts(nowMs);
-    if (!force && safeReadLocal(COMPACTION_CHECK_KEY) === todayParts.day) {
-      return { skipped: true, reason: "checked_today_locally" };
-    }
-    let meta = await getDocument("stats", "compaction_meta");
-    if (!meta) {
-      meta = { last_log_cleanup_date: "", last_rolled_month: todayParts.month };
-      await commitWrites([{
-        currentDocument: { exists: false },
-        update: {
-          name: getDocFullName("stats", "compaction_meta"),
-          fields: toFirestoreFields(meta)
-        },
-        updateTransforms: [
-          { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      }]);
-    }
-    let deletedLogs = 0;
-    let rolledMonths = 0;
-    let deletedDailyDocs = 0;
-    if (!meta.last_log_cleanup_date || meta.last_log_cleanup_date < todayParts.day) {
-      const cutoffYmd = addDaysYmd(todayParts.day, -6);
-      const staleLogs = await runQuery({
-        from: [{ collectionId: "feature_logs" }],
-        where: {
-          fieldFilter: {
-            field: { fieldPath: "log_date" },
-            op: "LESS_THAN",
-            value: { stringValue: cutoffYmd }
-          }
-        },
-        orderBy: [{ field: { fieldPath: "log_date" }, direction: "ASCENDING" }],
-        limit: 200
-      });
-      if (staleLogs.length > 0) {
-        const delWrites = staleLogs.map((doc) => ({
-          delete: getDocFullName("feature_logs", doc._id)
-        }));
-        const delRes = await commitWrites(delWrites);
-        if (delRes && !delRes.error) {
-          deletedLogs = staleLogs.length;
-        }
-      }
-    }
-    if (!meta.last_rolled_month || meta.last_rolled_month < todayParts.month) {
-      const oldDailyDocs = await runQuery({
-        from: [{ collectionId: "traffic_daily" }],
-        where: {
-          fieldFilter: {
-            field: { fieldPath: "month_index" },
-            op: "LESS_THAN",
-            value: { integerValue: String(todayParts.monthIndex) }
-          }
-        },
-        orderBy: [{ field: { fieldPath: "month_index" }, direction: "ASCENDING" }],
-        limit: 65
-      });
-      if (oldDailyDocs.length > 0) {
-        const grouped = /* @__PURE__ */ new Map();
-        for (const d of oldDailyDocs) {
-          if (!d.month) continue;
-          if (!grouped.has(d.month)) grouped.set(d.month, []);
-          grouped.get(d.month).push(d);
-        }
-        const writes = [];
-        for (const [monthKey, rows] of grouped.entries()) {
-          const { year } = monthIdToParts(monthKey);
-          const existingMonthly = await getDocument("traffic_monthly", monthKey);
-          let sumDau = 0;
-          let peakDau = 0;
-          let sumGuests = 0;
-          let sumLogged = 0;
-          let sumSessions = 0;
-          let sumEvents = 0;
-          for (const r of rows) {
-            const dau = Number(r.active_users) || 0;
-            sumDau += dau;
-            if (dau > peakDau) peakDau = dau;
-            sumGuests += Number(r.guest_users) || 0;
-            sumLogged += Number(r.logged_users) || 0;
-            sumSessions += Number(r.sessions) || 0;
-            sumEvents += Number(r.events_count) || 0;
-          }
-          const daysRecorded = Math.min(31, Math.max(Number(existingMonthly?.days_recorded) || 0, rows.length));
-          const nextPeakDau = Math.max(Number(existingMonthly?.peak_dau) || 0, peakDau);
-          const avgDau = Math.min(nextPeakDau, rows.length > 0 ? Math.round(sumDau / rows.length) : 0);
-          const mau = Math.max(Number(existingMonthly?.mau) || 0, nextPeakDau);
-          if (existingMonthly?.finalized !== true) {
-            writes.push({
-              currentDocument: existingMonthly ? { exists: true } : { exists: false },
-              update: {
-                name: getDocFullName("traffic_monthly", monthKey),
-                fields: toFirestoreFields({
-                  month: monthKey,
-                  year: Number(existingMonthly?.year) || year,
-                  mau,
-                  avg_dau: avgDau,
-                  peak_dau: nextPeakDau,
-                  guest_users: Math.max(Number(existingMonthly?.guest_users) || 0, sumGuests),
-                  logged_users: Math.max(Number(existingMonthly?.logged_users) || 0, sumLogged),
-                  total_sessions: Math.max(Number(existingMonthly?.total_sessions) || 0, sumSessions),
-                  total_events: Math.max(Number(existingMonthly?.total_events) || 0, sumEvents),
-                  days_recorded: daysRecorded,
-                  finalized: true
-                })
-              },
-              updateTransforms: [
-                { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-              ]
-            });
-          }
-          for (const r of rows) {
-            writes.push({ delete: getDocFullName("traffic_daily", r._id) });
-          }
-          rolledMonths++;
-          deletedDailyDocs += rows.length;
-        }
-        if (writes.length > 0) {
-          await commitWrites(writes);
-        }
-      }
-    }
-    if (meta.last_log_cleanup_date !== todayParts.day || meta.last_rolled_month !== todayParts.month) {
-      await commitWrites([{
-        update: {
-          name: getDocFullName("stats", "compaction_meta"),
-          fields: toFirestoreFields({
-            last_log_cleanup_date: todayParts.day,
-            last_rolled_month: todayParts.month
-          })
-        },
-        updateTransforms: [
-          { fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }
-        ]
-      }]);
-    }
-    safeWriteLocal(COMPACTION_CHECK_KEY, todayParts.day);
-    return { skipped: false, deletedLogs, rolledMonths, deletedDailyDocs };
+    const res = await postCollectApi({
+      type: "events_batch",
+      user: {
+        user_id: userPayload.user_id,
+        app_version: APP_VERSION,
+        last_config_json: buildSanitizedConfigJson(currentConfig)
+      },
+      events: batch
+    }, { keepalive });
+    return Boolean(res && res.ok);
   }
   function initTelemetry() {
-    if (!isFirebaseConfigured()) return;
+    if (!isTelemetryConfigured()) return;
     installAccountMenuSpy();
     if (!lifecycleBound && typeof window !== "undefined" && typeof document !== "undefined") {
       lifecycleBound = true;
-      const onFlushUnload = () => {
-        flushTelemetryQueue({ keepalive: true });
-      };
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") {
           flushTelemetryQueue({ keepalive: true });
         }
       });
-      window.addEventListener("pagehide", onFlushUnload);
+      window.addEventListener("pagehide", () => {
+        flushTelemetryQueue({ keepalive: true });
+      });
     }
     nativeSetTimeout(() => {
-      syncSessionStart().then(() => {
-        nativeSetTimeout(() => {
-          runCompactionIfNeeded().catch(() => {
-          });
-        }, 2500);
-      }).catch(() => {
+      syncSessionStart().catch(() => {
       });
     }, 1500);
   }
-  var VN_OFFSET_MS, DAY_MS, COMPACTION_CHECK_KEY, GUEST_ID_STORAGE_KEY, IDB_NAME, IDB_STORE, IDB_GUEST_KEY, CACHE_TTL_MS, FLUSH_DEBOUNCE_MS, MAX_BATCH_SIZE, runtimeConfigOverride, flushTimer, pendingEvents, lifecycleBound, accountMenuSpyInstalled, sessionStartedKey, activeProfileState;
+  var DEFAULT_COLLECT_API, VN_OFFSET_MS, DAY_MS, GUEST_ID_STORAGE_KEY, IDB_NAME, IDB_STORE, IDB_GUEST_KEY, FLUSH_DEBOUNCE_MS, MAX_BATCH_SIZE, collectApiOverride, flushTimer, pendingEvents, lifecycleBound, accountMenuSpyInstalled, sessionStartedKey, activeProfileState;
   var init_firebaseClient = __esm({
     "src/analytics/firebaseClient.js"() {
       init_constants();
       init_config();
       init_nativeTimers();
+      DEFAULT_COLLECT_API = "https://youtube.huyvu2512.io.vn/api/collect";
       VN_OFFSET_MS = 7 * 3600 * 1e3;
       DAY_MS = 86400 * 1e3;
-      COMPACTION_CHECK_KEY = "ytc_last_compaction_day_v1";
       GUEST_ID_STORAGE_KEY = "ytc_guest_profile_id";
       IDB_NAME = "ytc_db";
       IDB_STORE = "meta";
       IDB_GUEST_KEY = "guest_profile_id";
-      CACHE_TTL_MS = 5 * 60 * 1e3;
       FLUSH_DEBOUNCE_MS = 2500;
       MAX_BATCH_SIZE = 20;
-      runtimeConfigOverride = null;
+      collectApiOverride = null;
       flushTimer = null;
       pendingEvents = [];
       lifecycleBound = false;

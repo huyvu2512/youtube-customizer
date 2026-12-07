@@ -1,3 +1,7 @@
+## v3.9.87 — 08/12/2026 00:54
+
+- Chuyển toàn bộ request thu thập telemetry về endpoint `/api/collect`.
+
 ## v3.9.86 — 08/12/2026 00:49
 
 - **[8c85a78](https://github.com/huyvu2512/youtube-customizer/commit/8c85a78f2091fc79d372fbda2dad7bd35a17c8fb)** Gỡ công tắc ẩn tên BXH khỏi Tab Thông tin.

@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import apiHandler from '../api/index.js';
+import healthHandler from '../api/health.js';
+import statsHandler from '../api/stats.js';
+import leaderboardHandler from '../api/leaderboard.js';
+import trafficHandler from '../api/traffic.js';
+import logsHandler from '../api/logs.js';
+import collectHandler from '../api/collect.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,6 +31,16 @@ try {
     }
 } catch (e) {}
 
+const API_ROUTES = {
+    '/api': healthHandler,
+    '/api/health': healthHandler,
+    '/api/stats': statsHandler,
+    '/api/leaderboard': leaderboardHandler,
+    '/api/traffic': trafficHandler,
+    '/api/logs': logsHandler,
+    '/api/collect': collectHandler
+};
+
 const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'application/javascript; charset=utf-8',
@@ -40,13 +55,19 @@ const PORT = Number(process.env.PORT || 4173);
 
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url || '/', `http://localhost:${PORT}`);
-    if (reqUrl.pathname === '/api' || reqUrl.pathname.startsWith('/api/')) {
-        req.query = { route: reqUrl.pathname.replace(/^\/api\/?/, '') || 'health' };
-        await apiHandler(req, res);
+    const cleanPath = reqUrl.pathname.replace(/\/+$/, '') || '/';
+    if (cleanPath in API_ROUTES) {
+        await API_ROUTES[cleanPath](req, res);
+        return;
+    }
+    if (cleanPath.startsWith('/api/')) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: `Unknown API route: ${cleanPath}` }));
         return;
     }
 
-    let relPath = reqUrl.pathname === '/' ? 'index.html' : reqUrl.pathname.replace(/^\/+/, '');
+    let relPath = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
     if (relPath === 'stats') relPath = 'stats.html';
     const safePath = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
     let filePath = path.join(distDir, safePath);
@@ -62,5 +83,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-    console.log(`[YouTube Customizer Web] Preview running at http://localhost:${PORT}/ (API at /api/stats)`);
+    console.log(`[YouTube Customizer Web] Preview running at http://localhost:${PORT}/ (APIs: /api/stats, /api/collect, ...)`);
 });
