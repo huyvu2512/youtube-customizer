@@ -1,6 +1,7 @@
-## v3.9.85 — 08/12/2026 00:25
+## v3.9.85 — 08/12/2026 00:34
 
-- **[3902e04](https://github.com/huyvu2512/youtube-customizer/commit/3902e04422097a90151e3c7e5f5173512716bb18)** Tích hợp Firebase Firestore telemetry (không nhúng API Key), dựng web `/web` & `/api`.
+- **[3902e04](https://github.com/huyvu2512/youtube-customizer/commit/3902e04422097a90151e3c7e5f5173512716bb18)** Tích hợp thu thập telemetry Firebase Firestore (không nhúng API Key).
+- **[7437331](https://github.com/huyvu2512/youtube-customizer/commit/74373312642e1ce1cb654a0cc4fd648d963081e9)** Gọn hóa biến `.env` build và bổ sung quy tắc `CHANGELOG.md`.
 
 ## v3.9.83 — 07/12/2026 23:37
 
