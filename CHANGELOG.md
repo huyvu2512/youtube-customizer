@@ -1,3 +1,7 @@
+## v3.9.69 — 07/12/2026 16:11
+
+- **[394852e](https://github.com/huyvu2512/youtube-customizer/commit/394852ea51f503c72ff0be6f8b74d88f8fbbe65e)** Thêm icon quả địa cầu cho `Ngôn ngữ` và đổi tiêu đề `Cấu hình API` (đủ 20 ngôn ngữ).
+
 ## v3.9.68 — 07/12/2026 16:05
 
 - **[29944d7](https://github.com/huyvu2512/youtube-customizer/commit/29944d79bec5f9844b8d57978b69458a34e5103f)** Triển khai Cloudflare Worker `youtube-customizer` Edge Neural TTS (`Hoài My`, `Nam Minh` & 15 ngôn ngữ) mặc định.
