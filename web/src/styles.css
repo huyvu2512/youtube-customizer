@@ -514,6 +514,14 @@ body {
     color: var(--text-muted);
     min-width: 24px;
 }
+.lb-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+}
 .lb-user-meta { min-width: 0; }
 .lb-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lb-sub { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }

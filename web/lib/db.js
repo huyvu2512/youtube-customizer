@@ -1,11 +1,15 @@
 // ==========================================================================
-// SERVER-ONLY CLOUD FIRESTORE REST CLIENT (HIDDEN BEHIND /API/*)
+// SERVER-SIDE CLOUD FIRESTORE CLIENT (ADMIN SERVICE ACCOUNT OR API KEY REST)
 // ==========================================================================
+import crypto from 'node:crypto';
 
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 const DAY_MS = 86400 * 1000;
 
-export function getVnDateMeta(nowMs = Date.now()) {
+let cachedAccessToken = null;
+let cachedTokenExpiryMs = 0;
+
+export function getVietnamDateMeta(nowMs = Date.now()) {
     const vnMs = Number(nowMs) + VN_OFFSET_MS;
     const vn = new Date(vnMs);
     const iso = vn.toISOString();
@@ -21,6 +25,12 @@ export function getVnDateMeta(nowMs = Date.now()) {
         epochDay,
         daySlot: ((epochDay % 7) + 7) % 7
     };
+}
+
+export function getVietnamTimeStr(nowMs = Date.now()) {
+    const vnMs = Number(nowMs) + VN_OFFSET_MS;
+    const iso = new Date(vnMs).toISOString();
+    return `${iso.slice(0, 10)} ${iso.slice(11, 19)}`;
 }
 
 export function diffDaysYmd(fromYmd, toYmd) {
@@ -48,10 +58,59 @@ export function monthIdToParts(monthId) {
 export function resolveEnvFirebaseConfig(override = null) {
     if (override && override.projectId) return override;
     const env = typeof process !== 'undefined' && process.env ? process.env : {};
+    const rawPrivateKey = env.FIREBASE_PRIVATE_KEY || env.YTC_FIREBASE_PRIVATE_KEY || '';
     return {
         apiKey: env.YTC_FIREBASE_API_KEY || env.FIREBASE_API_KEY || '',
-        projectId: env.YTC_FIREBASE_PROJECT_ID || env.FIREBASE_PROJECT_ID || 'customizer-3b75d'
+        projectId: env.FIREBASE_PROJECT_ID || env.YTC_FIREBASE_PROJECT_ID || 'customizer-3b75d',
+        clientEmail: env.FIREBASE_CLIENT_EMAIL || env.YTC_FIREBASE_CLIENT_EMAIL || '',
+        privateKey: rawPrivateKey ? rawPrivateKey.replace(/\\n/g, '\n') : ''
     };
+}
+
+export function isDbConfigured(override = null) {
+    const cfg = resolveEnvFirebaseConfig(override);
+    return Boolean(cfg.projectId && (cfg.apiKey || (cfg.clientEmail && cfg.privateKey)));
+}
+
+async function resolveServiceAccountAccessToken(cfg, fetchImpl = fetch) {
+    if (!cfg?.clientEmail || !cfg?.privateKey) return '';
+    const nowMs = Date.now();
+    if (cachedAccessToken && cachedTokenExpiryMs - 60000 > nowMs) {
+        return cachedAccessToken;
+    }
+
+    const iat = Math.floor(nowMs / 1000);
+    const exp = iat + 3600;
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const claims = Buffer.from(JSON.stringify({
+        iss: cfg.clientEmail,
+        scope: 'https://www.googleapis.com/auth/datastore',
+        aud: 'https://oauth2.googleapis.com/token',
+        iat,
+        exp
+    })).toString('base64url');
+
+    const unsigned = `${header}.${claims}`;
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(unsigned);
+    const signature = signer.sign(cfg.privateKey).toString('base64url');
+    const assertion = `${unsigned}.${signature}`;
+
+    try {
+        const res = await fetchImpl('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(assertion)}`
+        });
+        if (!res.ok) return '';
+        const json = await res.json();
+        if (json?.access_token) {
+            cachedAccessToken = json.access_token;
+            cachedTokenExpiryMs = nowMs + (Number(json.expires_in) || 3500) * 1000;
+            return cachedAccessToken;
+        }
+    } catch (e) {}
+    return '';
 }
 
 export function toFirestoreValue(val) {
@@ -119,45 +178,49 @@ export function getDocFullName(cfg, collection, docId) {
     return `projects/${cfg.projectId}/databases/(default)/documents/${collection}/${docId}`;
 }
 
-export function withOptionalKey(url, cfg) {
-    if (!cfg.apiKey) return url;
-    return `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(cfg.apiKey)}`;
+async function buildAuthorizedRequest(url, cfg, fetchImpl = fetch, init = {}) {
+    const headers = { ...(init.headers || {}) };
+    const token = await resolveServiceAccountAccessToken(cfg, fetchImpl);
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        return { url, init: { ...init, headers } };
+    }
+    const finalUrl = cfg?.apiKey
+        ? `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(cfg.apiKey)}`
+        : url;
+    return { url: finalUrl, init: { ...init, headers } };
 }
 
 export async function fetchDoc(cfg, collection, docId, fetchImpl = fetch) {
-    const url = withOptionalKey(`${getDocsBaseUrl(cfg)}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`, cfg);
-    const res = await fetchImpl(url);
+    const rawUrl = `${getDocsBaseUrl(cfg)}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
+    const req = await buildAuthorizedRequest(rawUrl, cfg, fetchImpl);
+    const res = await fetchImpl(req.url, req.init);
     if (!res.ok) return null;
     return decodeFirestoreDoc(await res.json());
 }
 
 export async function queryDocs(cfg, structuredQuery, fetchImpl = fetch) {
-    const url = withOptionalKey(`${getDocsBaseUrl(cfg)}:runQuery`, cfg);
-    const res = await fetchImpl(url, {
+    const rawUrl = `${getDocsBaseUrl(cfg)}:runQuery`;
+    const req = await buildAuthorizedRequest(rawUrl, cfg, fetchImpl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ structuredQuery })
     });
+    const res = await fetchImpl(req.url, req.init);
     if (!res.ok) return [];
     const rows = await res.json();
     if (!Array.isArray(rows)) return [];
-    const docs = [];
-    for (const row of rows) {
-        if (row && row.document) docs.push(decodeFirestoreDoc(row.document));
-    }
-    return docs;
+    return rows.filter(r => r && r.document).map(r => decodeFirestoreDoc(r.document));
 }
 
 export async function commitWrites(cfg, writes, fetchImpl = fetch) {
-    if (!Array.isArray(writes) || writes.length === 0) return { ok: true, empty: true };
-    const url = withOptionalKey(`${getDocsBaseUrl(cfg)}:commit`, cfg);
-    const res = await fetchImpl(url, {
+    if (!Array.isArray(writes) || writes.length === 0) return { ok: true };
+    const rawUrl = `${getDocsBaseUrl(cfg)}:commit`;
+    const req = await buildAuthorizedRequest(rawUrl, cfg, fetchImpl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ writes })
     });
-    let data = null;
-    try { data = await res.json(); } catch (e) {}
-    if (!res.ok) return { error: true, status: res.status, data };
-    return { ok: true, status: res.status, data };
+    const res = await fetchImpl(req.url, req.init);
+    return res.json();
 }

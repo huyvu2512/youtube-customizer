@@ -2,7 +2,8 @@
 // SERVER-SIDE TELEMETRY COLLECTION, STREAKS & 7-DAY / MONTHLY COMPACTION
 // ==========================================================================
 import {
-    getVnDateMeta,
+    getVietnamDateMeta,
+    getVietnamTimeStr,
     diffDaysYmd,
     addDaysYmd,
     monthIdToParts,
@@ -12,44 +13,65 @@ import {
     fetchDoc,
     queryDocs,
     commitWrites
-} from './firestoreRest.js';
+} from './db.js';
+import {
+    cleanNullableString,
+    sanitizeDisplayName,
+    sanitizeUsername,
+    sanitizeAvatarUrl,
+    sanitizeLinkedGuestId,
+    sanitizeConfigMap,
+    extractUserData,
+    buildNestedUserPayload
+} from './userHelper.js';
 
 const USER_ID_RE = /^(yt_[a-f0-9]{12,32}|guest_[a-zA-Z0-9_-]{8,48})$/;
 const VALID_EVENTS = new Set(['session_start', 'toggle_on', 'toggle_off', 'action']);
 
+let lastTelemetryWriteMs = 0;
+
+export function getLastTelemetryWriteMs() {
+    return lastTelemetryWriteMs;
+}
+
 export function computeNextStreak(prev, todayYmd) {
-    if (!prev || !prev.last_active_date) {
+    const prevDate = prev?.lastActiveDate ?? prev?.last_active_date ?? null;
+    const prevCurRaw = prev?.current ?? prev?.currentStreak ?? prev?.current_streak ?? 1;
+    const prevBestRaw = prev?.best ?? prev?.bestStreak ?? prev?.best_streak ?? 1;
+
+    if (!prev || !prevDate) {
         return {
-            current_streak: 1,
-            best_streak: Math.max(1, Number(prev?.best_streak) || 1),
-            last_active_date: todayYmd
+            currentStreak: 1,
+            bestStreak: Math.max(1, Number(prevBestRaw) || 1),
+            lastActiveDate: todayYmd
         };
     }
-    const diff = diffDaysYmd(prev.last_active_date, todayYmd);
-    const prevCurrent = Math.max(1, Number(prev.current_streak) || 1);
-    const prevBest = Math.max(prevCurrent, Number(prev.best_streak) || 1);
+
+    const diff = diffDaysYmd(prevDate, todayYmd);
+    const prevCurrent = Math.max(1, Number(prevCurRaw) || 1);
+    const prevBest = Math.max(prevCurrent, Number(prevBestRaw) || 1);
 
     if (diff === null || diff >= 2) {
-        return { current_streak: 1, best_streak: prevBest, last_active_date: todayYmd };
+        return { currentStreak: 1, bestStreak: prevBest, lastActiveDate: todayYmd };
     }
     if (diff <= 0) {
         return {
-            current_streak: prevCurrent,
-            best_streak: prevBest,
-            last_active_date: diff < 0 ? prev.last_active_date : todayYmd
+            currentStreak: prevCurrent,
+            bestStreak: prevBest,
+            lastActiveDate: diff < 0 ? prevDate : todayYmd
         };
     }
     const nextCurrent = Math.min(3650, prevCurrent + 1);
     return {
-        current_streak: nextCurrent,
-        best_streak: Math.max(prevBest, nextCurrent),
-        last_active_date: todayYmd
+        currentStreak: nextCurrent,
+        bestStreak: Math.max(prevBest, nextCurrent),
+        lastActiveDate: todayYmd
     };
 }
 
-function createLogDocId(logDate, userId) {
+function createLogDocId(logDate, uid) {
     const cleanDate = String(logDate).replace(/[^0-9]/g, '');
-    const shortUid = String(userId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
+    const shortUid = String(uid).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
     const rand = Math.random().toString(36).slice(2, 8);
     return `${cleanDate}_${shortUid}_${Date.now().toString(36)}${rand}`.slice(0, 90);
 }
@@ -67,26 +89,26 @@ async function upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, ses
                     day: todayParts.day,
                     month: todayParts.month,
                     year: todayParts.year,
-                    month_index: todayParts.monthIndex,
-                    active_users: isNewDauToday ? 1 : 0,
-                    guest_users: isNewDauToday && isGuest ? 1 : 0,
-                    logged_users: isNewDauToday && !isGuest ? 1 : 0,
+                    monthIndex: todayParts.monthIndex,
+                    activeUsers: isNewDauToday ? 1 : 0,
+                    guestUsers: isNewDauToday && isGuest ? 1 : 0,
+                    loggedUsers: isNewDauToday && !isGuest ? 1 : 0,
                     sessions: sessionDelta,
-                    events_count: eventDelta
+                    eventsCount: eventDelta
                 })
             },
-            updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }]
+            updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
         }], fetchImpl);
         if (res && !res.error) return res;
     }
 
-    const transforms = [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }];
+    const transforms = [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }];
     if (isNewDauToday) {
-        transforms.push({ fieldPath: 'active_users', increment: { integerValue: '1' } });
-        transforms.push({ fieldPath: isGuest ? 'guest_users' : 'logged_users', increment: { integerValue: '1' } });
+        transforms.push({ fieldPath: 'activeUsers', increment: { integerValue: '1' } });
+        transforms.push({ fieldPath: isGuest ? 'guestUsers' : 'loggedUsers', increment: { integerValue: '1' } });
     }
     if (sessionDelta > 0) transforms.push({ fieldPath: 'sessions', increment: { integerValue: String(sessionDelta) } });
-    if (eventDelta > 0) transforms.push({ fieldPath: 'events_count', increment: { integerValue: String(eventDelta) } });
+    if (eventDelta > 0) transforms.push({ fieldPath: 'eventsCount', increment: { integerValue: String(eventDelta) } });
 
     return commitWrites(cfg, [{
         currentDocument: { exists: true },
@@ -109,30 +131,30 @@ async function upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, is
                     month: todayParts.month,
                     year: todayParts.year,
                     mau: isNewMauThisMonth ? 1 : 0,
-                    avg_dau: isNewMauThisMonth ? 1 : 0,
-                    peak_dau: isNewMauThisMonth ? 1 : 0,
-                    guest_users: isNewMauThisMonth && isGuest ? 1 : 0,
-                    logged_users: isNewMauThisMonth && !isGuest ? 1 : 0,
-                    total_sessions: sessionDelta,
-                    total_events: eventDelta,
-                    days_recorded: 1,
+                    avgDau: isNewMauThisMonth ? 1 : 0,
+                    peakDau: isNewMauThisMonth ? 1 : 0,
+                    guestUsers: isNewMauThisMonth && isGuest ? 1 : 0,
+                    loggedUsers: isNewMauThisMonth && !isGuest ? 1 : 0,
+                    totalSessions: sessionDelta,
+                    totalEvents: eventDelta,
+                    daysRecorded: 1,
                     finalized: false
                 })
             },
-            updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }]
+            updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
         }], fetchImpl);
         if (res && !res.error) return res;
     }
 
     if (existing?.finalized === true) return { ok: true, finalized: true };
 
-    const transforms = [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }];
+    const transforms = [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }];
     if (isNewMauThisMonth) {
         transforms.push({ fieldPath: 'mau', increment: { integerValue: '1' } });
-        transforms.push({ fieldPath: isGuest ? 'guest_users' : 'logged_users', increment: { integerValue: '1' } });
+        transforms.push({ fieldPath: isGuest ? 'guestUsers' : 'loggedUsers', increment: { integerValue: '1' } });
     }
-    if (sessionDelta > 0) transforms.push({ fieldPath: 'total_sessions', increment: { integerValue: String(sessionDelta) } });
-    if (eventDelta > 0) transforms.push({ fieldPath: 'total_events', increment: { integerValue: String(eventDelta) } });
+    if (sessionDelta > 0) transforms.push({ fieldPath: 'totalSessions', increment: { integerValue: String(sessionDelta) } });
+    if (eventDelta > 0) transforms.push({ fieldPath: 'totalEvents', increment: { integerValue: String(eventDelta) } });
 
     return commitWrites(cfg, [{
         currentDocument: { exists: true },
@@ -144,22 +166,25 @@ async function upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, is
 
 export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(), fetchImpl = fetch) {
     const cfg = resolveEnvFirebaseConfig(cfgInput);
-    const todayParts = getVnDateMeta(nowMs);
+    const todayParts = getVietnamDateMeta(nowMs);
     let meta = await fetchDoc(cfg, 'stats', 'compaction_meta', fetchImpl);
 
-    if (meta && meta.last_log_cleanup_date === todayParts.day && meta.last_rolled_month === todayParts.month) {
+    const lastCleanup = meta?.lastLogCleanupDate ?? meta?.last_log_cleanup_date ?? null;
+    const lastRolled = meta?.lastRolledMonth ?? meta?.last_rolled_month ?? todayParts.month;
+
+    if (meta && lastCleanup === todayParts.day && lastRolled === todayParts.month) {
         return { skipped: true, deletedLogs: 0, rolledMonths: 0, deletedDailyDocs: 0 };
     }
 
     if (!meta) {
-        meta = { last_log_cleanup_date: '', last_rolled_month: todayParts.month };
+        meta = { lastLogCleanupDate: null, lastRolledMonth: todayParts.month };
         await commitWrites(cfg, [{
             currentDocument: { exists: false },
             update: {
                 name: getDocFullName(cfg, 'stats', 'compaction_meta'),
                 fields: toFirestoreFields(meta)
             },
-            updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }]
+            updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
         }], fetchImpl);
     }
 
@@ -167,18 +192,18 @@ export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(),
     let rolledMonths = 0;
     let deletedDailyDocs = 0;
 
-    if (!meta.last_log_cleanup_date || meta.last_log_cleanup_date < todayParts.day) {
+    if (!lastCleanup || lastCleanup < todayParts.day) {
         const cutoffYmd = addDaysYmd(todayParts.day, -6);
         const staleLogs = await queryDocs(cfg, {
             from: [{ collectionId: 'feature_logs' }],
             where: {
                 fieldFilter: {
-                    field: { fieldPath: 'log_date' },
+                    field: { fieldPath: 'logDate' },
                     op: 'LESS_THAN',
                     value: { stringValue: cutoffYmd }
                 }
             },
-            orderBy: [{ field: { fieldPath: 'log_date' }, direction: 'ASCENDING' }],
+            orderBy: [{ field: { fieldPath: 'logDate' }, direction: 'ASCENDING' }],
             limit: 200
         }, fetchImpl);
 
@@ -192,17 +217,17 @@ export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(),
         }
     }
 
-    if (!meta.last_rolled_month || meta.last_rolled_month < todayParts.month) {
+    if (!lastRolled || lastRolled < todayParts.month) {
         const oldDailyDocs = await queryDocs(cfg, {
             from: [{ collectionId: 'traffic_daily' }],
             where: {
                 fieldFilter: {
-                    field: { fieldPath: 'month_index' },
+                    field: { fieldPath: 'monthIndex' },
                     op: 'LESS_THAN',
                     value: { integerValue: String(todayParts.monthIndex) }
                 }
             },
-            orderBy: [{ field: { fieldPath: 'month_index' }, direction: 'ASCENDING' }],
+            orderBy: [{ field: { fieldPath: 'monthIndex' }, direction: 'ASCENDING' }],
             limit: 65
         }, fetchImpl);
 
@@ -227,19 +252,22 @@ export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(),
                 let sumEvents = 0;
 
                 for (const r of rows) {
-                    const dau = Number(r.active_users) || 0;
+                    const dau = Number(r.activeUsers ?? r.active_users) || 0;
                     sumDau += dau;
                     if (dau > peakDau) peakDau = dau;
-                    sumGuests += Number(r.guest_users) || 0;
-                    sumLogged += Number(r.logged_users) || 0;
+                    sumGuests += Number(r.guestUsers ?? r.guest_users) || 0;
+                    sumLogged += Number(r.loggedUsers ?? r.logged_users) || 0;
                     sumSessions += Number(r.sessions) || 0;
-                    sumEvents += Number(r.events_count) || 0;
+                    sumEvents += Number(r.eventsCount ?? r.events_count) || 0;
                 }
 
-                const daysRecorded = Math.min(31, Math.max(Number(existingMonthly?.days_recorded) || 0, rows.length));
-                const nextPeakDau = Math.max(Number(existingMonthly?.peak_dau) || 0, peakDau);
+                const prevDays = Number(existingMonthly?.daysRecorded ?? existingMonthly?.days_recorded) || 0;
+                const prevPeak = Number(existingMonthly?.peakDau ?? existingMonthly?.peak_dau) || 0;
+                const prevMau = Number(existingMonthly?.mau) || 0;
+                const daysRecorded = Math.min(31, Math.max(prevDays, rows.length));
+                const nextPeakDau = Math.max(prevPeak, peakDau);
                 const avgDau = Math.min(nextPeakDau, rows.length > 0 ? Math.round(sumDau / rows.length) : 0);
-                const mau = Math.max(Number(existingMonthly?.mau) || 0, nextPeakDau);
+                const mau = Math.max(prevMau, nextPeakDau);
 
                 if (existingMonthly?.finalized !== true) {
                     writes.push({
@@ -250,17 +278,17 @@ export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(),
                                 month: monthKey,
                                 year: Number(existingMonthly?.year) || year,
                                 mau,
-                                avg_dau: avgDau,
-                                peak_dau: nextPeakDau,
-                                guest_users: Math.max(Number(existingMonthly?.guest_users) || 0, sumGuests),
-                                logged_users: Math.max(Number(existingMonthly?.logged_users) || 0, sumLogged),
-                                total_sessions: Math.max(Number(existingMonthly?.total_sessions) || 0, sumSessions),
-                                total_events: Math.max(Number(existingMonthly?.total_events) || 0, sumEvents),
-                                days_recorded: daysRecorded,
+                                avgDau,
+                                peakDau: nextPeakDau,
+                                guestUsers: Math.max(Number(existingMonthly?.guestUsers ?? existingMonthly?.guest_users) || 0, sumGuests),
+                                loggedUsers: Math.max(Number(existingMonthly?.loggedUsers ?? existingMonthly?.logged_users) || 0, sumLogged),
+                                totalSessions: Math.max(Number(existingMonthly?.totalSessions ?? existingMonthly?.total_sessions) || 0, sumSessions),
+                                totalEvents: Math.max(Number(existingMonthly?.totalEvents ?? existingMonthly?.total_events) || 0, sumEvents),
+                                daysRecorded,
                                 finalized: true
                             })
                         },
-                        updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }]
+                        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
                     });
                 }
 
@@ -279,11 +307,11 @@ export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(),
         update: {
             name: getDocFullName(cfg, 'stats', 'compaction_meta'),
             fields: toFirestoreFields({
-                last_log_cleanup_date: todayParts.day,
-                last_rolled_month: todayParts.month
+                lastLogCleanupDate: todayParts.day,
+                lastRolledMonth: todayParts.month
             })
         },
-        updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }]
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
     }], fetchImpl);
 
     return { skipped: false, deletedLogs, rolledMonths, deletedDailyDocs };
@@ -292,68 +320,76 @@ export async function runCompactionIfNeeded(cfgInput = null, nowMs = Date.now(),
 export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs = Date.now(), fetchImpl = fetch } = {}) {
     const cfg = resolveEnvFirebaseConfig(cfgInput);
     const user = payload?.user || {};
-    const userId = String(user.user_id || '').trim();
-    if (!USER_ID_RE.test(userId)) {
+    const uid = String(user.uid || user.user_id || '').trim();
+    if (!USER_ID_RE.test(uid)) {
         return { ok: false, status: 400, error: 'Invalid user_id' };
     }
 
     const type = String(payload?.type || 'events_batch');
-    const todayParts = getVnDateMeta(nowMs);
-    const appVersion = String(user.app_version || '3.9.87').slice(0, 24);
-    const lastConfigJson = String(user.last_config_json || '{}').slice(0, 2000);
+    const todayParts = getVietnamDateMeta(nowMs);
+    const nowIso = new Date(nowMs).toISOString();
+    const vnTimeStr = getVietnamTimeStr(nowMs);
+    const appVersion = cleanNullableString(user.appVersion ?? user.app_version, 24) || '3.9.88';
 
     if (type === 'session_start') {
-        const remoteUser = await fetchDoc(cfg, 'users', userId, fetchImpl);
+        const remoteRaw = await fetchDoc(cfg, 'users', uid, fetchImpl);
+        const remoteUser = remoteRaw ? extractUserData(remoteRaw, uid) : null;
         const prevBase = remoteUser || payload?.local_streak || null;
         const nextStreak = computeNextStreak(prevBase, todayParts.day);
-        const totalSessions = Math.max(1, (Number(remoteUser?.total_sessions) || Number(payload?.local_streak?.total_sessions) || 0) + 1);
-        const totalToggles = Number(remoteUser?.total_toggles) || Number(payload?.local_streak?.total_toggles) || 0;
+        const totalSessions = Math.max(1, (Number(remoteUser?.totalSessions) || Number(payload?.local_streak?.total_sessions) || 0) + 1);
+        const totalToggles = Number(remoteUser?.totalToggles) || Number(payload?.local_streak?.total_toggles) || 0;
 
-        const isGuest = Boolean(user.is_guest);
-        const isNewDauToday = remoteUser?.last_active_date !== todayParts.day && payload?.seen_dau_day !== todayParts.day;
-        const remoteMonth = typeof remoteUser?.last_active_date === 'string' ? remoteUser.last_active_date.slice(0, 7) : '';
+        const isGuest = Boolean(user.isGuest ?? user.is_guest ?? uid.startsWith('guest_'));
+        const prevDate = remoteUser?.lastActiveDate || null;
+        const isNewDauToday = prevDate !== todayParts.day && payload?.seen_dau_day !== todayParts.day;
+        const remoteMonth = typeof prevDate === 'string' ? prevDate.slice(0, 7) : '';
         const isNewMauThisMonth = remoteMonth !== todayParts.month && payload?.seen_mau_month !== todayParts.month;
 
-        const profileDoc = {
-            user_id: userId,
-            is_guest: isGuest,
-            display_name: String(user.display_name || (isGuest ? 'Guest' : 'YouTube User')).slice(0, 100),
-            username: String(user.username || '').slice(0, 80),
-            app_version: appVersion,
-            ui_language: String(user.ui_language || 'auto').slice(0, 16),
-            platform: String(user.platform || 'Unknown').slice(0, 64),
-            last_active_date: nextStreak.last_active_date,
-            current_streak: nextStreak.current_streak,
-            best_streak: nextStreak.best_streak,
-            total_sessions: totalSessions,
-            total_toggles: totalToggles,
-            linked_guest_id: String(user.linked_guest_id || remoteUser?.linked_guest_id || '').slice(0, 64),
-            hide_on_leaderboard: false,
-            last_config_json: lastConfigJson
-        };
+        const nestedDoc = buildNestedUserPayload({
+            uid,
+            isGuest,
+            displayName: user.displayName ?? user.display_name,
+            username: user.username,
+            avatarUrl: user.avatarUrl ?? user.avatar_url,
+            platform: user.platform,
+            uiLanguage: user.uiLanguage ?? user.ui_language,
+            linkedGuestId: user.linkedGuestId ?? user.linked_guest_id,
+            appVersion,
+            lastConfig: user.lastConfig ?? user.last_config_json,
+            currentStreak: nextStreak.currentStreak,
+            bestStreak: nextStreak.bestStreak,
+            lastActiveDate: nextStreak.lastActiveDate,
+            totalSessions,
+            totalToggles,
+            lastActiveAt: vnTimeStr,
+            hideOnLeaderboard: false
+        }, remoteRaw || {}, { nowIso });
 
-        const userDocName = getDocFullName(cfg, 'users', userId);
+        const userDocName = getDocFullName(cfg, 'users', uid);
         let writeRes = null;
-        if (!remoteUser) {
+        if (!remoteRaw) {
             writeRes = await commitWrites(cfg, [{
                 currentDocument: { exists: false },
-                update: { name: userDocName, fields: toFirestoreFields(profileDoc) },
+                update: { name: userDocName, fields: toFirestoreFields(nestedDoc) },
                 updateTransforms: [
-                    { fieldPath: 'first_seen_at', setToServerValue: 'REQUEST_TIME' },
-                    { fieldPath: 'last_seen_at', setToServerValue: 'REQUEST_TIME' }
+                    { fieldPath: 'profile.firstSeenAt', setToServerValue: 'REQUEST_TIME' },
+                    { fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }
                 ]
             }], fetchImpl);
         }
-        if (remoteUser || (writeRes && writeRes.error)) {
+        if (remoteRaw || (writeRes && writeRes.error)) {
+            const transforms = [{ fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }];
+            if (!remoteUser?.firstSeenAt) {
+                transforms.push({ fieldPath: 'profile.firstSeenAt', setToServerValue: 'REQUEST_TIME' });
+            }
             writeRes = await commitWrites(cfg, [{
                 currentDocument: { exists: true },
-                update: { name: userDocName, fields: toFirestoreFields(profileDoc) },
-                updateMask: { fieldPaths: Object.keys(profileDoc) },
-                updateTransforms: [{ fieldPath: 'last_seen_at', setToServerValue: 'REQUEST_TIME' }]
+                update: { name: userDocName, fields: toFirestoreFields(nestedDoc) },
+                updateTransforms: transforms
             }], fetchImpl);
         }
 
-        const logId = createLogDocId(todayParts.day, userId);
+        const logId = createLogDocId(todayParts.day, uid);
         await Promise.allSettled([
             upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, sessionDelta: 1, eventDelta: 1 }, fetchImpl),
             upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, isGuest, sessionDelta: 1, eventDelta: 1 }, fetchImpl),
@@ -362,32 +398,35 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
                 update: {
                     name: getDocFullName(cfg, 'feature_logs', logId),
                     fields: toFirestoreFields({
-                        user_id: userId,
-                        log_date: todayParts.day,
-                        day_slot: todayParts.daySlot,
-                        event_type: 'session_start',
-                        feature_key: 'youtube_session',
-                        detail_value: isGuest ? 'guest' : 'youtube_account',
-                        app_version: appVersion
+                        uid,
+                        logDate: todayParts.day,
+                        daySlot: todayParts.daySlot,
+                        eventType: 'session_start',
+                        featureKey: 'youtube_session',
+                        detailValue: isGuest ? 'guest' : 'youtube_account',
+                        appVersion
                     })
                 },
-                updateTransforms: [{ fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' }]
+                updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }]
             }], fetchImpl),
             runCompactionIfNeeded(cfg, nowMs, fetchImpl)
         ]);
+
+        lastTelemetryWriteMs = nowMs;
 
         return {
             ok: Boolean(writeRes && !writeRes.error),
             status: 200,
             profile: {
-                user_id: userId,
+                user_id: uid,
                 is_guest: isGuest,
-                display_name: profileDoc.display_name,
-                username: profileDoc.username,
+                display_name: nestedDoc.profile.displayName,
+                username: nestedDoc.profile.username,
+                avatar_url: nestedDoc.profile.avatarUrl,
                 app_version: appVersion,
-                current_streak: nextStreak.current_streak,
-                best_streak: nextStreak.best_streak,
-                last_active_date: nextStreak.last_active_date,
+                current_streak: nextStreak.currentStreak,
+                best_streak: nextStreak.bestStreak,
+                last_active_date: nextStreak.lastActiveDate,
                 total_sessions: totalSessions,
                 total_toggles: totalToggles,
                 day: todayParts.day,
@@ -396,7 +435,72 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         };
     }
 
-    // Batch events write
+    if (type === 'profile_update') {
+        if (uid.startsWith('guest_')) {
+            return { ok: true, status: 200, updated: false };
+        }
+        const displayName = sanitizeDisplayName(user.displayName ?? user.display_name);
+        const username = sanitizeUsername(user.username);
+        const avatarUrl = sanitizeAvatarUrl(user.avatarUrl ?? user.avatar_url);
+        const linkedGuestId = sanitizeLinkedGuestId(user.linkedGuestId ?? user.linked_guest_id);
+
+        if (!displayName && !username && !avatarUrl && !linkedGuestId) {
+            return { ok: true, status: 200, updated: false };
+        }
+
+        const remoteRaw = await fetchDoc(cfg, 'users', uid, fetchImpl);
+        if (!remoteRaw) {
+            return { ok: false, status: 404, error: 'Profile not initialized yet' };
+        }
+
+        const nestedDoc = buildNestedUserPayload({
+            uid,
+            isGuest: false,
+            displayName,
+            username,
+            avatarUrl,
+            linkedGuestId,
+            lastActiveAt: vnTimeStr
+        }, remoteRaw, { nowIso });
+
+        const writeRes = await commitWrites(cfg, [{
+            currentDocument: { exists: true },
+            update: {
+                name: getDocFullName(cfg, 'users', uid),
+                fields: toFirestoreFields({
+                    profile: nestedDoc.profile,
+                    identity: nestedDoc.identity,
+                    updatedAt: nowIso
+                })
+            },
+            updateMask: {
+                fieldPaths: [
+                    'profile.displayName',
+                    'profile.username',
+                    'profile.avatarUrl',
+                    'profile.lastActiveAt',
+                    'identity.linkedGuestId',
+                    'updatedAt'
+                ]
+            },
+            updateTransforms: [{ fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }]
+        }], fetchImpl);
+
+        lastTelemetryWriteMs = nowMs;
+        return {
+            ok: Boolean(writeRes && !writeRes.error),
+            status: 200,
+            updated: true,
+            profile: {
+                user_id: uid,
+                display_name: nestedDoc.profile.displayName,
+                username: nestedDoc.profile.username,
+                avatar_url: nestedDoc.profile.avatarUrl
+            }
+        };
+    }
+
+    // Batch feature events
     const rawEvents = Array.isArray(payload?.events) ? payload.events.slice(0, 20) : [];
     if (rawEvents.length === 0) {
         return { ok: true, status: 200, accepted: 0 };
@@ -405,46 +509,64 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
     const writes = [];
     let toggleDelta = 0;
     const countsByDay = new Map();
+    const countsByMonth = new Map();
 
     for (const rawEv of rawEvents) {
-        const evType = VALID_EVENTS.has(rawEv?.event_type) ? rawEv.event_type : 'action';
-        const featKey = String(rawEv?.feature_key || '').slice(0, 64);
+        const rawType = rawEv?.eventType ?? rawEv?.event_type;
+        const evType = VALID_EVENTS.has(rawType) ? rawType : 'action';
+        const featKey = String(rawEv?.featureKey ?? rawEv?.feature_key ?? '').slice(0, 64);
         if (!featKey) continue;
         if (evType === 'toggle_on' || evType === 'toggle_off') toggleDelta++;
 
-        const logDate = /^\d{4}-\d{2}-\d{2}$/.test(String(rawEv?.log_date || '')) ? rawEv.log_date : todayParts.day;
-        const daySlot = Number.isInteger(rawEv?.day_slot) && rawEv.day_slot >= 0 && rawEv.day_slot <= 6
-            ? rawEv.day_slot
-            : todayParts.daySlot;
+        const rawDate = String(rawEv?.logDate ?? rawEv?.log_date ?? '');
+        const logDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayParts.day;
+        const rawSlot = rawEv?.daySlot ?? rawEv?.day_slot;
+        const daySlot = Number.isInteger(rawSlot) && rawSlot >= 0 && rawSlot <= 6 ? rawSlot : todayParts.daySlot;
+
         countsByDay.set(logDate, (countsByDay.get(logDate) || 0) + 1);
+        const logMonth = logDate.slice(0, 7);
+        countsByMonth.set(logMonth, (countsByMonth.get(logMonth) || 0) + 1);
 
         writes.push({
             currentDocument: { exists: false },
             update: {
-                name: getDocFullName(cfg, 'feature_logs', createLogDocId(logDate, userId)),
+                name: getDocFullName(cfg, 'feature_logs', createLogDocId(logDate, uid)),
                 fields: toFirestoreFields({
-                    user_id: userId,
-                    log_date: logDate,
-                    day_slot: daySlot,
-                    event_type: evType,
-                    feature_key: featKey,
-                    detail_value: String(rawEv?.detail_value ?? '').slice(0, 128),
-                    app_version: String(rawEv?.app_version || appVersion).slice(0, 24)
+                    uid,
+                    logDate,
+                    daySlot,
+                    eventType: evType,
+                    featureKey: featKey,
+                    detailValue: cleanNullableString(rawEv?.detailValue ?? rawEv?.detail_value, 128),
+                    appVersion: cleanNullableString(rawEv?.appVersion ?? rawEv?.app_version, 24) || appVersion
                 })
             },
-            updateTransforms: [{ fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' }]
+            updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }]
         });
     }
 
-    const userTransforms = [{ fieldPath: 'last_seen_at', setToServerValue: 'REQUEST_TIME' }];
-    if (toggleDelta > 0) userTransforms.push({ fieldPath: 'total_toggles', increment: { integerValue: String(toggleDelta) } });
+    const nextConfig = sanitizeConfigMap(user.lastConfig ?? user.last_config_json);
+    const userTransforms = [{ fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }];
+    if (toggleDelta > 0) userTransforms.push({ fieldPath: 'streak.totalToggles', increment: { integerValue: String(toggleDelta) } });
+
+    const userMaskPaths = ['flags.hideOnLeaderboard', 'profile.lastActiveAt', 'updatedAt'];
+    const userPatch = {
+        flags: { hideOnLeaderboard: false },
+        profile: { lastActiveAt: vnTimeStr },
+        updatedAt: nowIso
+    };
+    if (nextConfig) {
+        userPatch.config = { appVersion, lastConfig: nextConfig };
+        userMaskPaths.push('config.appVersion', 'config.lastConfig');
+    }
+
     writes.push({
         currentDocument: { exists: true },
         update: {
-            name: getDocFullName(cfg, 'users', userId),
-            fields: toFirestoreFields({ hide_on_leaderboard: false, last_config_json: lastConfigJson })
+            name: getDocFullName(cfg, 'users', uid),
+            fields: toFirestoreFields(userPatch)
         },
-        updateMask: { fieldPaths: ['hide_on_leaderboard', 'last_config_json'] },
+        updateMask: { fieldPaths: userMaskPaths },
         updateTransforms: userTransforms
     });
 
@@ -454,8 +576,20 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
             update: { name: getDocFullName(cfg, 'traffic_daily', dayStr), fields: {} },
             updateMask: { fieldPaths: [] },
             updateTransforms: [
-                { fieldPath: 'events_count', increment: { integerValue: String(count) } },
-                { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }
+                { fieldPath: 'eventsCount', increment: { integerValue: String(count) } },
+                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }
+            ]
+        });
+    }
+
+    for (const [monthStr, count] of countsByMonth.entries()) {
+        writes.push({
+            currentDocument: { exists: true },
+            update: { name: getDocFullName(cfg, 'traffic_monthly', monthStr), fields: {} },
+            updateMask: { fieldPaths: [] },
+            updateTransforms: [
+                { fieldPath: 'totalEvents', increment: { integerValue: String(count) } },
+                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }
             ]
         });
     }
@@ -466,5 +600,6 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         if (logOnlyWrites.length > 0) await commitWrites(cfg, logOnlyWrites, fetchImpl);
     }
 
+    lastTelemetryWriteMs = nowMs;
     return { ok: true, status: 200, accepted: countsByDay.size ? rawEvents.length : 0, toggleDelta };
 }

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {
     maskUserAlias,
     aggregateLogInsights,
-    getFullStatsSnapshot
+    getFullStatsSnapshot,
+    clearStatsCacheForTest
 } from '../web/lib/statsService.js';
-import { toFirestoreFields } from '../web/lib/firestoreRest.js';
+import { toFirestoreFields } from '../web/lib/db.js';
 import healthHandler from '../web/api/health.js';
 import statsHandler from '../web/api/stats.js';
 import collectHandler from '../web/api/collect.js';
@@ -27,14 +28,14 @@ test('web statsService masks raw user IDs and aggregates feature & version insig
 
     const insights = aggregateLogInsights(
         [
-            { feature_key: 'youtube_session', event_type: 'session_start', app_version: '3.9.87' },
-            { feature_key: 'hideShorts', event_type: 'toggle_on', app_version: '3.9.87' },
-            { feature_key: 'hideShorts', event_type: 'toggle_off', app_version: '3.9.87' },
-            { feature_key: 'sponsorBlock', event_type: 'toggle_on', app_version: '3.9.86' }
+            { featureKey: 'youtube_session', eventType: 'session_start', appVersion: '3.9.88' },
+            { featureKey: 'hideShorts', eventType: 'toggle_on', appVersion: '3.9.88' },
+            { featureKey: 'hideShorts', eventType: 'toggle_off', appVersion: '3.9.88' },
+            { featureKey: 'sponsorBlock', eventType: 'toggle_on', appVersion: '3.9.87' }
         ],
         [
-            { platform: 'Chrome 136', app_version: '3.9.87' },
-            { platform: 'Edge 135', app_version: '3.9.87' }
+            { platform: 'Chrome 136', appVersion: '3.9.88' },
+            { platform: 'Edge 135', appVersion: '3.9.88' }
         ]
     );
 
@@ -42,12 +43,15 @@ test('web statsService masks raw user IDs and aggregates feature & version insig
     assert.equal(insights.features[0].total, 2);
     assert.equal(insights.features[0].toggle_on, 1);
     assert.equal(insights.features[0].toggle_off, 1);
-    assert.equal(insights.versions[0].version, '3.9.87');
+    assert.equal(insights.versions[0].version, '3.9.88');
     assert.equal(insights.platforms.length, 2);
 });
 
-test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async () => {
+test('getFullStatsSnapshot aggregates Nested Maps Firestore docs and caches 30s cleanly', async () => {
+    clearStatsCacheForTest();
     const prevFetch = globalThis.fetch;
+    let queryCount = 0;
+
     globalThis.fetch = async (url, init = {}) => {
         if (url.includes('/traffic_daily/2026-02-01')) {
             return {
@@ -57,12 +61,13 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     name: 'projects/p/databases/(default)/documents/traffic_daily/2026-02-01',
                     fields: toFirestoreFields({
                         day: '2026-02-01', month: '2026-02', year: 2026,
-                        active_users: 12, guest_users: 5, logged_users: 7, sessions: 19, events_count: 42
+                        activeUsers: 12, guestUsers: 5, loggedUsers: 7, sessions: 19, eventsCount: 42
                     })
                 })
             };
         }
         if (url.includes(':runQuery')) {
+            queryCount++;
             const q = JSON.parse(init.body).structuredQuery;
             const col = q.from[0].collectionId;
             if (col === 'traffic_daily') {
@@ -71,7 +76,7 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     json: async () => [{
                         document: {
                             name: 'projects/p/databases/(default)/documents/traffic_daily/2026-02-01',
-                            fields: toFirestoreFields({ day: '2026-02-01', month: '2026-02', active_users: 12, guest_users: 5, logged_users: 7, sessions: 19, events_count: 42 })
+                            fields: toFirestoreFields({ day: '2026-02-01', month: '2026-02', activeUsers: 12, guestUsers: 5, loggedUsers: 7, sessions: 19, eventsCount: 42 })
                         }
                     }]
                 };
@@ -82,7 +87,7 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     json: async () => [{
                         document: {
                             name: 'projects/p/databases/(default)/documents/traffic_monthly/2026-02',
-                            fields: toFirestoreFields({ month: '2026-02', year: 2026, mau: 35, avg_dau: 12, peak_dau: 12, total_sessions: 100, total_events: 240, finalized: false })
+                            fields: toFirestoreFields({ month: '2026-02', year: 2026, mau: 35, avgDau: 12, peakDau: 12, totalSessions: 100, totalEvents: 240, finalized: false })
                         }
                     }]
                 };
@@ -93,7 +98,14 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     json: async () => [{
                         document: {
                             name: 'projects/p/databases/(default)/documents/users/yt_1234567890abcdef',
-                            fields: toFirestoreFields({ user_id: 'yt_1234567890abcdef', display_name: 'Huy Vu', username: '@huyvu2512', is_guest: false, current_streak: 9, best_streak: 14, platform: 'Chrome 136', app_version: '3.9.87' })
+                            fields: toFirestoreFields({
+                                uid: 'yt_1234567890abcdef',
+                                profile: { displayName: 'Huy Vu', username: '@huyvu2512', platform: 'Chrome 136', avatarUrl: null },
+                                identity: { isGuest: false, linkedGuestId: null },
+                                streak: { current: 9, best: 14, totalSessions: 3, totalToggles: 8, lastActiveDate: '2026-02-01' },
+                                config: { appVersion: '3.9.88', lastConfig: { hideShorts: true } },
+                                flags: { hideOnLeaderboard: false }
+                            })
                         }
                     }]
                 };
@@ -104,7 +116,10 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
                     json: async () => [{
                         document: {
                             name: 'projects/p/databases/(default)/documents/feature_logs/log_1',
-                            fields: toFirestoreFields({ user_id: 'yt_1234567890abcdef', log_date: '2026-02-01', day_slot: 0, event_type: 'toggle_on', feature_key: 'ambientLighting', detail_value: '1', app_version: '3.9.87' })
+                            fields: toFirestoreFields({
+                                uid: 'yt_1234567890abcdef', logDate: '2026-02-01', daySlot: 0,
+                                eventType: 'toggle_on', featureKey: 'ambientLighting', detailValue: null, appVersion: '3.9.88'
+                            })
                         }
                     }]
                 };
@@ -114,19 +129,27 @@ test('getFullStatsSnapshot aggregates Firestore REST responses cleanly', async (
     };
 
     try {
-        const snap = await getFullStatsSnapshot(
-            { projectId: 'p' },
-            { nowMs: Date.parse('2026-02-01T05:00:00.000Z') }
-        );
+        const t0 = Date.parse('2026-02-01T05:00:00.000Z');
+        const snap = await getFullStatsSnapshot({ projectId: 'p' }, { nowMs: t0 });
         assert.equal(snap.ok, true);
+        assert.equal(snap.cached, false);
         assert.equal(snap.traffic.today.active_users, 12);
         assert.equal(snap.traffic.month.mau, 35);
         assert.equal(snap.leaderboard.length, 1);
+        assert.equal(snap.leaderboard[0].display_name, 'Huy Vu');
+        assert.equal(snap.leaderboard[0].username, '@huyvu2512');
         assert.equal(snap.leaderboard[0].alias, 'YT-1234');
         assert.equal(snap.recentLogs.length, 1);
+        assert.equal(snap.recentLogs[0].detail_value, null);
         assert.equal(snap.recentLogs[0].user_alias, 'YT-1234');
         assert.equal('user_id' in snap.recentLogs[0], false);
+
+        const prevQueryCount = queryCount;
+        const snapCached = await getFullStatsSnapshot({ projectId: 'p' }, { nowMs: t0 + 10000 });
+        assert.equal(snapCached.cached, true);
+        assert.equal(queryCount, prevQueryCount);
     } finally {
+        clearStatsCacheForTest();
         globalThis.fetch = prevFetch;
     }
 });

@@ -146,14 +146,22 @@ function renderStatsPage(snap) {
             lbEl.innerHTML = `<div class="empty-note">${escapeHtml(t('no_data'))}</div>`;
         } else {
             lbEl.innerHTML = leaderboard.map((row) => {
-                const nameText = row.username ? `${row.display_name} (${row.username})` : row.display_name;
+                const rawDisplay = row.display_name || null;
+                const mainLabel = rawDisplay
+                    ? (row.username ? `${rawDisplay} (${row.username})` : rawDisplay)
+                    : (row.username || row.alias || (row.is_guest ? t('guest_label') : t('yt_label')));
+                const subParts = [row.alias, row.platform || (row.is_guest ? t('guest_label') : t('yt_label'))].filter(Boolean);
+                const avatarHtml = row.avatar_url
+                    ? `<img class="lb-avatar" src="${escapeHtml(row.avatar_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+                    : '';
                 return `
                     <div class="lb-item">
                         <div class="lb-left">
                             <span class="lb-rank">#${row.rank}</span>
+                            ${avatarHtml}
                             <div class="lb-user-meta">
-                                <div class="lb-name">${escapeHtml(nameText)}</div>
-                                <div class="lb-sub">${escapeHtml(row.alias)} · ${escapeHtml(row.platform || (row.is_guest ? t('guest_label') : t('yt_label')))}</div>
+                                <div class="lb-name">${escapeHtml(mainLabel)}</div>
+                                <div class="lb-sub">${escapeHtml(subParts.join(' · '))}</div>
                             </div>
                         </div>
                         <div class="lb-right">

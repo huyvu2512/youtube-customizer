@@ -35,10 +35,17 @@ async function buildWeb() {
     ]);
 
     let appVersion = '';
-    try {
-        const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-        if (pkg.version) appVersion = pkg.version;
-    } catch (e) {}
+    for (const pkgPath of [path.join(rootDir, 'package.json'), path.join(webDir, 'package.json')]) {
+        try {
+            if (fs.existsSync(pkgPath)) {
+                const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+                if (pkg.version) {
+                    appVersion = pkg.version;
+                    break;
+                }
+            }
+        } catch (e) {}
+    }
 
     for (const htmlFile of ['index.html', 'stats.html']) {
         const srcHtmlPath = path.join(webDir, htmlFile);

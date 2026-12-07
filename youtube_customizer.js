@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.87
-// @description  YouTube Customizer v3.9.87 — Gửi telemetry gọn qua API web (https://youtube.huyvu2512.io.vn/api/collect) và ẩn toàn bộ đường dẫn DB về phía máy chủ.
+// @version      3.9.88
+// @description  YouTube Customizer v3.9.88 — Chuẩn hóa Nested Maps DB, lưu null cho trường trống và lấy tên/handle YouTube ngay lần đầu truy cập.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.88 — Chuẩn hóa Nested Maps DB, dùng null khi thiếu dữ liệu và lấy tên/handle YouTube ngay lần đầu.
  * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
  * v3.9.86 — Gỡ công tắc ẩn tên BXH, mặc định mọi người dùng đều tham gia Top 5.
  * v3.9.85 — Gỡ hoàn toàn API key khỏi bundle client, kết nối Firestore an toàn bằng projectId.
@@ -23,7 +24,6 @@
  * v3.9.81 — Chống chập chờn cỡ chữ phụ đề & chống dồn/chạy lại Danmaku khi zoom video.
  * v3.9.80 — Gọn hóa hàng nạp file phụ đề ngoài thành 1 dòng (ô bé + nút Bật/Tắt).
  * v3.9.79 — Nạp file phụ đề ngoài đa định dạng & đồng bộ khung nền phụ đề chuẩn YouTube.
- * v3.9.78 — Gỡ bỏ hoàn toàn tính năng lồng tiếng (TTS) & Cloudflare Worker, giữ nguyên dịch phụ đề.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG, UPLOAD_FILE_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.87";
+      APP_VERSION = "3.9.88";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -8852,6 +8852,37 @@ ${ctxParts.join("\n")}
   function isTelemetryConfigured() {
     return Boolean(getTelemetryApiUrl());
   }
+  function cleanNullableStr(val, maxLen = 128) {
+    if (val === null || val === void 0) return null;
+    const trimmed = String(val).trim();
+    return trimmed ? trimmed.slice(0, maxLen) : null;
+  }
+  function cleanDisplayName(val) {
+    const clean = cleanNullableStr(val, 100);
+    if (!clean) return null;
+    if (PLACEHOLDER_DISPLAY_NAMES.has(clean.toLowerCase())) return null;
+    if (/^guest\s*#\s*[a-z0-9]{3,8}$/i.test(clean)) return null;
+    return clean;
+  }
+  function cleanHandle(val) {
+    const clean = cleanNullableStr(val, 80);
+    if (!clean) return null;
+    const compact = clean.replace(/\s+/g, "");
+    if (!compact || compact === "@") return null;
+    return compact.startsWith("@") ? compact : `@${compact}`;
+  }
+  function cleanAvatarUrl(val) {
+    const clean = cleanNullableStr(val, 400);
+    if (!clean || !clean.startsWith("https://")) return null;
+    try {
+      const parsed = new URL(clean);
+      if (/(^|\.)(ggpht\.com|googleusercontent\.com)$/i.test(parsed.hostname)) {
+        return clean;
+      }
+    } catch (e) {
+    }
+    return null;
+  }
   function getVietnamDateParts(nowMs = Date.now()) {
     const vnMs = Number(nowMs) + VN_OFFSET_MS;
     const vnDate = new Date(vnMs);
@@ -8890,6 +8921,17 @@ ${ctxParts.join("\n")}
       h2 = Math.imul(h2, 2246822507) >>> 0;
     }
     return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+  }
+  async function sha1Hex(input) {
+    try {
+      if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+        const bytes = new TextEncoder().encode(String(input || ""));
+        const buf = await crypto.subtle.digest("SHA-1", bytes);
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch (e) {
+    }
+    return "";
   }
   function generateUuid() {
     try {
@@ -8997,22 +9039,195 @@ ${ctxParts.join("\n")}
     if (idbId !== resolved) await writeIdbGuestId(resolved);
     return resolved;
   }
+  function readTextRunField(field) {
+    if (!field || typeof field !== "object") return "";
+    if (typeof field.simpleText === "string") return field.simpleText.trim();
+    if (Array.isArray(field.runs)) return field.runs.map((r) => r?.text || "").join("").trim();
+    return "";
+  }
+  function readThumbnailUrl(photoObj) {
+    const thumbs = photoObj?.thumbnails;
+    if (!Array.isArray(thumbs) || thumbs.length === 0) return null;
+    const best = thumbs[thumbs.length - 1]?.url || thumbs[0]?.url || "";
+    return cleanAvatarUrl(best);
+  }
+  function parseAccountHeaderObj(header) {
+    if (!header || typeof header !== "object") return null;
+    const displayName = cleanDisplayName(
+      readTextRunField(header.accountName) || readTextRunField(header.name) || readTextRunField(header.title)
+    );
+    const username = cleanHandle(readTextRunField(header.channelHandle));
+    const avatarUrl = readThumbnailUrl(header.accountPhoto || header.thumbnail);
+    if (displayName || username || avatarUrl) {
+      return { displayName, username, avatarUrl };
+    }
+    return null;
+  }
   function extractAccountInfoFromMenuPayload(payload) {
+    if (!payload || typeof payload !== "object") return null;
     try {
-      const actions = payload?.actions || [];
+      const directHeader = payload?.header?.activeAccountHeaderRenderer || payload?.activeAccountHeaderRenderer;
+      const fromDirect = parseAccountHeaderObj(directHeader);
+      if (fromDirect) return fromDirect;
+      const candidates = [];
+      const actions = Array.isArray(payload.actions) ? payload.actions : [];
       for (const act of actions) {
-        const header = act?.openPopupAction?.popup?.multiPageMenuRenderer?.header?.activeAccountHeaderRenderer;
-        if (header) {
-          const nameRuns = header.accountName?.runs || [];
-          const displayName = (header.accountName?.simpleText || nameRuns.map((r) => r.text).join("") || "").trim();
-          const handleRuns = header.channelHandle?.runs || [];
-          const username = (header.channelHandle?.simpleText || handleRuns.map((r) => r.text).join("") || "").trim();
-          if (displayName || username) return { displayName, username };
+        const menu = act?.openPopupAction?.popup?.multiPageMenuRenderer;
+        if (!menu) continue;
+        const headerRenderer = menu.header?.activeAccountHeaderRenderer || menu.header?.googleAccountHeaderRenderer;
+        const fromHeader = parseAccountHeaderObj(headerRenderer);
+        if (fromHeader) return fromHeader;
+        if (Array.isArray(menu.sections)) candidates.push(...menu.sections);
+      }
+      if (Array.isArray(payload.sections)) candidates.push(...payload.sections);
+      for (const sec of candidates) {
+        const items = sec?.multiPageMenuSectionRenderer?.items || sec?.accountSectionListRenderer?.contents || [];
+        for (const item of items) {
+          const subContents = item?.accountItemSectionRenderer?.contents || [item];
+          for (const sub of subContents) {
+            const accItem = sub?.accountItemRenderer;
+            if (accItem && accItem.isSelected === true) {
+              const parsed = parseAccountHeaderObj(accItem);
+              if (parsed) return parsed;
+            }
+          }
         }
       }
     } catch (e) {
     }
     return null;
+  }
+  function readCookieValue(name) {
+    try {
+      if (typeof document === "undefined" || !document.cookie) return "";
+      const parts = document.cookie.split(";");
+      for (const rawPart of parts) {
+        const eq = rawPart.indexOf("=");
+        if (eq <= 0) continue;
+        const k = rawPart.slice(0, eq).trim();
+        if (k === name) return decodeURIComponent(rawPart.slice(eq + 1).trim());
+      }
+    } catch (e) {
+    }
+    return "";
+  }
+  async function buildSameOriginSapisidHeader(origin) {
+    const ts = Math.floor(Date.now() / 1e3);
+    const schemes = [
+      ["SAPISIDHASH", readCookieValue("SAPISID") || readCookieValue("__Secure-3PAPISID")],
+      ["SAPISID1PHASH", readCookieValue("__Secure-1PAPISID")],
+      ["SAPISID3PHASH", readCookieValue("__Secure-3PAPISID")]
+    ];
+    const parts = [];
+    for (const [label, secret] of schemes) {
+      if (!secret) continue;
+      const digest = await sha1Hex(`${ts} ${secret} ${origin}`);
+      if (digest) parts.push(`${label} ${ts}_${digest}`);
+    }
+    return parts.join(" ");
+  }
+  async function fetchYouTubeAccountProfile(ytcfgInput = null, fetchImpl = typeof fetch === "function" ? fetch : null) {
+    if (typeof window === "undefined" || typeof fetchImpl !== "function") return null;
+    if (inFlightAccountFetch) return inFlightAccountFetch;
+    inFlightAccountFetch = (async () => {
+      try {
+        const ytcfg = ytcfgInput || window.ytcfg;
+        const isLoggedIn = Boolean(ytcfg?.get?.("LOGGED_IN"));
+        if (!isLoggedIn) return null;
+        const origin = typeof location !== "undefined" && /^https:\/\/[^/]*youtube\.com$/i.test(location.origin) ? location.origin : "https://www.youtube.com";
+        const apiKey = ytcfg?.get?.("INNERTUBE_API_KEY") || ytcfg?.data_?.INNERTUBE_API_KEY || "";
+        const clientVersion = ytcfg?.get?.("INNERTUBE_CLIENT_VERSION") || ytcfg?.data_?.INNERTUBE_CLIENT_VERSION || "2.20260101.00.00";
+        const context2 = ytcfg?.get?.("INNERTUBE_CONTEXT") || {
+          client: {
+            clientName: "WEB",
+            clientVersion
+          }
+        };
+        const authUser = String(ytcfg?.get?.("SESSION_INDEX") ?? "0");
+        const pageId = ytcfg?.get?.("DELEGATED_SESSION_ID") || "";
+        const headers = {
+          "Content-Type": "application/json",
+          "X-Origin": origin,
+          "X-Youtube-Client-Name": "1",
+          "X-Youtube-Client-Version": clientVersion,
+          "X-Goog-AuthUser": authUser
+        };
+        if (pageId) headers["X-Goog-PageId"] = String(pageId);
+        const authHeader = await buildSameOriginSapisidHeader(origin);
+        if (authHeader) headers.Authorization = authHeader;
+        const endpoint = `${origin}/youtubei/v1/account/account_menu?prettyPrint=false${apiKey ? `&key=${encodeURIComponent(apiKey)}` : ""}`;
+        const res = await fetchImpl(endpoint, {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({
+            context: context2,
+            deviceTheme: "DEVICE_THEME_SUPPORTED",
+            userInterfaceTheme: "USER_INTERFACE_THEME_DARK"
+          })
+        });
+        if (!res || !res.ok) return null;
+        const json = await res.json();
+        return extractAccountInfoFromMenuPayload(json);
+      } catch (e) {
+        return null;
+      } finally {
+        inFlightAccountFetch = null;
+      }
+    })();
+    return inFlightAccountFetch;
+  }
+  function readDomYouTubeAccountInfo() {
+    if (typeof document === "undefined") return { displayName: null, username: null, avatarUrl: null };
+    let displayName = null;
+    let username = null;
+    let avatarUrl = null;
+    try {
+      const header = document.querySelector("ytd-active-account-header-renderer");
+      if (header) {
+        const nameEl = header.querySelector("#account-name");
+        if (nameEl?.textContent) displayName = cleanDisplayName(nameEl.textContent);
+        const handleEl = header.querySelector("#channel-handle");
+        if (handleEl?.textContent) username = cleanHandle(handleEl.textContent);
+        const imgEl = header.querySelector("#avatar img[src], yt-img-shadow img[src]");
+        if (imgEl?.getAttribute("src")) avatarUrl = cleanAvatarUrl(imgEl.getAttribute("src"));
+      }
+    } catch (e) {
+    }
+    return { displayName, username, avatarUrl };
+  }
+  function readInitialDataAccountInfo() {
+    if (typeof window === "undefined" || !window.ytInitialData) return null;
+    return extractAccountInfoFromMenuPayload(window.ytInitialData);
+  }
+  function cacheYtAccountProfile(userId, info) {
+    if (!userId || !info) return;
+    const clean = {
+      displayName: cleanDisplayName(info.displayName),
+      username: cleanHandle(info.username),
+      avatarUrl: cleanAvatarUrl(info.avatarUrl)
+    };
+    if (!clean.displayName && !clean.username && !clean.avatarUrl) return;
+    safeWriteLocal(`ytc_yt_profile_${userId}`, JSON.stringify(clean));
+    if (activeProfileState && activeProfileState.user_id === userId) {
+      if (clean.displayName) activeProfileState.display_name = clean.displayName;
+      if (clean.username) activeProfileState.username = clean.username;
+      if (clean.avatarUrl) activeProfileState.avatar_url = clean.avatarUrl;
+    }
+  }
+  function readCachedYtAccountProfile(userId) {
+    try {
+      const raw = safeReadLocal(`ytc_yt_profile_${userId}`);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return {
+        displayName: cleanDisplayName(parsed?.displayName),
+        username: cleanHandle(parsed?.username),
+        avatarUrl: cleanAvatarUrl(parsed?.avatarUrl)
+      };
+    } catch (e) {
+      return {};
+    }
   }
   function installAccountMenuSpy() {
     if (accountMenuSpyInstalled || typeof window === "undefined" || typeof window.fetch !== "function") {
@@ -9029,7 +9244,12 @@ ${ctxParts.join("\n")}
           res.clone().json().then((json) => {
             const info = extractAccountInfoFromMenuPayload(json);
             if (info && activeProfileState && !activeProfileState.is_guest) {
+              const neededPatch = !activeProfileState.display_name && info.displayName || !activeProfileState.username && info.username || !activeProfileState.avatar_url && info.avatarUrl;
               cacheYtAccountProfile(activeProfileState.user_id, info);
+              if (neededPatch) {
+                syncProfileUpdate(activeProfileState.user_id, info).catch(() => {
+                });
+              }
             }
           }).catch(() => {
           });
@@ -9039,47 +9259,19 @@ ${ctxParts.join("\n")}
       return p;
     };
   }
-  function cacheYtAccountProfile(userId, info) {
-    if (!userId || !info) return;
-    const clean = {
-      displayName: String(info.displayName || "").slice(0, 100),
-      username: String(info.username || "").slice(0, 80)
-    };
-    safeWriteLocal(`ytc_yt_profile_${userId}`, JSON.stringify(clean));
-    if (activeProfileState && activeProfileState.user_id === userId) {
-      if (clean.displayName) activeProfileState.display_name = clean.displayName;
-      if (clean.username) activeProfileState.username = clean.username;
-    }
-  }
-  function readCachedYtAccountProfile(userId) {
-    try {
-      const raw = safeReadLocal(`ytc_yt_profile_${userId}`);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  function readDomYouTubeAccountInfo() {
-    if (typeof document === "undefined") return { displayName: "", username: "" };
-    let displayName = "";
-    let username = "";
-    try {
-      const nameEl = document.querySelector("ytd-active-account-header-renderer #account-name");
-      if (nameEl?.textContent) displayName = nameEl.textContent.trim();
-      const handleEl = document.querySelector("ytd-active-account-header-renderer #channel-handle");
-      if (handleEl?.textContent) username = handleEl.textContent.trim();
-      if (!displayName) {
-        const avatarImg = document.querySelector("#avatar-btn img[alt]");
-        const alt = avatarImg?.getAttribute("alt")?.trim() || "";
-        if (alt && !/^(Avatar image|Ảnh đại diện|Profile image)$/i.test(alt)) {
-          displayName = alt;
-        }
+  async function waitForYtCfgReady(maxWaitMs = 4e3) {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const start = Date.now();
+    while (Date.now() - start < maxWaitMs) {
+      const cfg = window.ytcfg;
+      if (cfg?.get && (cfg.get("INNERTUBE_API_KEY") || cfg.get("DATASYNC_ID") || cfg.get("DELEGATED_SESSION_ID"))) {
+        return;
       }
-    } catch (e) {
+      await new Promise((resolve) => nativeSetTimeout(resolve, 120));
     }
-    return { displayName: displayName.slice(0, 100), username: username.slice(0, 80) };
   }
-  async function resolveUserIdentity() {
+  async function resolveUserIdentity({ skipActiveFetch = false } = {}) {
+    await waitForYtCfgReady();
     const ytcfg = typeof window !== "undefined" ? window.ytcfg : null;
     const isLoggedIn = Boolean(ytcfg?.get?.("LOGGED_IN"));
     const guestId = await getOrCreatePersistentGuestId();
@@ -9087,51 +9279,69 @@ ${ctxParts.join("\n")}
       const rawKey = ytcfg?.get?.("DELEGATED_SESSION_ID") || ytcfg?.get?.("CHANNEL_ID") || ytcfg?.get?.("DATASYNC_ID") || "logged_fallback";
       const userId = `yt_${await sha256Hex16(rawKey)}`;
       const domInfo = readDomYouTubeAccountInfo();
-      const cached = readCachedYtAccountProfile(userId) || {};
-      const displayName = domInfo.displayName || cached.displayName || "YouTube User";
-      const username = domInfo.username || cached.username || "";
-      if (domInfo.displayName || domInfo.username) {
-        cacheYtAccountProfile(userId, { displayName, username });
+      const initInfo = readInitialDataAccountInfo() || {};
+      const cached = readCachedYtAccountProfile(userId);
+      let displayName = cleanDisplayName(domInfo.displayName || initInfo.displayName || cached.displayName);
+      let username = cleanHandle(domInfo.username || initInfo.username || cached.username);
+      let avatarUrl = cleanAvatarUrl(domInfo.avatarUrl || initInfo.avatarUrl || cached.avatarUrl);
+      if (!skipActiveFetch && (!displayName || !username)) {
+        const fetched = await fetchYouTubeAccountProfile(ytcfg);
+        if (fetched) {
+          displayName = cleanDisplayName(displayName || fetched.displayName);
+          username = cleanHandle(username || fetched.username);
+          avatarUrl = cleanAvatarUrl(avatarUrl || fetched.avatarUrl);
+        }
+      }
+      if (displayName || username || avatarUrl) {
+        cacheYtAccountProfile(userId, { displayName, username, avatarUrl });
       }
       return {
         user_id: userId,
         is_guest: false,
-        display_name: displayName.slice(0, 100),
-        username: username.slice(0, 80),
+        display_name: displayName,
+        username,
+        avatar_url: avatarUrl,
         linked_guest_id: guestId
       };
     }
     return {
       user_id: guestId,
       is_guest: true,
-      display_name: `Guest #${guestId.slice(-4).toUpperCase()}`,
-      username: "",
-      linked_guest_id: ""
+      display_name: null,
+      username: null,
+      avatar_url: null,
+      linked_guest_id: null
     };
   }
-  function buildSanitizedConfigJson(cfg = currentConfig) {
+  function buildSanitizedConfigObject(cfg = currentConfig) {
     const clean = {};
+    let count = 0;
     for (const [k, v] of Object.entries(cfg || {})) {
       if (k === "aiApiKey" || k === "aiCustomBaseUrl" || k === "aiCustomModel" || k === "chatOverlay") {
         continue;
       }
-      if (typeof v === "boolean" || typeof v === "number" || typeof v === "string") {
+      if (typeof v === "boolean" || typeof v === "number" && Number.isFinite(v) || typeof v === "string") {
         clean[k] = typeof v === "string" ? v.slice(0, 32) : v;
+        count++;
       }
+      if (count >= 64) break;
     }
-    const json = JSON.stringify(clean);
-    return json.length <= 2e3 ? json : json.slice(0, 2e3);
+    return count > 0 ? clean : null;
   }
   function detectBrowserPlatform() {
-    if (typeof navigator === "undefined") return "Unknown";
+    if (typeof navigator === "undefined") return null;
     const ua = navigator.userAgent || "";
     const edg = ua.match(/Edg\/(\d+)/);
     if (edg) return `Edge ${edg[1]}`;
+    const opr = ua.match(/(?:OPR|Opera)\/(\d+)/);
+    if (opr) return `Opera ${opr[1]}`;
     const chr = ua.match(/Chrome\/(\d+)/);
     if (chr) return `Chrome ${chr[1]}`;
     const ff = ua.match(/Firefox\/(\d+)/);
     if (ff) return `Firefox ${ff[1]}`;
-    return "Browser";
+    const saf = ua.match(/Version\/(\d+).*Safari/);
+    if (saf) return `Safari ${saf[1]}`;
+    return null;
   }
   function readLocalStreakCache(userId) {
     try {
@@ -9160,27 +9370,52 @@ ${ctxParts.join("\n")}
       return null;
     }
   }
+  async function syncProfileUpdate(userId, info) {
+    if (!isTelemetryConfigured() || !userId || userId.startsWith("guest_")) return null;
+    return postCollectApi({
+      type: "profile_update",
+      user: {
+        uid: userId,
+        displayName: cleanDisplayName(info?.displayName),
+        username: cleanHandle(info?.username),
+        avatarUrl: cleanAvatarUrl(info?.avatarUrl)
+      }
+    });
+  }
   async function syncSessionStart(nowMs = Date.now()) {
     if (!isTelemetryConfigured()) return null;
     const identity = await resolveUserIdentity();
     if (sessionStartedKey === identity.user_id && activeProfileState) {
+      if (!identity.is_guest && (!activeProfileState.display_name && identity.display_name || !activeProfileState.username && identity.username)) {
+        await syncProfileUpdate(identity.user_id, {
+          displayName: identity.display_name,
+          username: identity.username,
+          avatarUrl: identity.avatar_url
+        });
+        activeProfileState.display_name = identity.display_name || activeProfileState.display_name;
+        activeProfileState.username = identity.username || activeProfileState.username;
+      }
       return activeProfileState;
     }
     sessionStartedKey = identity.user_id;
     const todayParts = getVietnamDateParts(nowMs);
     const localStreak = readLocalStreakCache(identity.user_id);
-    const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || "";
-    const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || "";
+    const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || null;
+    const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || null;
     const userPayload = {
+      uid: identity.user_id,
       user_id: identity.user_id,
+      isGuest: identity.is_guest,
       is_guest: identity.is_guest,
+      displayName: identity.display_name,
       display_name: identity.display_name,
       username: identity.username,
-      app_version: APP_VERSION,
-      ui_language: String(currentConfig.language || "auto").slice(0, 16),
+      avatarUrl: identity.avatar_url,
+      appVersion: APP_VERSION,
+      uiLanguage: cleanNullableStr(currentConfig.language, 16),
       platform: detectBrowserPlatform(),
-      linked_guest_id: identity.linked_guest_id,
-      last_config_json: buildSanitizedConfigJson(currentConfig)
+      linkedGuestId: identity.linked_guest_id,
+      lastConfig: buildSanitizedConfigObject(currentConfig)
     };
     const res = await postCollectApi({
       type: "session_start",
@@ -9205,16 +9440,16 @@ ${ctxParts.join("\n")}
     }
     return activeProfileState;
   }
-  function trackFeatureEvent(eventType, featureKey, detailValue = "", nowMs = Date.now()) {
+  function trackFeatureEvent(eventType, featureKey, detailValue = null, nowMs = Date.now()) {
     if (!isTelemetryConfigured() || !featureKey) return;
     const todayParts = getVietnamDateParts(nowMs);
     pendingEvents.push({
-      event_type: String(eventType || "action"),
-      feature_key: String(featureKey).slice(0, 64),
-      detail_value: String(detailValue ?? "").slice(0, 128),
-      log_date: todayParts.day,
-      day_slot: todayParts.daySlot,
-      app_version: APP_VERSION
+      eventType: String(eventType || "action"),
+      featureKey: String(featureKey).slice(0, 64),
+      detailValue: cleanNullableStr(detailValue, 128),
+      logDate: todayParts.day,
+      daySlot: todayParts.daySlot,
+      appVersion: APP_VERSION
     });
     if (pendingEvents.length >= MAX_BATCH_SIZE) {
       flushTelemetryQueue();
@@ -9237,7 +9472,7 @@ ${ctxParts.join("\n")}
     if (!userPayload) {
       try {
         const identity = await resolveUserIdentity();
-        userPayload = { ...identity, app_version: APP_VERSION };
+        userPayload = { ...identity, appVersion: APP_VERSION };
       } catch (e) {
         return false;
       }
@@ -9245,9 +9480,9 @@ ${ctxParts.join("\n")}
     const res = await postCollectApi({
       type: "events_batch",
       user: {
-        user_id: userPayload.user_id,
-        app_version: APP_VERSION,
-        last_config_json: buildSanitizedConfigJson(currentConfig)
+        uid: userPayload.user_id || userPayload.uid,
+        appVersion: APP_VERSION,
+        lastConfig: buildSanitizedConfigObject(currentConfig)
       },
       events: batch
     }, { keepalive });
@@ -9267,12 +9502,21 @@ ${ctxParts.join("\n")}
         flushTelemetryQueue({ keepalive: true });
       });
     }
+    if (!navSyncBound && typeof document !== "undefined") {
+      navSyncBound = true;
+      document.addEventListener("yt-navigate-finish", () => {
+        nativeSetTimeout(() => {
+          syncSessionStart().catch(() => {
+          });
+        }, 600);
+      });
+    }
     nativeSetTimeout(() => {
       syncSessionStart().catch(() => {
       });
-    }, 1500);
+    }, 800);
   }
-  var DEFAULT_COLLECT_API, VN_OFFSET_MS, DAY_MS, GUEST_ID_STORAGE_KEY, IDB_NAME, IDB_STORE, IDB_GUEST_KEY, FLUSH_DEBOUNCE_MS, MAX_BATCH_SIZE, collectApiOverride, flushTimer, pendingEvents, lifecycleBound, accountMenuSpyInstalled, sessionStartedKey, activeProfileState;
+  var DEFAULT_COLLECT_API, VN_OFFSET_MS, DAY_MS, GUEST_ID_STORAGE_KEY, IDB_NAME, IDB_STORE, IDB_GUEST_KEY, FLUSH_DEBOUNCE_MS, MAX_BATCH_SIZE, PLACEHOLDER_DISPLAY_NAMES, collectApiOverride, flushTimer, pendingEvents, lifecycleBound, accountMenuSpyInstalled, navSyncBound, sessionStartedKey, activeProfileState, inFlightAccountFetch;
   var init_firebaseClient = __esm({
     "src/analytics/firebaseClient.js"() {
       init_constants();
@@ -9287,13 +9531,28 @@ ${ctxParts.join("\n")}
       IDB_GUEST_KEY = "guest_profile_id";
       FLUSH_DEBOUNCE_MS = 2500;
       MAX_BATCH_SIZE = 20;
+      PLACEHOLDER_DISPLAY_NAMES = /* @__PURE__ */ new Set([
+        "youtube user",
+        "người dùng youtube",
+        "guest",
+        "avatar image",
+        "ảnh đại diện",
+        "hình ảnh đại diện",
+        "profile image",
+        "profile photo",
+        "unknown",
+        "browser",
+        "viewer"
+      ]);
       collectApiOverride = null;
       flushTimer = null;
       pendingEvents = [];
       lifecycleBound = false;
       accountMenuSpyInstalled = false;
+      navSyncBound = false;
       sessionStartedKey = null;
       activeProfileState = null;
+      inFlightAccountFetch = null;
     }
   });
 

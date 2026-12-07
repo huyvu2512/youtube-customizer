@@ -1,13 +1,14 @@
 {
   "name": "youtube-customizer-web",
-  "version": "3.9.87",
+  "version": "3.9.88",
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node scripts/dev.js",
     "build": "node scripts/build.js",
     "dev": "node scripts/dev.js"
   },
-  "devDependencies": {
+  "dependencies": {
     "esbuild": "^0.28.2"
   }
 }

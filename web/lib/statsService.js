@@ -2,50 +2,55 @@
 // SHARED FIRESTORE TELEMETRY AGGREGATOR FOR WEB /API ENDPOINTS
 // ==========================================================================
 import {
-    getVnDateMeta,
+    getVietnamDateMeta,
     resolveEnvFirebaseConfig,
     fetchDoc,
     queryDocs
-} from './firestoreRest.js';
+} from './db.js';
+import { extractUserData, maskUserAlias, cleanNullableString } from './userHelper.js';
+import { getLastActivityWriteMs } from './activityTracker.js';
+import { getLastTelemetryWriteMs } from './collectService.js';
 
-export { getVnDateMeta, resolveEnvFirebaseConfig };
+export { getVietnamDateMeta, resolveEnvFirebaseConfig, maskUserAlias };
 
-export function maskUserAlias(userId) {
-    const id = String(userId || '');
-    if (id.startsWith('yt_')) return `YT-${id.slice(3, 7).toUpperCase()}`;
-    if (id.startsWith('guest_')) return `Guest-${id.slice(-4).toUpperCase()}`;
-    return 'Viewer';
-}
-
-export function sanitizeLeaderboardEntry(doc, rank) {
-    const isGuest = Boolean(doc.is_guest);
+export function sanitizeLeaderboardEntry(rawDoc, rank) {
+    const u = extractUserData(rawDoc, rawDoc._id);
     return {
         rank,
-        alias: maskUserAlias(doc.user_id || doc._id),
-        display_name: doc.display_name || (isGuest ? 'Guest' : 'YouTube User'),
-        username: doc.username || '',
-        is_guest: isGuest,
-        current_streak: Number(doc.current_streak) || 1,
-        best_streak: Number(doc.best_streak) || 1,
-        total_sessions: Number(doc.total_sessions) || 1,
-        total_toggles: Number(doc.total_toggles) || 0,
-        app_version: doc.app_version || '',
-        platform: doc.platform || '',
-        last_active_date: doc.last_active_date || ''
+        alias: maskUserAlias(u.uid || rawDoc._id),
+        display_name: u.displayName,
+        username: u.username,
+        avatar_url: u.avatarUrl,
+        is_guest: u.isGuest,
+        current_streak: u.currentStreak,
+        best_streak: u.bestStreak,
+        total_sessions: u.totalSessions,
+        total_toggles: u.totalToggles,
+        app_version: u.appVersion,
+        platform: u.platform,
+        last_active_date: u.lastActiveDate
     };
 }
 
 export function sanitizeFeatureLogEntry(doc) {
+    const uid = doc.uid || doc.user_id || '';
+    const logDate = cleanNullableString(doc.logDate ?? doc.log_date, 16);
+    const eventType = cleanNullableString(doc.eventType ?? doc.event_type, 24) || 'action';
+    const featureKey = cleanNullableString(doc.featureKey ?? doc.feature_key, 64) || '';
+    const detailValue = cleanNullableString(doc.detailValue ?? doc.detail_value, 128);
+    const appVersion = cleanNullableString(doc.appVersion ?? doc.app_version, 24);
+    const createdAt = cleanNullableString(doc.createdAt ?? doc.created_at, 40);
+
     return {
         id: doc._id || '',
-        user_alias: maskUserAlias(doc.user_id),
-        log_date: doc.log_date || '',
-        day_slot: Number(doc.day_slot) || 0,
-        event_type: doc.event_type || 'action',
-        feature_key: doc.feature_key || '',
-        detail_value: doc.detail_value || '',
-        app_version: doc.app_version || '',
-        created_at: doc.created_at || ''
+        user_alias: maskUserAlias(uid),
+        log_date: logDate,
+        day_slot: Number(doc.daySlot ?? doc.day_slot) || 0,
+        event_type: eventType,
+        feature_key: featureKey,
+        detail_value: detailValue,
+        app_version: appVersion,
+        created_at: createdAt
     };
 }
 
@@ -55,25 +60,26 @@ export function aggregateLogInsights(rawLogs, topUsers) {
     const platformMap = new Map();
 
     for (const log of rawLogs) {
-        const key = String(log.feature_key || '').trim();
+        const key = String(log.featureKey ?? log.feature_key ?? '').trim();
+        const evType = log.eventType ?? log.event_type;
         if (key && key !== 'youtube_session') {
             if (!featureMap.has(key)) {
                 featureMap.set(key, { feature_key: key, toggle_on: 0, toggle_off: 0, actions: 0, total: 0 });
             }
             const entry = featureMap.get(key);
-            if (log.event_type === 'toggle_on') entry.toggle_on++;
-            else if (log.event_type === 'toggle_off') entry.toggle_off++;
+            if (evType === 'toggle_on') entry.toggle_on++;
+            else if (evType === 'toggle_off') entry.toggle_off++;
             else entry.actions++;
             entry.total++;
         }
-        const ver = String(log.app_version || '').trim();
+        const ver = cleanNullableString(log.appVersion ?? log.app_version, 24);
         if (ver) versionMap.set(ver, (versionMap.get(ver) || 0) + 1);
     }
 
     for (const u of topUsers) {
-        const plat = String(u.platform || '').trim();
+        const plat = cleanNullableString(u.platform, 64);
         if (plat) platformMap.set(plat, (platformMap.get(plat) || 0) + 1);
-        const ver = String(u.app_version || '').trim();
+        const ver = cleanNullableString(u.appVersion ?? u.app_version, 24);
         if (ver && !versionMap.has(ver)) versionMap.set(ver, 1);
     }
 
@@ -87,31 +93,46 @@ export function aggregateLogInsights(rawLogs, topUsers) {
 export async function getLeaderboardData(cfgInput = null, { limit = 5, fetchImpl = fetch } = {}) {
     const cfg = resolveEnvFirebaseConfig(cfgInput);
     const cappedLimit = Math.max(1, Math.min(10, Number(limit) || 5));
-    const docs = await queryDocs(cfg, {
+
+    // Simple collection scan avoids composite index dependency for Nested Maps
+    const rawDocs = await queryDocs(cfg, {
         from: [{ collectionId: 'users' }],
-        where: {
-            fieldFilter: {
-                field: { fieldPath: 'hide_on_leaderboard' },
-                op: 'EQUAL',
-                value: { booleanValue: false }
-            }
-        },
-        orderBy: [
-            { field: { fieldPath: 'current_streak' }, direction: 'DESCENDING' },
-            { field: { fieldPath: 'best_streak' }, direction: 'DESCENDING' }
-        ],
-        limit: cappedLimit
+        limit: 200
     }, fetchImpl);
+
+    const normalized = rawDocs
+        .map(d => extractUserData(d, d._id))
+        .filter(u => !u.hideOnLeaderboard)
+        .sort((a, b) => {
+            if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
+            if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
+            return b.totalSessions - a.totalSessions;
+        })
+        .slice(0, cappedLimit);
 
     return {
         configured: true,
-        items: docs.map((d, idx) => sanitizeLeaderboardEntry(d, idx + 1))
+        items: normalized.map((u, idx) => ({
+            rank: idx + 1,
+            alias: maskUserAlias(u.uid),
+            display_name: u.displayName,
+            username: u.username,
+            avatar_url: u.avatarUrl,
+            is_guest: u.isGuest,
+            current_streak: u.currentStreak,
+            best_streak: u.bestStreak,
+            total_sessions: u.totalSessions,
+            total_toggles: u.totalToggles,
+            app_version: u.appVersion,
+            platform: u.platform,
+            last_active_date: u.lastActiveDate
+        }))
     };
 }
 
 export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetchImpl = fetch } = {}) {
     const cfg = resolveEnvFirebaseConfig(cfgInput);
-    const meta = getVnDateMeta(nowMs);
+    const meta = getVietnamDateMeta(nowMs);
 
     const [todayDoc, dailyDocs, monthlyDocs] = await Promise.all([
         fetchDoc(cfg, 'traffic_daily', meta.day, fetchImpl),
@@ -135,16 +156,17 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
     let yearlyEvents = 0;
     let peakMonthDau = 0;
     for (const m of yearMonths) {
-        yearlySessions += Number(m.total_sessions) || 0;
-        yearlyEvents += Number(m.total_events) || 0;
-        if ((Number(m.peak_dau) || 0) > peakMonthDau) peakMonthDau = Number(m.peak_dau) || 0;
+        yearlySessions += Number(m.totalSessions ?? m.total_sessions) || 0;
+        yearlyEvents += Number(m.totalEvents ?? m.total_events) || 0;
+        const pDau = Number(m.peakDau ?? m.peak_dau) || 0;
+        if (pDau > peakMonthDau) peakMonthDau = pDau;
     }
 
     const currentMonthDailies = dailyDocs.filter(d => d.month === meta.month);
     let sumMonthDau = 0;
     let maxMonthDau = 0;
     for (const d of currentMonthDailies) {
-        const val = Number(d.active_users) || 0;
+        const val = Number(d.activeUsers ?? d.active_users) || 0;
         sumMonthDau += val;
         if (val > maxMonthDau) maxMonthDau = val;
     }
@@ -153,19 +175,21 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
         configured: true,
         today: {
             day: meta.day,
-            active_users: Number(todayDoc?.active_users) || 0,
-            guest_users: Number(todayDoc?.guest_users) || 0,
-            logged_users: Number(todayDoc?.logged_users) || 0,
+            active_users: Number(todayDoc?.activeUsers ?? todayDoc?.active_users) || 0,
+            guest_users: Number(todayDoc?.guestUsers ?? todayDoc?.guest_users) || 0,
+            logged_users: Number(todayDoc?.loggedUsers ?? todayDoc?.logged_users) || 0,
             sessions: Number(todayDoc?.sessions) || 0,
-            events_count: Number(todayDoc?.events_count) || 0
+            events_count: Number(todayDoc?.eventsCount ?? todayDoc?.events_count) || 0
         },
         month: {
             month: meta.month,
             mau: Number(currentMonthDoc?.mau) || 0,
-            avg_dau: currentMonthDailies.length > 0 ? Math.round(sumMonthDau / currentMonthDailies.length) : (Number(currentMonthDoc?.avg_dau) || 0),
-            peak_dau: Math.max(maxMonthDau, Number(currentMonthDoc?.peak_dau) || 0),
-            total_sessions: Number(currentMonthDoc?.total_sessions) || 0,
-            total_events: Number(currentMonthDoc?.total_events) || 0,
+            avg_dau: currentMonthDailies.length > 0
+                ? Math.round(sumMonthDau / currentMonthDailies.length)
+                : (Number(currentMonthDoc?.avgDau ?? currentMonthDoc?.avg_dau) || 0),
+            peak_dau: Math.max(maxMonthDau, Number(currentMonthDoc?.peakDau ?? currentMonthDoc?.peak_dau) || 0),
+            total_sessions: Number(currentMonthDoc?.totalSessions ?? currentMonthDoc?.total_sessions) || 0,
+            total_events: Number(currentMonthDoc?.totalEvents ?? currentMonthDoc?.total_events) || 0,
             finalized: Boolean(currentMonthDoc?.finalized)
         },
         year: {
@@ -178,20 +202,20 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
         daily: dailyDocs.map(d => ({
             day: d.day,
             month: d.month,
-            active_users: Number(d.active_users) || 0,
-            guest_users: Number(d.guest_users) || 0,
-            logged_users: Number(d.logged_users) || 0,
+            active_users: Number(d.activeUsers ?? d.active_users) || 0,
+            guest_users: Number(d.guestUsers ?? d.guest_users) || 0,
+            logged_users: Number(d.loggedUsers ?? d.logged_users) || 0,
             sessions: Number(d.sessions) || 0,
-            events_count: Number(d.events_count) || 0
+            events_count: Number(d.eventsCount ?? d.events_count) || 0
         })),
         monthly: sortedMonthly.map(m => ({
             month: m.month,
             year: Number(m.year) || 2026,
             mau: Number(m.mau) || 0,
-            avg_dau: Number(m.avg_dau) || 0,
-            peak_dau: Number(m.peak_dau) || 0,
-            total_sessions: Number(m.total_sessions) || 0,
-            total_events: Number(m.total_events) || 0,
+            avg_dau: Number(m.avgDau ?? m.avg_dau) || 0,
+            peak_dau: Number(m.peakDau ?? m.peak_dau) || 0,
+            total_sessions: Number(m.totalSessions ?? m.total_sessions) || 0,
+            total_events: Number(m.totalEvents ?? m.total_events) || 0,
             finalized: Boolean(m.finalized)
         }))
     };
@@ -201,12 +225,17 @@ export async function getRecentLogsData(cfgInput = null, { limit = 60, eventType
     const cfg = resolveEnvFirebaseConfig(cfgInput);
     const rawDocs = await queryDocs(cfg, {
         from: [{ collectionId: 'feature_logs' }],
-        orderBy: [{ field: { fieldPath: 'log_date' }, direction: 'DESCENDING' }],
         limit: 200
     }, fetchImpl);
 
-    const sorted = rawDocs.slice().sort((a, b) => String(b.created_at || b.log_date).localeCompare(String(a.created_at || a.log_date)));
-    const filtered = eventType && eventType !== 'all' ? sorted.filter(d => d.event_type === eventType) : sorted;
+    const sorted = rawDocs.slice().sort((a, b) => {
+        const ta = String(a.createdAt || a.created_at || a.logDate || a.log_date || '');
+        const tb = String(b.createdAt || b.created_at || b.logDate || b.log_date || '');
+        return tb.localeCompare(ta);
+    });
+    const filtered = eventType && eventType !== 'all'
+        ? sorted.filter(d => (d.eventType ?? d.event_type) === eventType)
+        : sorted;
     const capped = Math.max(1, Math.min(100, Number(limit) || 60));
 
     return {
@@ -217,9 +246,23 @@ export async function getRecentLogsData(cfgInput = null, { limit = 60, eventType
     };
 }
 
-export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now(), fetchImpl = fetch } = {}) {
+let cachedSnapshot = null;
+let lastSnapshotAtMs = 0;
+const STATS_CACHE_MS = 30 * 1000;
+
+export function clearStatsCacheForTest() {
+    cachedSnapshot = null;
+    lastSnapshotAtMs = 0;
+}
+
+export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now(), fetchImpl = fetch, forceRefresh = false } = {}) {
+    const staleByWrite = Math.max(getLastActivityWriteMs(), getLastTelemetryWriteMs()) > lastSnapshotAtMs;
+    if (!forceRefresh && cachedSnapshot && !staleByWrite && (nowMs - lastSnapshotAtMs < STATS_CACHE_MS)) {
+        return { ...cachedSnapshot, cached: true };
+    }
+
     const cfg = resolveEnvFirebaseConfig(cfgInput);
-    const meta = getVnDateMeta(nowMs);
+    const meta = getVietnamDateMeta(nowMs);
 
     const [traffic, lbRes, logsRes] = await Promise.all([
         getTrafficData(cfg, { nowMs, fetchImpl }),
@@ -227,8 +270,9 @@ export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now()
         getRecentLogsData(cfg, { limit: 50, fetchImpl })
     ]);
 
-    return {
+    const snapshot = {
         ok: true,
+        cached: false,
         configured: true,
         generatedAt: new Date(nowMs).toISOString(),
         vnDate: meta.day,
@@ -237,4 +281,8 @@ export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now()
         insights: aggregateLogInsights(logsRes.rawDocs || [], lbRes.items || []),
         recentLogs: logsRes.items || []
     };
+
+    cachedSnapshot = snapshot;
+    lastSnapshotAtMs = nowMs;
+    return snapshot;
 }
