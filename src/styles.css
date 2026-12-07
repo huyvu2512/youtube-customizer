@@ -1371,15 +1371,15 @@ html:not([dark]) .ytc-sub-stop-btn {
 }
 .ytc-sub-overlay .ytc-sub-window {
     position: absolute !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: max-content !important;
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
     max-width: 92% !important;
     text-align: center !important;
     pointer-events: none !important;
     overflow: visible !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
     cursor: default !important;
 }
 .ytc-sub-overlay .ytc-sub-seg {
@@ -1387,10 +1387,10 @@ html:not([dark]) .ytc-sub-stop-btn {
 }
 @supports (container-type: size) {
     .ytc-sub-overlay .ytc-sub-seg {
-        font-size: calc(max(12px, min(3.6cqh, 2.025cqw)) * var(--ytc-sub-font-scale, 1)) !important;
+        font-size: calc(max(13px, min(3.6cqh, 2.6cqw)) * var(--ytc-sub-font-scale, 1)) !important;
     }
     .ytc-sub-overlay .ytc-sub-orig-line .ytc-sub-seg {
-        font-size: calc(max(10px, min(2.95cqh, 1.66cqw)) * var(--ytc-sub-font-scale, 1)) !important;
+        font-size: calc(max(11px, min(2.95cqh, 2.13cqw)) * var(--ytc-sub-font-scale, 1)) !important;
     }
 }
 .ytc-sub-overlay .ytc-sub-orig-line {

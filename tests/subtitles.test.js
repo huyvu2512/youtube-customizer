@@ -343,18 +343,31 @@ test('getChromiumMajorVersion, getLiveSpeechCapability, and getSubtitleCapabilit
     }
 });
 
-test('extractSpeechClauseToCommit segments non-stop live speech cleanly without cutting mid-word or dropping words', () => {
-    // Long uninterrupted stream (>= 10 words) holds back last partial word and advances exact offset
-    const stream1 = 'yo chat what is going on today we are playin';
-    const c1 = extractSpeechClauseToCommit(stream1, 0, { isFinal: false, elapsedMs: 1200 });
-    assert.equal(c1.text, 'yo chat what is going on today we are');
-    assert.equal(c1.previewText, 'playin');
+test('extractSpeechClauseToCommit keeps full 2-line sentence together and only rolls over when sentence completes or exceeds 2 lines', () => {
+    // Mid-sentence <= 22 words / 115 chars keeps full sentence intact without dropping early words
+    const stream1 = 'yo chat what is going on today we are playing Minecraft';
+    const c1 = extractSpeechClauseToCommit(stream1, 0, { isFinal: false });
+    assert.equal(c1.displayText, stream1);
+    assert.equal(c1.nextCommittedLen, 0);
 
-    // Subsequent final result continues seamlessly from nextCommittedLen with zero duplication
-    const stream2 = 'yo chat what is going on today we are playing Minecraft right now';
+    // Growing sentence completes cleanly on isFinal with entire sentence intact
+    const stream2 = 'yo chat what is going on today we are playing Minecraft with everyone right now';
     const c2 = extractSpeechClauseToCommit(stream2, c1.nextCommittedLen, { isFinal: true });
-    assert.equal(c2.text, 'playing Minecraft right now');
+    assert.equal(c2.displayText, stream2);
     assert.equal(c2.nextCommittedLen, stream2.length);
+    assert.equal(c2.isComplete, true);
+
+    // Punctuated first sentence followed by >= 3 words of next sentence transitions cleanly
+    const twoSentences = 'First sentence is done. Now the second sentence begins';
+    const c3 = extractSpeechClauseToCommit(twoSentences, 0, { isFinal: false });
+    assert.equal(c3.displayText, 'Now the second sentence begins');
+    assert.equal(c3.nextCommittedLen, 'First sentence is done.'.length);
+
+    // Continuous non-stop ramble exceeding 2 lines (~115 chars / 22 words) rolls forward cleanly
+    const longRamble = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo twentythree twentyfour';
+    const c4 = extractSpeechClauseToCommit(longRamble, 0, { isFinal: false });
+    assert.equal(c4.nextCommittedLen > 0, true);
+    assert.equal(c4.displayText.length > 0, true);
 });
 
 test('subtitle error state auto-resets back to idle after brief display timeout', async () => {

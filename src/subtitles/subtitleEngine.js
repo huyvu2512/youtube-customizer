@@ -76,6 +76,7 @@ let lastRenderedCueIdx = -1;
 let activeAbortController = null;
 let liveDomObserver = null;
 let liveDebounceTimer = null;
+let liveAutoHideTimer = null;
 let lastLiveRawText = '';
 
 let errorResetTimer = null;
@@ -1185,6 +1186,27 @@ function startPlaybackSyncLoop() {
     playbackTimer = nativeSetInterval(onSubtitlePlaybackTick, 100);
 }
 
+function clearLiveAutoHide() {
+    if (liveAutoHideTimer) {
+        nativeClearTimeout(liveAutoHideTimer);
+        liveAutoHideTimer = null;
+    }
+}
+
+function renderLiveCueWithAutoHide(origText, transText) {
+    renderCueInYouTubeStyle(origText, transText);
+    clearLiveAutoHide();
+    if (!transText && !origText) return;
+    const contentLen = String(transText || origText).length;
+    const hideDelayMs = Math.min(6000, Math.max(3500, 2200 + contentLen * 45));
+    liveAutoHideTimer = nativeSetTimeout(() => {
+        liveAutoHideTimer = null;
+        if (activeStatus === 'live') {
+            renderCueInYouTubeStyle('', '');
+        }
+    }, hideDelayMs);
+}
+
 // --------------------------------------------------------------------------
 // CHẾ ĐỘ PHỤ ĐỀ LIVE TRỰC TIẾP (KHI XEM LIVESTREAM ĐANG PHÁT CÓ CC)
 // --------------------------------------------------------------------------
@@ -1203,14 +1225,18 @@ function startLiveDomTranslation(targetLang) {
     const handleLiveCaptionChange = () => {
         const segs = Array.from(container.querySelectorAll('.caption-window:not(.ytc-sub-window) .ytp-caption-segment'));
         const rawText = cleanCaptionNoise(segs.map(s => (s.textContent || '').trim()).filter(Boolean).join(' '));
-        if (!rawText || rawText === lastLiveRawText) return;
+        if (!rawText) {
+            lastLiveRawText = '';
+            return;
+        }
+        if (rawText === lastLiveRawText) return;
         lastLiveRawText = rawText;
 
         const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
         const cacheKey = `${targetLang}:${aiTag}:${rawText}`;
         if (livePhraseCache.has(cacheKey)) {
             const trans = livePhraseCache.get(cacheKey);
-            renderCueInYouTubeStyle(rawText, trans);
+            renderLiveCueWithAutoHide(rawText, trans);
             return;
         }
 
@@ -1242,7 +1268,7 @@ function startLiveDomTranslation(targetLang) {
                     }
                     livePhraseCache.set(cacheKey, trans);
                     if (activeStatus === 'live') {
-                        renderCueInYouTubeStyle(rawText, trans);
+                        renderLiveCueWithAutoHide(rawText, trans);
                     }
                 }
             } catch (e) {}
@@ -1256,6 +1282,7 @@ function startLiveDomTranslation(targetLang) {
 }
 
 function stopLiveDomTranslation() {
+    clearLiveAutoHide();
     if (liveDomObserver) {
         liveDomObserver.disconnect();
         liveDomObserver = null;
@@ -1267,63 +1294,96 @@ function stopLiveDomTranslation() {
     lastLiveRawText = '';
 }
 
-/** Tách cụm câu cần dịch ngay trong luồng SpeechRecognition (không đợi streamer nói liền 15s mới ngắt). */
+/**
+ * Giữ trọn vẹn cả câu (~tối đa 2 dòng: <= 22 từ / <= 115 ký tự) trong khi đang nghe SpeechRecognition;
+ * chỉ cuộn sang trang 2 dòng mới khi hết câu (isFinal / dấu ngắt câu) hoặc nói liên tục quá dài.
+ */
 export function extractSpeechClauseToCommit(transcript = '', committedLen = 0, {
     isFinal = false,
-    elapsedMs = 0,
-    minWords = 10,
-    maxWaitWords = 6,
-    maxWaitMs = 2000
+    maxWords = 22,
+    maxChars = 115
 } = {}) {
     const full = String(transcript || '');
-    const safeStart = Math.max(0, Math.min(full.length, Number(committedLen) || 0));
-    const tail = full.slice(safeStart);
-    const trimmed = tail.trim();
-    if (!trimmed) {
-        return { text: '', nextCommittedLen: safeStart, previewText: '' };
-    }
+    let safeStart = Math.max(0, Math.min(full.length, Number(committedLen) || 0));
 
-    if (isFinal) {
-        return { text: trimmed, nextCommittedLen: full.length, previewText: '' };
-    }
+    const findTokens = (str) => {
+        const list = [];
+        const wordRegex = /\S+/g;
+        let match;
+        while ((match = wordRegex.exec(str)) !== null) {
+            list.push({ word: match[0], index: match.index, end: match.index + match[0].length });
+        }
+        return list;
+    };
 
-    const tokens = [];
-    const wordRegex = /\S+/g;
-    let match;
-    while ((match = wordRegex.exec(tail)) !== null) {
-        tokens.push({ word: match[0], end: match.index + match[0].length });
-    }
-    if (tokens.length === 0) {
-        return { text: '', nextCommittedLen: safeStart, previewText: '' };
-    }
-
-    let cutTokenIdx = -1;
-    for (let i = 3; i < tokens.length; i++) {
-        if (/[.!?。！？]$/.test(tokens[i].word)) {
-            cutTokenIdx = i;
+    // Nếu câu trước trong cùng kết quả đã kết thúc bằng dấu ngắt câu và phía sau đã có >= 3 từ mới -> chuyển sang câu mới
+    while (!isFinal) {
+        const currentSlice = full.slice(safeStart);
+        const tokens = findTokens(currentSlice);
+        if (tokens.length === 0) break;
+        let sentenceBreakIdx = -1;
+        for (let i = 0; i < tokens.length - 3; i++) {
+            if (/[.!?。？！]$/.test(tokens[i].word)) {
+                sentenceBreakIdx = i;
+                break;
+            }
+        }
+        if (sentenceBreakIdx >= 0) {
+            safeStart += tokens[sentenceBreakIdx].end;
+        } else {
             break;
         }
     }
 
-    if (cutTokenIdx < 0) {
-        if (tokens.length >= minWords || (tokens.length >= maxWaitWords && elapsedMs >= maxWaitMs)) {
-            // Giữ lại từ cuối cùng đang phát âm dở để tránh cắt ngang từ khi người nói chưa dứt
-            cutTokenIdx = tokens.length - 2;
-        }
+    const tail = full.slice(safeStart);
+    const trimmed = tail.trim();
+    if (!trimmed) {
+        return { text: '', displayText: '', nextCommittedLen: safeStart, previewText: '', isComplete: false };
     }
 
-    if (cutTokenIdx >= 0) {
-        const cutEndInTail = tokens[cutTokenIdx].end;
-        const committedText = tail.slice(0, cutEndInTail).trim();
-        const nextLen = safeStart + cutEndInTail;
+    if (isFinal) {
         return {
-            text: committedText,
-            nextCommittedLen: nextLen,
-            previewText: full.slice(nextLen).trim()
+            text: trimmed,
+            displayText: trimmed,
+            nextCommittedLen: full.length,
+            previewText: '',
+            isComplete: true
         };
     }
 
-    return { text: '', nextCommittedLen: safeStart, previewText: trimmed };
+    const tokens = findTokens(tail);
+    if (tokens.length === 0) {
+        return { text: '', displayText: '', nextCommittedLen: safeStart, previewText: '', isComplete: false };
+    }
+
+    // Nếu câu hiện tại vẫn gói gọn trong ~2 dòng -> giữ NGUYÊN safeStart để không bao giờ mất đoạn đầu câu
+    if (tokens.length <= maxWords && trimmed.length <= maxChars) {
+        return {
+            text: trimmed,
+            displayText: trimmed,
+            nextCommittedLen: safeStart,
+            previewText: '',
+            isComplete: false
+        };
+    }
+
+    // Nói liên tục quá dài (> 2 dòng) mà chưa dừng/ngắt câu -> chốt trang 2 dòng vừa qua và cuộn trang mới mượt mà
+    let cutIdx = Math.min(tokens.length - 2, Math.max(8, maxWords - 3));
+    const firstTokenStart = tokens[0].index;
+    while (cutIdx > 6 && (tokens[cutIdx].end - firstTokenStart) > maxChars) {
+        cutIdx--;
+    }
+    const cutEndInTail = tokens[cutIdx].end;
+    const committedText = tail.slice(0, cutEndInTail).trim();
+    const nextLen = safeStart + cutEndInTail;
+    const nextPageText = full.slice(nextLen).trim();
+    return {
+        text: committedText,
+        displayText: nextPageText || committedText,
+        nextCommittedLen: nextLen,
+        previewText: nextPageText,
+        isComplete: false
+    };
 }
 
 function captureVideoAudioTrack(video) {
@@ -1376,6 +1436,7 @@ function captureVideoAudioTrack(video) {
 }
 
 export function stopLiveSpeechTranslation() {
+    clearLiveAutoHide();
     liveSpeechState.gen++;
     liveSpeechState.active = false;
     if (liveSpeechState.restartTimer) {
@@ -1466,70 +1527,89 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
     const liveVideoContext = extractVideoContextPack(getWatchPlayer());
     const recentTranslated = [];
     const speechTransCache = new Map();
-    let translateQueue = Promise.resolve();
-    let lastCommitAt = Date.now();
     let restartDelayMs = 180;
     let currentTrack = audioTrack;
-    let activeResultsRef = null;
     let committedLenByIdx = new Map();
+    let lastTranslatedSource = '';
+    let lastTranslateAt = 0;
+    let isTranslatingSpeech = false;
+    let pendingSpeechJob = null;
 
-    const enqueueClauseTranslation = (rawClause) => {
-        const cleaned = cleanCaptionNoise(rawClause);
-        if (!cleaned) return;
-        const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
-        const cacheKey = `${targetLang}:${aiTag}:${cleaned}`;
+    const runTranslationLoop = async () => {
+        if (isTranslatingSpeech) return;
+        isTranslatingSpeech = true;
+        try {
+            while (pendingSpeechJob && myGen === liveSpeechState.gen && liveSpeechState.active) {
+                const job = pendingSpeechJob;
+                pendingSpeechJob = null;
+                const cleaned = cleanCaptionNoise(job.text);
+                if (!cleaned || cleaned === lastTranslatedSource) continue;
+                lastTranslatedSource = cleaned;
 
-        translateQueue = translateQueue.then(async () => {
-            if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
-            let trans = speechTransCache.get(cacheKey) || '';
-            if (!trans) {
-                if (isAiConfigured(currentConfig)) {
-                    try {
-                        const res = await translateBatchWithAI({
-                            batch: [{ index: 0, text: cleaned }],
-                            prevContextLines: recentTranslated,
-                            videoContext: liveVideoContext,
-                            targetLang,
-                            config: currentConfig
-                        });
-                        trans = res?.[0]?.transText || '';
-                    } catch (e) {}
-                }
+                const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
+                const cacheKey = `${targetLang}:${aiTag}:${cleaned}`;
+                let trans = speechTransCache.get(cacheKey) || '';
                 if (!trans) {
-                    trans = await fetchTextFromGoogleTranslate(cleaned, normalizeLangCode(cleanSpeechLang) || 'auto', targetLang);
-                }
-                if (trans) {
-                    if (speechTransCache.size > 300) {
-                        const oldest = speechTransCache.keys().next().value;
-                        speechTransCache.delete(oldest);
+                    if (isAiConfigured(currentConfig)) {
+                        try {
+                            const res = await translateBatchWithAI({
+                                batch: [{ index: 0, text: cleaned }],
+                                prevContextLines: recentTranslated,
+                                videoContext: liveVideoContext,
+                                targetLang,
+                                config: currentConfig
+                            });
+                            trans = res?.[0]?.transText || '';
+                        } catch (e) {}
                     }
-                    speechTransCache.set(cacheKey, trans);
-                    recentTranslated.push(trans);
-                    if (recentTranslated.length > 6) recentTranslated.shift();
+                    if (!trans) {
+                        trans = await fetchTextFromGoogleTranslate(cleaned, normalizeLangCode(cleanSpeechLang) || 'auto', targetLang);
+                    }
+                    if (trans) {
+                        if (speechTransCache.size > 300) {
+                            const oldest = speechTransCache.keys().next().value;
+                            speechTransCache.delete(oldest);
+                        }
+                        speechTransCache.set(cacheKey, trans);
+                        if (job.isComplete) {
+                            recentTranslated.push(trans);
+                            if (recentTranslated.length > 6) recentTranslated.shift();
+                        }
+                    }
+                }
+                if (trans && myGen === liveSpeechState.gen && activeStatus === 'live') {
+                    renderLiveCueWithAutoHide(cleaned, trans);
                 }
             }
-            if (!trans || myGen !== liveSpeechState.gen || activeStatus !== 'live') return;
-            renderCueInYouTubeStyle(cleaned, trans);
-        }).catch(() => {});
+        } finally {
+            isTranslatingSpeech = false;
+        }
     };
 
-    const scheduleTailFlush = () => {
-        if (liveSpeechState.flushTimer) nativeClearTimeout(liveSpeechState.flushTimer);
+    const scheduleLatestTranslation = (rawText, { immediate = false, isComplete = false } = {}) => {
+        const cleaned = cleanCaptionNoise(rawText);
+        if (!cleaned) return;
+        pendingSpeechJob = { text: cleaned, isComplete };
+
+        if (liveSpeechState.flushTimer) {
+            nativeClearTimeout(liveSpeechState.flushTimer);
+            liveSpeechState.flushTimer = null;
+        }
+
+        const now = Date.now();
+        if (immediate || (now - lastTranslateAt >= 420)) {
+            lastTranslateAt = now;
+            runTranslationLoop();
+            return;
+        }
+
+        const waitMs = Math.max(180, 420 - (now - lastTranslateAt));
         liveSpeechState.flushTimer = nativeSetTimeout(() => {
-            if (myGen !== liveSpeechState.gen || !liveSpeechState.active || !activeResultsRef) return;
-            for (let i = 0; i < activeResultsRef.length; i++) {
-                const res = activeResultsRef[i];
-                if (!res || res.isFinal) continue;
-                const transcript = String(res[0]?.transcript || '');
-                const prevLen = committedLenByIdx.get(i) || 0;
-                const tail = transcript.slice(prevLen).trim();
-                if (tail.length >= 2) {
-                    committedLenByIdx.set(i, transcript.length);
-                    lastCommitAt = Date.now();
-                    enqueueClauseTranslation(tail);
-                }
-            }
-        }, 1050);
+            liveSpeechState.flushTimer = null;
+            if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
+            lastTranslateAt = Date.now();
+            runTranslationLoop();
+        }, waitMs);
     };
 
     const launchRecognition = async () => {
@@ -1549,7 +1629,6 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
         const sr = new SR();
         liveSpeechState.recognition = sr;
         committedLenByIdx = new Map();
-        activeResultsRef = null;
         sr.lang = cleanSpeechLang;
         sr.continuous = true;
         sr.interimResults = true;
@@ -1564,31 +1643,24 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
 
         sr.onresult = (event) => {
             if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
-            activeResultsRef = event.results;
-            let hasPendingTail = false;
             const startIdx = Math.max(0, event.resultIndex || 0);
             for (let i = startIdx; i < event.results.length; i++) {
                 const res = event.results[i];
                 const transcript = res?.[0]?.transcript || '';
                 const prevLen = committedLenByIdx.get(i) || 0;
-                const clause = extractSpeechClauseToCommit(transcript, prevLen, {
-                    isFinal: Boolean(res?.isFinal),
-                    elapsedMs: Date.now() - lastCommitAt
-                });
-                if (clause.text) {
-                    committedLenByIdx.set(i, clause.nextCommittedLen);
-                    lastCommitAt = Date.now();
-                    enqueueClauseTranslation(clause.text);
+                const isFinal = Boolean(res?.isFinal);
+                if (isFinal && prevLen >= transcript.length) continue;
+
+                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal });
+                committedLenByIdx.set(i, clause.nextCommittedLen);
+                const toDisplay = clause.displayText || clause.text;
+                if (toDisplay) {
+                    const endsSentence = isFinal || /[.!?。？！]$/.test(toDisplay);
+                    scheduleLatestTranslation(toDisplay, {
+                        immediate: endsSentence,
+                        isComplete: Boolean(clause.isComplete || endsSentence)
+                    });
                 }
-                if (!res?.isFinal && clause.previewText) {
-                    hasPendingTail = true;
-                }
-            }
-            if (hasPendingTail) {
-                scheduleTailFlush();
-            } else if (liveSpeechState.flushTimer) {
-                nativeClearTimeout(liveSpeechState.flushTimer);
-                liveSpeechState.flushTimer = null;
             }
         };
 
