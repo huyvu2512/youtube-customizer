@@ -1,6 +1,6 @@
-## v3.9.87 — 08/12/2026 00:54
+## v3.9.87 — 08/12/2026 00:55
 
-- Chuyển toàn bộ request thu thập telemetry về endpoint `/api/collect`.
+- **[a2b9283](https://github.com/huyvu2512/youtube-customizer/commit/a2b9283d35b66c7715c682a5d1f5d329c712d141)** Chuyển toàn bộ request thu thập telemetry về endpoint `/api/collect`.
 
 ## v3.9.86 — 08/12/2026 00:49
 
