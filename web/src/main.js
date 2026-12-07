@@ -4,7 +4,9 @@
 import { WEB_DICT } from './i18n.js';
 import { renderTrafficChart } from './charts.js';
 
-const SCRIPT_INSTALL_URL = 'https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js';
+const SCRIPT_INSTALL_URL = typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/download`
+    : 'https://youtube.huyvu2512.io.vn/download';
 
 let currentLang = (() => {
     try {
@@ -215,6 +217,26 @@ async function fetchStatsData() {
     return null;
 }
 
+async function syncLatestVersionFromGitApi() {
+    try {
+        const res = await fetch('./api/version');
+        if (!res.ok) return;
+        const data = await res.json();
+        const ver = data?.latestVersion || data?.version;
+        if (ver) {
+            const verEl = document.getElementById('nav-version-badge');
+            if (verEl) verEl.textContent = `v${ver}`;
+        }
+        const commitSep = document.getElementById('hero-commit-sep');
+        const commitNote = document.getElementById('hero-commit-note');
+        if (commitNote && data?.latestCommit?.shortSha) {
+            commitNote.textContent = `main@${data.latestCommit.shortSha}`;
+            commitNote.hidden = false;
+            if (commitSep) commitSep.hidden = false;
+        }
+    } catch (e) {}
+}
+
 function initSharedHeader() {
     applyTheme(currentTheme);
     applyLanguage(currentLang);
@@ -226,9 +248,14 @@ function initSharedHeader() {
     document.getElementById('btn-lang')?.addEventListener('click', () => {
         applyLanguage(currentLang === 'vi' ? 'en' : 'vi');
     });
+
+    syncLatestVersionFromGitApi();
 }
 
 function initHomePage() {
+    const urlCodeEl = document.getElementById('install-url-code');
+    if (urlCodeEl) urlCodeEl.textContent = SCRIPT_INSTALL_URL;
+
     const copyBtn = document.getElementById('btn-copy-script');
     copyBtn?.addEventListener('click', async () => {
         try {

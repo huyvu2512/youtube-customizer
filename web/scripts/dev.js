@@ -3,6 +3,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import healthHandler from '../api/health.js';
+import versionHandler from '../api/version.js';
+import downloadHandler from '../api/download.js';
 import statsHandler from '../api/stats.js';
 import leaderboardHandler from '../api/leaderboard.js';
 import trafficHandler from '../api/traffic.js';
@@ -34,6 +36,14 @@ try {
 const API_ROUTES = {
     '/api': healthHandler,
     '/api/health': healthHandler,
+    '/api/version': versionHandler,
+    '/api/download': downloadHandler,
+    '/download': downloadHandler,
+    '/dowload': downloadHandler,
+    '/tampermonkey.user.js': (req, res) => {
+        req.url = '/tampermonkey.user.js?mode=raw';
+        return downloadHandler(req, res);
+    },
     '/api/stats': statsHandler,
     '/api/leaderboard': leaderboardHandler,
     '/api/traffic': trafficHandler,

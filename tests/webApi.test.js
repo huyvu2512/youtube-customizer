@@ -8,6 +8,8 @@ import {
 } from '../web/lib/statsService.js';
 import { toFirestoreFields } from '../web/lib/db.js';
 import healthHandler from '../web/api/health.js';
+import versionHandler, { fetchLatestGitHubVersion, clearVersionCacheForTest } from '../web/api/version.js';
+import downloadHandler from '../web/api/download.js';
 import statsHandler from '../web/api/stats.js';
 import collectHandler from '../web/api/collect.js';
 
@@ -161,6 +163,8 @@ test('dedicated /api handlers validate HTTP methods and expose clean endpoints',
     const healthJson = JSON.parse(resHealth.body);
     assert.equal(healthJson.ok, true);
     assert.ok(healthJson.endpoints.includes('/api/stats'));
+    assert.ok(healthJson.endpoints.includes('/api/version'));
+    assert.ok(healthJson.endpoints.includes('/api/download'));
     assert.ok(healthJson.endpoints.includes('/api/collect'));
 
     const resStatsPost = createMockRes();
@@ -174,4 +178,54 @@ test('dedicated /api handlers validate HTTP methods and expose clean endpoints',
     const resCollectBad = createMockRes();
     await collectHandler({ method: 'POST', url: '/api/collect', body: { user: { user_id: 'bad' } } }, resCollectBad);
     assert.equal(resCollectBad.statusCode, 400);
+
+    const resDownloadRedirect = createMockRes();
+    await downloadHandler({ method: 'GET', url: '/download' }, resDownloadRedirect);
+    assert.equal(resDownloadRedirect.statusCode, 302);
+    assert.equal(resDownloadRedirect.headers.location, '/tampermonkey.user.js');
+
+    const resTypoRedirect = createMockRes();
+    await downloadHandler({ method: 'GET', url: '/dowload' }, resTypoRedirect);
+    assert.equal(resTypoRedirect.statusCode, 302);
+    assert.equal(resTypoRedirect.headers.location, '/tampermonkey.user.js');
+});
+
+test('/api/version fetches latest version & commit metadata from GitHub cleanly', async () => {
+    clearVersionCacheForTest();
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+        if (String(url).includes('raw.githubusercontent.com')) {
+            return { ok: true, json: async () => ({ version: '3.9.99' }) };
+        }
+        if (String(url).includes('api.github.com')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    sha: '1234567890abcdef',
+                    html_url: 'https://github.com/huyvu2512/youtube-customizer/commit/1234567890abcdef',
+                    commit: { message: 'release(v3.9.99): test', committer: { date: '2026-12-08T01:00:00Z' } }
+                })
+            };
+        }
+        return { ok: false };
+    };
+
+    try {
+        const verData = await fetchLatestGitHubVersion({ nowMs: 1000000 });
+        assert.equal(verData.ok, true);
+        assert.equal(verData.source, 'github');
+        assert.equal(verData.latestVersion, '3.9.99');
+        assert.equal(verData.hasUpdate, true);
+        assert.equal(verData.latestCommit.shortSha, '1234567');
+        assert.equal(verData.downloadPath, '/download');
+
+        const cachedRes = createMockRes();
+        await versionHandler({ method: 'GET', url: '/api/version' }, cachedRes);
+        assert.equal(cachedRes.statusCode, 200);
+        const parsed = JSON.parse(cachedRes.body);
+        assert.equal(parsed.latestVersion, '3.9.99');
+    } finally {
+        clearVersionCacheForTest();
+        globalThis.fetch = prevFetch;
+    }
 });
