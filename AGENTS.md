@@ -3,6 +3,7 @@
 ## 1. QUẢN LÝ PHIÊN BẢN & BẮT BUỘC GHI CHANGELOG
 - **Mặc định luôn nâng version mới (`+0.0.1`) cho mọi đợt fix / tính năng mới được đẩy lên:** Chỉ giữ nguyên version cũ khi người dùng yêu cầu rõ ràng dùng lại version cũ, và từ lượt kế tiếp lại tự động nâng version mới như mặc định.
 - **Bắt buộc cập nhật `CHANGELOG.md` cho mọi thay đổi được đẩy lên (fix code, tối ưu, giao diện, giấy phép, README, workflow...):**
+  - **Không ghi các thay đổi liên quan đến Web (`web/`, `api/`, `vercel.json`) vào `CHANGELOG.md`:** `CHANGELOG.md` chỉ ghi thay đổi của Userscript (`src/`, `youtube_customizer.js`, `tampermonkey.user.js`, tài liệu/cấu hình script).
   - Nếu chưa nâng version mới, bổ sung hoặc gộp gạch đầu dòng trực tiếp vào mục version hiện tại (`## vx.y.z — DD/MM/YYYY HH:MM`) và cập nhật mốc giờ nếu cần.
   - Mỗi gạch đầu dòng **bắt buộc trích dẫn link commit ở đầu dòng** theo mẫu chuẩn:
     `- **[shortsha](https://github.com/huyvu2512/youtube-customizer/commit/fullsha)** Câu ngắn gọn nêu thay đổi chính (khoảng 6–12 từ).`

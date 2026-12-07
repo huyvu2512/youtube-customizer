@@ -34,10 +34,7 @@ function loadEnvConfig() {
         }
     } catch (e) {}
     return {
-        apiKey: process.env.YTC_FIREBASE_API_KEY || envVars.YTC_FIREBASE_API_KEY || '',
-        authDomain: process.env.YTC_FIREBASE_AUTH_DOMAIN || envVars.YTC_FIREBASE_AUTH_DOMAIN || '',
-        projectId: process.env.YTC_FIREBASE_PROJECT_ID || envVars.YTC_FIREBASE_PROJECT_ID || '',
-        appId: process.env.YTC_FIREBASE_APP_ID || envVars.YTC_FIREBASE_APP_ID || ''
+        projectId: process.env.YTC_FIREBASE_PROJECT_ID || envVars.YTC_FIREBASE_PROJECT_ID || ''
     };
 }
 

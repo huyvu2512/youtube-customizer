@@ -32,7 +32,6 @@ function loadEnvConfig() {
         }
     } catch (e) {}
     return {
-        apiKey: process.env.YTC_FIREBASE_API_KEY || envVars.YTC_FIREBASE_API_KEY || '',
         projectId: process.env.YTC_FIREBASE_PROJECT_ID || envVars.YTC_FIREBASE_PROJECT_ID || ''
     };
 }
