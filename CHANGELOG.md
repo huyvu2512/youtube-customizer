@@ -1,3 +1,7 @@
+## v3.9.63 — 07/12/2026 14:49
+
+- **[8f84baf](https://github.com/huyvu2512/youtube-customizer/commit/8f84bafa74bd7e1e1a37b1787ce77a2e4af15d15)** Sửa đóng chuẩn menu nổi khi chuyển tab/click ngoài và đồng bộ dropdown Tab Phụ đề.
+
 ## v3.9.62 — 07/12/2026 14:42
 
 - **[dd8bc37](https://github.com/huyvu2512/youtube-customizer/commit/dd8bc375f1b8884ff8249a508d143d06212dfbaa)** Sửa mất tiếng TTS bằng giọng TikTok Nam/Nữ, hạ âm lượng player, đọc CC gốc và giãn menu ngôn ngữ.
