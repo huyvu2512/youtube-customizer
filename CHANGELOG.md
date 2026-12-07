@@ -1,3 +1,7 @@
+## v3.9.79 — 07/12/2026 22:44
+
+- **[113b354](https://github.com/huyvu2512/youtube-customizer/commit/113b3547153a713e32d6e1939022b1b1f9bd3a35)** Nạp file phụ đề ngoài đa định dạng và đồng bộ nền YouTube.
+
 ## v3.9.78 — 07/12/2026 22:28
 
 - **[a9dfba1](https://github.com/huyvu2512/youtube-customizer/commit/a9dfba179e71543eac397fc8555ab0b8b52da901)** Gỡ bỏ hoàn toàn tính năng lồng tiếng TTS & mã Worker.
