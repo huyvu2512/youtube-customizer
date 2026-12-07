@@ -22,7 +22,7 @@ test('resolveDefaultTargetLang prefers explicit target, then script language, th
     assert.equal(resolveDefaultTargetLang({ subtitleTargetLang: 'auto', language: 'auto' }, {}), 'vi');
 });
 
-test('getVoicesForLanguage strictly filters by target language, always includes Google TTS, and never leaks foreign voices', () => {
+test('getVoicesForLanguage strictly filters by target language, provides TikTok Female/Male voices, and never leaks foreign voices', () => {
     const prevWin = globalThis.window;
     globalThis.window = {
         speechSynthesis: {
@@ -35,15 +35,16 @@ test('getVoicesForLanguage strictly filters by target language, always includes 
     };
     try {
         const viVoices = getVoicesForLanguage('vi');
-        assert.equal(viVoices.some(v => v.id === 'google_tts:vi'), true);
-        assert.equal(viVoices.some(v => v.id === 'hoaimy'), true);
+        assert.equal(viVoices.some(v => v.id === 'tiktok:BV074_streaming' && v.name.includes('Nữ')), true);
+        assert.equal(viVoices.some(v => v.id === 'tiktok:BV075_streaming' && v.name.includes('Nam')), true);
+        assert.equal(viVoices.some(v => v.id === 'hoaimy' && v.name.includes('Nữ')), true);
         assert.equal(viVoices.some(v => v.lang === 'nl-NL' || v.lang === 'en-US'), false);
 
         const jaVoices = getVoicesForLanguage('ja');
-        assert.equal(jaVoices.length, 1);
-        assert.equal(jaVoices[0].id, 'google_tts:ja');
+        assert.equal(jaVoices.length, 2);
+        assert.equal(jaVoices[0].id, 'tiktok:jp_001');
 
-        const longText = 'Đây là một câu tiếng Việt khá dài để kiểm tra bộ tách đoạn giọng đọc sao cho không bao giờ bị cắt giữa từ hay vượt quá giới hạn ký tự của Google TTS khi phát âm thanh liên tục.';
+        const longText = 'Đây là một câu tiếng Việt khá dài để kiểm tra bộ tách đoạn giọng đọc sao cho không bao giờ bị cắt giữa từ hay vượt quá giới hạn ký tự khi phát âm thanh liên tục.';
         const chunks = splitTtsChunks(longText, 90);
         assert.equal(chunks.length >= 2, true);
         assert.equal(chunks.every(c => c.length <= 90), true);

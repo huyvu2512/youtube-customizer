@@ -65,7 +65,8 @@ import {
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
     refreshSubtitleDisplay,
-    stopTtsPlayback
+    stopTtsPlayback,
+    syncNativeCaptionTtsMode
 } from '../subtitles/subtitleEngine.js';
 
 export function updatePanelLanguage(targetPanel) {
@@ -1166,8 +1167,8 @@ export function createSettingsPanel() {
                         }
                     }).catch(() => {});
                 }
-                if (key === 'subtitleTts' && !checkbox.checked) {
-                    stopTtsPlayback();
+                if (key === 'subtitleTts') {
+                    syncNativeCaptionTtsMode();
                 }
                 if (key === 'chatMemoryGc' && checkbox.checked) {
                     import('../optimization/chatMemoryGc.js').then(m => {

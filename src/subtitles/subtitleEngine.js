@@ -24,25 +24,48 @@ export const SUBTITLE_TARGET_LANGUAGES = [
 ];
 
 const GOOGLE_TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
-const GOOGLE_TTS_URL = 'https://translate.googleapis.com/translate_tts';
+const TIKTOK_TTS_URL = 'https://tiktok-tts.weilnet.workers.dev/api/generation';
 const MAX_BATCH_CHARS = 3200;
 const MAX_CONCURRENCY = 3;
 
-const GOOGLE_TTS_LABELS = {
-    vi: 'Google Tiếng Việt',
-    en: 'Google English',
-    ja: 'Google 日本語',
-    ko: 'Google 한국어',
-    'zh-CN': 'Google 中文 (简体)',
-    'zh-TW': 'Google 中文 (繁體)',
-    es: 'Google Español',
-    fr: 'Google Français',
-    de: 'Google Deutsch',
-    pt: 'Google Português',
-    ru: 'Google Русский',
-    th: 'Google ไทย',
-    id: 'Google Bahasa Indonesia',
-    hi: 'Google हिन्दी'
+// Danh sách giọng đọc miễn phí theo từng ngôn ngữ (kèm tên + giới tính Nam/Nữ rõ ràng)
+const BUILTIN_TTS_VOICES = {
+    vi: [
+        { id: 'tiktok:BV074_streaming', voice: 'BV074_streaming', name: 'TikTok Linh (Nữ)', lang: 'vi', engine: 'tiktok' },
+        { id: 'tiktok:BV075_streaming', voice: 'BV075_streaming', name: 'TikTok Minh (Nam)', lang: 'vi', engine: 'tiktok' }
+    ],
+    en: [
+        { id: 'tiktok:en_us_001', voice: 'en_us_001', name: 'TikTok Jessie (Nữ)', lang: 'en', engine: 'tiktok' },
+        { id: 'tiktok:en_us_006', voice: 'en_us_006', name: 'TikTok Joey (Nam)', lang: 'en', engine: 'tiktok' },
+        { id: 'tiktok:en_uk_001', voice: 'en_uk_001', name: 'TikTok Arthur (Nam UK)', lang: 'en', engine: 'tiktok' }
+    ],
+    ja: [
+        { id: 'tiktok:jp_001', voice: 'jp_001', name: 'TikTok Miho (Nữ)', lang: 'ja', engine: 'tiktok' },
+        { id: 'tiktok:jp_006', voice: 'jp_006', name: 'TikTok Kenji (Nam)', lang: 'ja', engine: 'tiktok' }
+    ],
+    ko: [
+        { id: 'tiktok:kr_003', voice: 'kr_003', name: 'TikTok Jiyeon (Nữ)', lang: 'ko', engine: 'tiktok' },
+        { id: 'tiktok:kr_002', voice: 'kr_002', name: 'TikTok Minho (Nam)', lang: 'ko', engine: 'tiktok' }
+    ],
+    es: [
+        { id: 'tiktok:es_002', voice: 'es_002', name: 'TikTok Mateo (Nam)', lang: 'es', engine: 'tiktok' },
+        { id: 'tiktok:es_mx_002', voice: 'es_mx_002', name: 'TikTok Diego (Nam MX)', lang: 'es', engine: 'tiktok' }
+    ],
+    fr: [
+        { id: 'tiktok:fr_001', voice: 'fr_001', name: 'TikTok Lucas (Nam)', lang: 'fr', engine: 'tiktok' },
+        { id: 'tiktok:fr_002', voice: 'fr_002', name: 'TikTok Hugo (Nam 2)', lang: 'fr', engine: 'tiktok' }
+    ],
+    de: [
+        { id: 'tiktok:de_001', voice: 'de_001', name: 'TikTok Anna (Nữ)', lang: 'de', engine: 'tiktok' },
+        { id: 'tiktok:de_002', voice: 'de_002', name: 'TikTok Felix (Nam)', lang: 'de', engine: 'tiktok' }
+    ],
+    pt: [
+        { id: 'tiktok:br_003', voice: 'br_003', name: 'TikTok Sofia (Nữ)', lang: 'pt', engine: 'tiktok' },
+        { id: 'tiktok:br_005', voice: 'br_005', name: 'TikTok Pedro (Nam)', lang: 'pt', engine: 'tiktok' }
+    ],
+    id: [
+        { id: 'tiktok:id_001', voice: 'id_001', name: 'TikTok Sari (Nữ)', lang: 'id', engine: 'tiktok' }
+    ]
 };
 
 // Bộ nhớ đệm bắt từ /api/timedtext của chính YouTube (kèm trọn vẹn PO Token & tham số hợp lệ)
@@ -74,13 +97,16 @@ let lastLiveRawText = '';
 // Chỉ lưu các thuộc tính chữ/màu/nền an toàn của .ytp-caption-segment (KHÔNG bao giờ copy width/left của .caption-window)
 let capturedSegmentStyle = '';
 
-// Trạng thái Audio Ducking & phát âm thanh Google TTS
+// Trạng thái Audio Ducking, phát âm thanh TTS & đọc phụ đề YouTube gốc
 let savedVideoVolume = null;
+let savedPlayerVolume = null;
 let duckRestoreTimer = null;
 let activeTtsAudio = null;
 let ttsPlaybackGen = 0;
-let prefetchedTtsKey = '';
-let prefetchedTtsAudio = null;
+let ttsAudioBase64Cache = new Map();
+let nativeTtsObserver = null;
+let nativeTtsDebounceTimer = null;
+let lastNativeTtsText = '';
 
 function notifyStatus() {
     const snapshot = getSubtitleStatus();
@@ -839,24 +865,20 @@ export function getAvailableTtsVoices(targetLang) {
 }
 
 /**
- * Trả về danh sách giọng đọc ĐÚNG NGÔN NGỮ ĐANG CHỌN:
- * - Luôn có sẵn Google Dịch TTS cho ngôn ngữ đó (chạy trên mọi trình duyệt kể cả Chrome chưa cài gói giọng VN)
- * - Cộng thêm các giọng trình duyệt/OS (như Microsoft HoaiMy/NamMinh trên Edge) khớp đúng mã ngôn ngữ
+ * Trả về danh sách giọng đọc ĐÚNG NGÔN NGỮ ĐANG CHỌN (tuyệt đối không trộn ngoại ngữ khác):
+ * - Giọng TikTok TTS miễn phí (có cả Nữ & Nam cho Tiếng Việt, Anh, Nhật, Hàn...) chạy trực tiếp trên mọi trình duyệt
+ * - Cộng thêm giọng trình duyệt/OS (vd Microsoft HoaiMy / NamMinh trên Edge) khớp đúng ngôn ngữ
  */
 export function getVoicesForLanguage(targetLang) {
     const norm = normalizeLangCode(targetLang) || 'vi';
     const list = [];
 
-    const googleLabel = GOOGLE_TTS_LABELS[norm] || `Google TTS (${norm.toUpperCase()})`;
-    list.push({
-        id: `google_tts:${norm}`,
-        name: googleLabel,
-        lang: norm,
-        engine: 'google'
-    });
+    const builtins = BUILTIN_TTS_VOICES[norm] || [];
+    for (const b of builtins) {
+        list.push({ ...b });
+    }
 
     const nativeVoices = getAvailableTtsVoices(norm);
-    // Ưu tiên giọng Natural / Online (Microsoft Edge) lên trước
     const sortedNative = [...nativeVoices].sort((a, b) => {
         const aNat = /natural|online|hoaimy|namminh/i.test(a.name) ? 0 : 1;
         const bNat = /natural|online|hoaimy|namminh/i.test(b.name) ? 0 : 1;
@@ -864,9 +886,13 @@ export function getVoicesForLanguage(targetLang) {
     });
 
     for (const v of sortedNative) {
+        let prettyName = v.name;
+        if (/hoaimy/i.test(v.name) && !/\(nữ\)/i.test(v.name)) prettyName = 'Microsoft Hoài My (Nữ)';
+        else if (/namminh/i.test(v.name) && !/\(nam\)/i.test(v.name)) prettyName = 'Microsoft Nam Minh (Nam)';
+        else if (/microsoft an\b/i.test(v.name) && !/\(nam\)/i.test(v.name)) prettyName = 'Microsoft An (Nam)';
         list.push({
             id: v.voiceURI || v.name,
-            name: v.name,
+            name: prettyName,
             lang: v.lang,
             engine: 'speech',
             voiceObj: v
@@ -885,42 +911,48 @@ function selectVoiceEntry(targetLang) {
         if (exact) return exact;
     }
 
-    // Mặc định tự động: ưu tiên giọng AI Natural/Online của Edge nếu máy có, không thì dùng Google TTS
-    const naturalNative = list.find(v => v.engine === 'speech' && /natural|online|hoaimy|namminh/i.test(v.name));
+    // Mặc định tự động: ưu tiên giọng AI Natural/Online của Edge nếu máy có, sau đó tới giọng TikTok built-in
+    const naturalNative = list.find(v => v.engine === 'speech' && /natural|online|hoaimy|namminh/i.test(v.voiceObj?.name || v.name));
     return naturalNative || list[0];
 }
 
-function buildGoogleTtsUrl(text, targetLang) {
-    const tl = normalizeLangCode(targetLang) || 'vi';
-    const params = new URLSearchParams({
-        ie: 'UTF-8',
-        client: 'gtx',
-        tl,
-        q: text
+async function fetchTikTokTtsBase64(text, voiceCode) {
+    const cacheKey = `${voiceCode}:${text}`;
+    if (ttsAudioBase64Cache.has(cacheKey)) {
+        return ttsAudioBase64Cache.get(cacheKey);
+    }
+    const res = await fetch(TIKTOK_TTS_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, voice: voiceCode })
     });
-    return `${GOOGLE_TTS_URL}?${params.toString()}`;
+    if (!res.ok) return '';
+    const json = await res.json();
+    const b64 = json?.success && typeof json.data === 'string' ? json.data : '';
+    if (b64) {
+        if (ttsAudioBase64Cache.size > 120) {
+            const first = ttsAudioBase64Cache.keys().next().value;
+            ttsAudioBase64Cache.delete(first);
+        }
+        ttsAudioBase64Cache.set(cacheKey, b64);
+    }
+    return b64;
 }
 
-function prefetchNextGoogleTtsCue(nextCue, targetLang) {
-    if (!currentConfig.subtitleTts || !nextCue?.transText || typeof Audio === 'undefined') return;
+function prefetchNextTikTokTtsCue(nextCue, targetLang) {
+    if (!currentConfig.subtitleTts || !nextCue?.transText) return;
     const chosen = selectVoiceEntry(targetLang);
-    if (!chosen || chosen.engine !== 'google') return;
+    if (!chosen || chosen.engine !== 'tiktok') return;
 
-    const chunks = splitTtsChunks(nextCue.transText);
+    const chunks = splitTtsChunks(nextCue.transText, 190);
     if (!chunks.length) return;
-    const url = buildGoogleTtsUrl(chunks[0], targetLang);
-    if (prefetchedTtsKey === url) return;
-    prefetchedTtsKey = url;
-    try {
-        const a = new Audio(url);
-        a.preload = 'auto';
-        prefetchedTtsAudio = a;
-    } catch (e) {}
+    fetchTikTokTtsBase64(chunks[0], chosen.voice).catch(() => {});
 }
 
-function applyAudioDucking(enable) {
+export function applyAudioDucking(enable) {
+    const player = getWatchPlayer();
     const video = getWatchVideo();
-    if (!video) return;
+    if (!player && !video) return;
 
     if (duckRestoreTimer) {
         nativeClearTimeout(duckRestoreTimer);
@@ -932,19 +964,34 @@ function applyAudioDucking(enable) {
         : 25;
 
     if (enable) {
-        if (savedVideoVolume === null) {
+        if (savedPlayerVolume === null && player && typeof player.getVolume === 'function') {
+            try { savedPlayerVolume = player.getVolume(); } catch (e) {}
+        }
+        if (savedVideoVolume === null && video) {
             savedVideoVolume = video.volume;
         }
-        const targetVol = Math.min(savedVideoVolume, duckPercent / 100);
-        try { video.volume = targetVol; } catch (e) {}
-    } else if (savedVideoVolume !== null) {
-        const restoreTo = savedVideoVolume;
+        const targetPlayerVol = savedPlayerVolume !== null ? Math.min(savedPlayerVolume, duckPercent) : duckPercent;
+        const targetVideoVol = savedVideoVolume !== null ? Math.min(savedVideoVolume, duckPercent / 100) : (duckPercent / 100);
+        if (player && typeof player.setVolume === 'function') {
+            try { player.setVolume(targetPlayerVol); } catch (e) {}
+        }
+        if (video) {
+            try { video.volume = targetVideoVol; } catch (e) {}
+        }
+    } else if (savedPlayerVolume !== null || savedVideoVolume !== null) {
+        const restorePlayer = savedPlayerVolume;
+        const restoreVideo = savedVideoVolume;
         duckRestoreTimer = nativeSetTimeout(() => {
             duckRestoreTimer = null;
+            const p = getWatchPlayer();
             const v = getWatchVideo();
-            if (v && savedVideoVolume !== null) {
-                try { v.volume = restoreTo; } catch (e) {}
+            if (p && restorePlayer !== null && typeof p.setVolume === 'function') {
+                try { p.setVolume(restorePlayer); } catch (e) {}
             }
+            if (v && restoreVideo !== null) {
+                try { v.volume = restoreVideo; } catch (e) {}
+            }
+            savedPlayerVolume = null;
             savedVideoVolume = null;
         }, 250);
     }
@@ -959,8 +1006,6 @@ export function stopTtsPlayback() {
         } catch (e) {}
         activeTtsAudio = null;
     }
-    prefetchedTtsKey = '';
-    prefetchedTtsAudio = null;
     if (typeof window !== 'undefined' && window.speechSynthesis) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
     }
@@ -977,9 +1022,9 @@ function computeAdaptiveRate(text, durationMs) {
     return Math.max(0.75, Math.min(2.0, adaptive));
 }
 
-function speakWithGoogleAudio(text, targetLang, durationMs) {
+function speakWithTikTokAudio(text, voiceCode, durationMs) {
     if (typeof Audio === 'undefined') return;
-    const chunks = splitTtsChunks(text);
+    const chunks = splitTtsChunks(text, 190);
     if (chunks.length === 0) return;
 
     const myGen = ++ttsPlaybackGen;
@@ -989,7 +1034,7 @@ function speakWithGoogleAudio(text, targetLang, durationMs) {
     }
     const rate = computeAdaptiveRate(text, durationMs);
 
-    const playChunk = (idx) => {
+    const playChunk = async (idx) => {
         if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) {
             applyAudioDucking(false);
             return;
@@ -1005,25 +1050,29 @@ function speakWithGoogleAudio(text, targetLang, durationMs) {
             return;
         }
 
-        const url = buildGoogleTtsUrl(chunks[idx], targetLang);
-        let audio;
-        if (idx === 0 && prefetchedTtsKey === url && prefetchedTtsAudio) {
-            audio = prefetchedTtsAudio;
-            prefetchedTtsKey = '';
-            prefetchedTtsAudio = null;
-        } else {
-            audio = new Audio(url);
-        }
-        activeTtsAudio = audio;
-        try { audio.playbackRate = rate; } catch (e) {}
-        audio.onplay = () => {
-            if (myGen === ttsPlaybackGen) applyAudioDucking(true);
-        };
-        audio.onended = () => playChunk(idx + 1);
-        audio.onerror = () => playChunk(idx + 1);
-        audio.play().catch(() => {
+        try {
+            const b64 = await fetchTikTokTtsBase64(chunks[idx], voiceCode);
+            if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) {
+                applyAudioDucking(false);
+                return;
+            }
+            if (!b64) {
+                playChunk(idx + 1);
+                return;
+            }
+            const audio = new Audio(`data:audio/mpeg;base64,${b64}`);
+            activeTtsAudio = audio;
+            try { audio.playbackRate = rate; } catch (e) {}
+            audio.onplay = () => {
+                if (myGen === ttsPlaybackGen) applyAudioDucking(true);
+            };
+            audio.onended = () => playChunk(idx + 1);
+            audio.onerror = () => playChunk(idx + 1);
+            applyAudioDucking(true);
+            await audio.play();
+        } catch (e) {
             if (myGen === ttsPlaybackGen) applyAudioDucking(false);
-        });
+        }
     };
 
     playChunk(0);
@@ -1038,16 +1087,15 @@ function speakCueText(text, targetLang, durationMs = 3000) {
     const chosen = selectVoiceEntry(targetLang);
     if (!chosen) return;
 
-    if (chosen.engine === 'google') {
+    if (chosen.engine === 'tiktok') {
         if (typeof window !== 'undefined' && window.speechSynthesis) {
             try { window.speechSynthesis.cancel(); } catch (e) {}
         }
-        speakWithGoogleAudio(text, targetLang, durationMs);
+        speakWithTikTokAudio(text, chosen.voice, durationMs);
         return;
     }
 
     if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-        speakWithGoogleAudio(text, targetLang, durationMs);
         return;
     }
 
@@ -1069,8 +1117,67 @@ function speakCueText(text, targetLang, durationMs = 3000) {
         utter.onstart = () => applyAudioDucking(true);
         utter.onend = () => applyAudioDucking(false);
         utter.onerror = () => applyAudioDucking(false);
+        applyAudioDucking(true);
         window.speechSynthesis.speak(utter);
     } catch (e) {}
+}
+
+function detectActiveNativeCaptionLang() {
+    const player = getWatchPlayer();
+    if (player && typeof player.getOption === 'function') {
+        try {
+            const track = player.getOption('captions', 'track');
+            const code = normalizeLangCode(track?.translationLanguage?.languageCode || track?.languageCode);
+            if (code) return code;
+        } catch (e) {}
+    }
+    return resolveDefaultTargetLang();
+}
+
+export function syncNativeCaptionTtsMode() {
+    if (nativeTtsObserver) {
+        nativeTtsObserver.disconnect();
+        nativeTtsObserver = null;
+    }
+    if (nativeTtsDebounceTimer) {
+        nativeClearTimeout(nativeTtsDebounceTimer);
+        nativeTtsDebounceTimer = null;
+    }
+    lastNativeTtsText = '';
+
+    // Nếu tắt lồng tiếng -> dừng ngay; nếu đang chạy bản dịch full/live của script thì để luồng dịch tự đọc
+    if (!currentConfig.subtitleTts) {
+        stopTtsPlayback();
+        return;
+    }
+    if (activeTranslatedCues?.length || activeStatus === 'live') {
+        return;
+    }
+    if (typeof document === 'undefined') return;
+
+    const player = getWatchPlayer();
+    if (!player) return;
+
+    const handleNativeCaption = () => {
+        if (!currentConfig.subtitleTts || activeTranslatedCues?.length || activeStatus === 'live') return;
+        const container = player.querySelector?.('.ytp-caption-window-container:not(.ytc-sub-overlay)');
+        if (!container) return;
+        const segs = Array.from(container.querySelectorAll('.ytp-caption-segment'));
+        const text = segs.map(s => (s.textContent || '').trim()).filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+        if (!text || text === lastNativeTtsText) return;
+
+        if (nativeTtsDebounceTimer) nativeClearTimeout(nativeTtsDebounceTimer);
+        nativeTtsDebounceTimer = nativeSetTimeout(() => {
+            if (!currentConfig.subtitleTts || activeTranslatedCues?.length || activeStatus === 'live') return;
+            lastNativeTtsText = text;
+            const lang = detectActiveNativeCaptionLang();
+            speakCueText(text, lang, 3200);
+        }, 160);
+    };
+
+    nativeTtsObserver = new MutationObserver(handleNativeCaption);
+    nativeTtsObserver.observe(player, { childList: true, subtree: true, characterData: true });
+    handleNativeCaption();
 }
 
 // --------------------------------------------------------------------------
@@ -1105,7 +1212,7 @@ function onSubtitlePlaybackTick() {
         lastSpokenCueKey = speakKey;
         speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs);
         if (idx + 1 < activeTranslatedCues.length) {
-            prefetchNextGoogleTtsCue(activeTranslatedCues[idx + 1], activeTargetLang);
+            prefetchNextTikTokTtsCue(activeTranslatedCues[idx + 1], activeTargetLang);
         }
     }
 }
@@ -1360,6 +1467,11 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
 export function resetSubtitleStateOnNavigate() {
     const newVid = getCurrentWatchVideoId();
     if (newVid !== activeVideoId) {
+        currentConfig.subtitleTts = false;
+        if (nativeTtsObserver) {
+            nativeTtsObserver.disconnect();
+            nativeTtsObserver = null;
+        }
         stopSubtitleTranslation();
         activeVideoId = newVid;
         activeSourceKey = '';

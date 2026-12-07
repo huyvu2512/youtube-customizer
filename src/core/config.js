@@ -55,6 +55,7 @@ export function loadConfig() {
             const parsed = JSON.parse(stored);
             const cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
             cfg.chatOverlay = 'off'; // Chat luôn tắt khi mới vào trang / F5
+            cfg.subtitleTts = false; // Lồng tiếng luôn tắt khi mới vào trang / F5
             return cfg;
         }
     } catch (e) {}
@@ -63,7 +64,7 @@ export function loadConfig() {
 
 export function saveConfig(cfg) {
     try {
-        const toSave = Object.assign({}, cfg, { chatOverlay: 'off' });
+        const toSave = Object.assign({}, cfg, { chatOverlay: 'off', subtitleTts: false });
         const json = JSON.stringify(toSave);
         localStorage.setItem(CONFIG_KEY, json);
         localStorage.setItem('ytc_config_v2', json);
