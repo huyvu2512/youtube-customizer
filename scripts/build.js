@@ -13,8 +13,8 @@ const isWatch = process.argv.includes('--watch');
 const banner = `// ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.89
-// @description  YouTube Customizer v3.9.89 — Đồng bộ telemetry qua /api/sync (tránh adblock chặn /api/collect) và tối ưu CORS đơn giản.
+// @version      3.9.90
+// @description  YouTube Customizer v3.9.90 — Chống trùng lặp session_start, lọc sạch khóa cấu hình cũ và tự phục hồi DAU/MAU theo ngày/tháng.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -26,6 +26,7 @@ const banner = `// ==UserScript==
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.90 — Chống trùng session_start, lọc khóa cấu hình cũ và tự phục hồi DAU/MAU.
  * v3.9.89 — Chuyển endpoint thu thập sang /api/sync tránh adblock và tối ưu CORS đơn giản.
  * v3.9.88 — Chuẩn hóa Nested Maps DB, dùng null khi thiếu dữ liệu và lấy tên/handle YouTube ngay lần đầu.
  * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
@@ -35,7 +36,6 @@ const banner = `// ==UserScript==
  * v3.9.83 — Sub trực tiếp giữ trọn câu 2 dòng, sửa căn giữa 92% & tự ẩn khi ngừng nói.
  * v3.9.82 — Khôi phục nguyên cỡ chữ Danmaku chuẩn (18px / 25px Fullscreen).
  * v3.9.81 — Chống chập chờn cỡ chữ phụ đề & chống dồn/chạy lại Danmaku khi zoom video.
- * v3.9.80 — Gọn hóa hàng nạp file phụ đề ngoài thành 1 dòng (ô bé + nút Bật/Tắt).
  * ============================================================================
  */`;
 

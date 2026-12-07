@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.89
-// @description  YouTube Customizer v3.9.89 — Đồng bộ telemetry qua /api/sync (tránh adblock chặn /api/collect) và tối ưu CORS đơn giản.
+// @version      3.9.90
+// @description  YouTube Customizer v3.9.90 — Chống trùng lặp session_start, lọc sạch khóa cấu hình cũ và tự phục hồi DAU/MAU theo ngày/tháng.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.90 — Chống trùng session_start, lọc khóa cấu hình cũ và tự phục hồi DAU/MAU.
  * v3.9.89 — Chuyển endpoint thu thập sang /api/sync tránh adblock và tối ưu CORS đơn giản.
  * v3.9.88 — Chuẩn hóa Nested Maps DB, dùng null khi thiếu dữ liệu và lấy tên/handle YouTube ngay lần đầu.
  * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
@@ -23,7 +24,6 @@
  * v3.9.83 — Sub trực tiếp giữ trọn câu 2 dòng, sửa căn giữa 92% & tự ẩn khi ngừng nói.
  * v3.9.82 — Khôi phục nguyên cỡ chữ Danmaku chuẩn (18px / 25px Fullscreen).
  * v3.9.81 — Chống chập chờn cỡ chữ phụ đề & chống dồn/chạy lại Danmaku khi zoom video.
- * v3.9.80 — Gọn hóa hàng nạp file phụ đề ngoài thành 1 dòng (ô bé + nút Bật/Tắt).
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG, UPLOAD_FILE_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.89";
+      APP_VERSION = "3.9.90";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -9317,7 +9317,7 @@ ${ctxParts.join("\n")}
     const clean = {};
     let count = 0;
     for (const [k, v] of Object.entries(cfg || {})) {
-      if (k === "aiApiKey" || k === "aiCustomBaseUrl" || k === "aiCustomModel" || k === "chatOverlay") {
+      if (!ALLOWED_CONFIG_KEYS.has(k) || k === "aiApiKey" || k === "aiCustomBaseUrl" || k === "aiCustomModel" || k === "chatOverlay") {
         continue;
       }
       if (typeof v === "boolean" || typeof v === "number" && Number.isFinite(v) || typeof v === "string") {
@@ -9384,61 +9384,69 @@ ${ctxParts.join("\n")}
   }
   async function syncSessionStart(nowMs = Date.now()) {
     if (!isTelemetryConfigured()) return null;
-    const identity = await resolveUserIdentity();
-    if (sessionStartedKey === identity.user_id && activeProfileState) {
-      if (!identity.is_guest && (!activeProfileState.display_name && identity.display_name || !activeProfileState.username && identity.username)) {
-        await syncProfileUpdate(identity.user_id, {
-          displayName: identity.display_name,
-          username: identity.username,
-          avatarUrl: identity.avatar_url
+    if (inFlightSessionSync) return inFlightSessionSync;
+    inFlightSessionSync = (async () => {
+      const identity = await resolveUserIdentity();
+      if (sessionStartedKey === identity.user_id && activeProfileState) {
+        if (!identity.is_guest && (!activeProfileState.display_name && identity.display_name || !activeProfileState.username && identity.username)) {
+          await syncProfileUpdate(identity.user_id, {
+            displayName: identity.display_name,
+            username: identity.username,
+            avatarUrl: identity.avatar_url
+          });
+          activeProfileState.display_name = identity.display_name || activeProfileState.display_name;
+          activeProfileState.username = identity.username || activeProfileState.username;
+        }
+        return activeProfileState;
+      }
+      sessionStartedKey = identity.user_id;
+      const todayParts = getVietnamDateParts(nowMs);
+      const localStreak = readLocalStreakCache(identity.user_id);
+      const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || null;
+      const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || null;
+      const userPayload = {
+        uid: identity.user_id,
+        user_id: identity.user_id,
+        isGuest: identity.is_guest,
+        is_guest: identity.is_guest,
+        displayName: identity.display_name,
+        display_name: identity.display_name,
+        username: identity.username,
+        avatarUrl: identity.avatar_url,
+        appVersion: APP_VERSION,
+        uiLanguage: cleanNullableStr(currentConfig.language, 16),
+        platform: detectBrowserPlatform(),
+        linkedGuestId: identity.linked_guest_id,
+        lastConfig: buildSanitizedConfigObject(currentConfig)
+      };
+      const res = await postCollectApi({
+        type: "session_start",
+        user: userPayload,
+        local_streak: localStreak,
+        seen_dau_day: seenDauDay,
+        seen_mau_month: seenMauMonth
+      });
+      if (res && res.ok && res.profile) {
+        activeProfileState = res.profile;
+        writeLocalStreakCache(identity.user_id, {
+          current_streak: res.profile.current_streak,
+          best_streak: res.profile.best_streak,
+          last_active_date: res.profile.last_active_date,
+          total_sessions: res.profile.total_sessions,
+          total_toggles: res.profile.total_toggles
         });
-        activeProfileState.display_name = identity.display_name || activeProfileState.display_name;
-        activeProfileState.username = identity.username || activeProfileState.username;
+        safeWriteLocal(`ytc_dau_day_${identity.user_id}`, res.profile.day || todayParts.day);
+        safeWriteLocal(`ytc_mau_month_${identity.user_id}`, res.profile.month || todayParts.month);
+      } else {
+        activeProfileState = userPayload;
       }
       return activeProfileState;
+    })();
+    try {
+      return await inFlightSessionSync;
+    } finally {
+      inFlightSessionSync = null;
     }
-    sessionStartedKey = identity.user_id;
-    const todayParts = getVietnamDateParts(nowMs);
-    const localStreak = readLocalStreakCache(identity.user_id);
-    const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || null;
-    const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || null;
-    const userPayload = {
-      uid: identity.user_id,
-      user_id: identity.user_id,
-      isGuest: identity.is_guest,
-      is_guest: identity.is_guest,
-      displayName: identity.display_name,
-      display_name: identity.display_name,
-      username: identity.username,
-      avatarUrl: identity.avatar_url,
-      appVersion: APP_VERSION,
-      uiLanguage: cleanNullableStr(currentConfig.language, 16),
-      platform: detectBrowserPlatform(),
-      linkedGuestId: identity.linked_guest_id,
-      lastConfig: buildSanitizedConfigObject(currentConfig)
-    };
-    const res = await postCollectApi({
-      type: "session_start",
-      user: userPayload,
-      local_streak: localStreak,
-      seen_dau_day: seenDauDay,
-      seen_mau_month: seenMauMonth
-    });
-    if (res && res.ok && res.profile) {
-      activeProfileState = res.profile;
-      writeLocalStreakCache(identity.user_id, {
-        current_streak: res.profile.current_streak,
-        best_streak: res.profile.best_streak,
-        last_active_date: res.profile.last_active_date,
-        total_sessions: res.profile.total_sessions,
-        total_toggles: res.profile.total_toggles
-      });
-      safeWriteLocal(`ytc_dau_day_${identity.user_id}`, res.profile.day || todayParts.day);
-      safeWriteLocal(`ytc_mau_month_${identity.user_id}`, res.profile.month || todayParts.month);
-    } else {
-      activeProfileState = userPayload;
-    }
-    return activeProfileState;
   }
   function trackFeatureEvent(eventType, featureKey, detailValue = null, nowMs = Date.now()) {
     if (!isTelemetryConfigured() || !featureKey) return;
@@ -9516,7 +9524,7 @@ ${ctxParts.join("\n")}
       });
     }, 800);
   }
-  var DEFAULT_COLLECT_API, VN_OFFSET_MS, DAY_MS, GUEST_ID_STORAGE_KEY, IDB_NAME, IDB_STORE, IDB_GUEST_KEY, FLUSH_DEBOUNCE_MS, MAX_BATCH_SIZE, PLACEHOLDER_DISPLAY_NAMES, collectApiOverride, flushTimer, pendingEvents, lifecycleBound, accountMenuSpyInstalled, navSyncBound, sessionStartedKey, activeProfileState, inFlightAccountFetch;
+  var DEFAULT_COLLECT_API, VN_OFFSET_MS, DAY_MS, GUEST_ID_STORAGE_KEY, IDB_NAME, IDB_STORE, IDB_GUEST_KEY, FLUSH_DEBOUNCE_MS, MAX_BATCH_SIZE, PLACEHOLDER_DISPLAY_NAMES, collectApiOverride, flushTimer, pendingEvents, lifecycleBound, accountMenuSpyInstalled, navSyncBound, sessionStartedKey, activeProfileState, inFlightAccountFetch, inFlightSessionSync, ALLOWED_CONFIG_KEYS;
   var init_firebaseClient = __esm({
     "src/analytics/firebaseClient.js"() {
       init_constants();
@@ -9553,6 +9561,8 @@ ${ctxParts.join("\n")}
       sessionStartedKey = null;
       activeProfileState = null;
       inFlightAccountFetch = null;
+      inFlightSessionSync = null;
+      ALLOWED_CONFIG_KEYS = new Set(Object.keys(DEFAULT_CONFIG));
     }
   });
 

@@ -90,39 +90,86 @@ async function upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, ses
                     month: todayParts.month,
                     year: todayParts.year,
                     monthIndex: todayParts.monthIndex,
-                    activeUsers: isNewDauToday ? 1 : 0,
-                    guestUsers: isNewDauToday && isGuest ? 1 : 0,
-                    loggedUsers: isNewDauToday && !isGuest ? 1 : 0,
+                    activeUsers: 1,
+                    guestUsers: isGuest ? 1 : 0,
+                    loggedUsers: isGuest ? 0 : 1,
                     sessions: sessionDelta,
                     eventsCount: eventDelta
                 })
             },
             updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
         }], fetchImpl);
-        if (res && !res.error) return res;
+        if (res && !res.error) {
+            return { res, todayActiveUsers: 1 };
+        }
     }
 
+    const currentExisting = existing || await fetchDoc(cfg, 'traffic_daily', todayParts.day, fetchImpl) || {};
+    const prevActive = Number(currentExisting.activeUsers ?? currentExisting.active_users) || 0;
+    const prevGuests = Number(currentExisting.guestUsers ?? currentExisting.guest_users) || 0;
+    const prevLogged = Number(currentExisting.loggedUsers ?? currentExisting.logged_users) || 0;
+    const shouldCountDau = Boolean(isNewDauToday || prevActive === 0);
+
     const transforms = [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }];
-    if (isNewDauToday) {
+    if (shouldCountDau) {
         transforms.push({ fieldPath: 'activeUsers', increment: { integerValue: '1' } });
-        transforms.push({ fieldPath: isGuest ? 'guestUsers' : 'loggedUsers', increment: { integerValue: '1' } });
+        if ((prevGuests + prevLogged) === 0 || isNewDauToday) {
+            transforms.push({ fieldPath: isGuest ? 'guestUsers' : 'loggedUsers', increment: { integerValue: '1' } });
+        }
     }
     if (sessionDelta > 0) transforms.push({ fieldPath: 'sessions', increment: { integerValue: String(sessionDelta) } });
     if (eventDelta > 0) transforms.push({ fieldPath: 'eventsCount', increment: { integerValue: String(eventDelta) } });
 
-    return commitWrites(cfg, [{
+    const res = await commitWrites(cfg, [{
         currentDocument: { exists: true },
         update: { name: docName, fields: {} },
         updateMask: { fieldPaths: [] },
         updateTransforms: transforms
     }], fetchImpl);
+
+    return {
+        res,
+        todayActiveUsers: prevActive + (shouldCountDau ? 1 : 0)
+    };
 }
 
-async function upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, isGuest, sessionDelta = 1, eventDelta = 1 }, fetchImpl = fetch) {
+async function upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, isGuest, todayActiveUsers = 1, sessionDelta = 1, eventDelta = 1 }, fetchImpl = fetch) {
     const existing = await fetchDoc(cfg, 'traffic_monthly', todayParts.month, fetchImpl);
     const docName = getDocFullName(cfg, 'traffic_monthly', todayParts.month);
+    if (existing?.finalized === true) return { ok: true, finalized: true };
+
+    const dailyRows = await queryDocs(cfg, {
+        from: [{ collectionId: 'traffic_daily' }],
+        where: {
+            fieldFilter: {
+                field: { fieldPath: 'month' },
+                op: 'EQUAL',
+                value: { stringValue: todayParts.month }
+            }
+        },
+        limit: 35
+    }, fetchImpl);
+
+    const dailyByDay = new Map();
+    for (const r of dailyRows || []) {
+        const dayKey = String(r.day || r._id || '').trim();
+        if (!dayKey) continue;
+        const dauVal = Number(r.activeUsers ?? r.active_users) || 0;
+        dailyByDay.set(dayKey, Math.max(dailyByDay.get(dayKey) || 0, dauVal));
+    }
+    dailyByDay.set(todayParts.day, Math.max(dailyByDay.get(todayParts.day) || 0, Number(todayActiveUsers) || 1));
+
+    let sumDau = 0;
+    let maxDau = 0;
+    for (const dau of dailyByDay.values()) {
+        sumDau += dau;
+        if (dau > maxDau) maxDau = dau;
+    }
+    const dayCount = Math.min(31, Math.max(1, dailyByDay.size));
+    const computedAvgDau = Math.max(1, Math.round(sumDau / dayCount));
 
     if (!existing) {
+        const initialPeak = Math.max(1, maxDau);
         const res = await commitWrites(cfg, [{
             currentDocument: { exists: false },
             update: {
@@ -130,14 +177,14 @@ async function upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, is
                 fields: toFirestoreFields({
                     month: todayParts.month,
                     year: todayParts.year,
-                    mau: isNewMauThisMonth ? 1 : 0,
-                    avgDau: isNewMauThisMonth ? 1 : 0,
-                    peakDau: isNewMauThisMonth ? 1 : 0,
-                    guestUsers: isNewMauThisMonth && isGuest ? 1 : 0,
-                    loggedUsers: isNewMauThisMonth && !isGuest ? 1 : 0,
+                    mau: initialPeak,
+                    avgDau: Math.min(initialPeak, computedAvgDau),
+                    peakDau: initialPeak,
+                    guestUsers: isGuest ? 1 : 0,
+                    loggedUsers: isGuest ? 0 : 1,
                     totalSessions: sessionDelta,
                     totalEvents: eventDelta,
-                    daysRecorded: 1,
+                    daysRecorded: dayCount,
                     finalized: false
                 })
             },
@@ -146,20 +193,44 @@ async function upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, is
         if (res && !res.error) return res;
     }
 
-    if (existing?.finalized === true) return { ok: true, finalized: true };
+    const currentExisting = existing || await fetchDoc(cfg, 'traffic_monthly', todayParts.month, fetchImpl) || {};
+    if (currentExisting.finalized === true) return { ok: true, finalized: true };
+
+    const prevMau = Number(currentExisting.mau) || 0;
+    const prevPeak = Number(currentExisting.peakDau ?? currentExisting.peak_dau) || 0;
+    const prevDays = Number(currentExisting.daysRecorded ?? currentExisting.days_recorded) || 0;
+    const prevGuests = Number(currentExisting.guestUsers ?? currentExisting.guest_users) || 0;
+    const prevLogged = Number(currentExisting.loggedUsers ?? currentExisting.logged_users) || 0;
+
+    const nextPeakDau = Math.max(prevPeak, maxDau, 1);
+    const nextDaysRecorded = Math.min(31, Math.max(prevDays, dayCount, 1));
+    const nextAvgDau = Math.min(nextPeakDau, computedAvgDau);
+    const shouldCountMau = Boolean(isNewMauThisMonth || prevMau === 0);
 
     const transforms = [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }];
-    if (isNewMauThisMonth) {
-        transforms.push({ fieldPath: 'mau', increment: { integerValue: '1' } });
-        transforms.push({ fieldPath: isGuest ? 'guestUsers' : 'loggedUsers', increment: { integerValue: '1' } });
+    if (shouldCountMau) {
+        const mauDelta = Math.max(1, nextPeakDau - prevMau);
+        transforms.push({ fieldPath: 'mau', increment: { integerValue: String(mauDelta) } });
+        if ((prevGuests + prevLogged) === 0 || isNewMauThisMonth) {
+            transforms.push({ fieldPath: isGuest ? 'guestUsers' : 'loggedUsers', increment: { integerValue: '1' } });
+        }
+    } else if (prevMau < nextPeakDau) {
+        transforms.push({ fieldPath: 'mau', increment: { integerValue: String(nextPeakDau - prevMau) } });
     }
     if (sessionDelta > 0) transforms.push({ fieldPath: 'totalSessions', increment: { integerValue: String(sessionDelta) } });
     if (eventDelta > 0) transforms.push({ fieldPath: 'totalEvents', increment: { integerValue: String(eventDelta) } });
 
     return commitWrites(cfg, [{
         currentDocument: { exists: true },
-        update: { name: docName, fields: {} },
-        updateMask: { fieldPaths: [] },
+        update: {
+            name: docName,
+            fields: toFirestoreFields({
+                peakDau: nextPeakDau,
+                avgDau: nextAvgDau,
+                daysRecorded: nextDaysRecorded
+            })
+        },
+        updateMask: { fieldPaths: ['peakDau', 'avgDau', 'daysRecorded'] },
         updateTransforms: transforms
     }], fetchImpl);
 }
@@ -390,9 +461,20 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         }
 
         const logId = createLogDocId(todayParts.day, uid);
+        const dailyRes = await upsertTrafficDaily(
+            cfg,
+            todayParts,
+            { isNewDauToday, isGuest, sessionDelta: 1, eventDelta: 1 },
+            fetchImpl
+        );
+        const todayActiveUsers = Number(dailyRes?.todayActiveUsers) || 1;
         await Promise.allSettled([
-            upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, sessionDelta: 1, eventDelta: 1 }, fetchImpl),
-            upsertTrafficMonthlyLive(cfg, todayParts, { isNewMauThisMonth, isGuest, sessionDelta: 1, eventDelta: 1 }, fetchImpl),
+            upsertTrafficMonthlyLive(
+                cfg,
+                todayParts,
+                { isNewMauThisMonth, isGuest, todayActiveUsers, sessionDelta: 1, eventDelta: 1 },
+                fetchImpl
+            ),
             commitWrites(cfg, [{
                 currentDocument: { exists: false },
                 update: {

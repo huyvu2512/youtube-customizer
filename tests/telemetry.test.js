@@ -7,6 +7,7 @@ import {
     getVietnamDateParts,
     diffDaysYmd,
     addDaysYmd,
+    buildSanitizedConfigObject,
     buildSanitizedConfigJson,
     getOrCreatePersistentGuestId,
     resolveUserIdentity,
@@ -426,6 +427,12 @@ test('Server collectService stores Nested Maps, null optional fields, 7-day rota
                 return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
             }
             if (colId === 'traffic_daily') {
+                const fPath = q.where?.fieldFilter?.field?.fieldPath;
+                if (fPath === 'month') {
+                    const targetMonth = q.where.fieldFilter.value.stringValue;
+                    const matched = docs.filter(d => d.fields.month?.stringValue === targetMonth);
+                    return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
+                }
                 const targetIdx = Number(q.where.fieldFilter.value.integerValue);
                 const matched = docs.filter(d => Number(d.fields.monthIndex.integerValue) < targetIdx);
                 return { ok: true, status: 200, json: async () => matched.map(document => ({ document })) };
@@ -495,4 +502,218 @@ test('Server collectService stores Nested Maps, null optional fields, 7-day rota
     const updatedUser = extractUserData(decodeFirestoreDoc(mockDb.users.get('guest_abc123456789')));
     assert.equal(updatedUser.totalToggles, 1);
     assert.equal(updatedUser.lastConfig.hideShorts, false);
+});
+
+test('Regression: concurrent syncSessionStart deduplicates, obsolete config keys stripped, zero DAU/MAU recovers live', async () => {
+    // 1. Whitelist strips obsolete config keys not in DEFAULT_CONFIG
+    const sanitized = buildSanitizedConfigObject({
+        hideShorts: true,
+        columns: 4,
+        aiApiKey: 'secret',
+        subtitleTts: true,
+        bgTabSaver: true,
+        livePreview: true,
+        autoSubtitles: false
+    });
+    assert.deepEqual(sanitized, { hideShorts: true, columns: 4 });
+
+    // 2. Concurrent syncSessionStart awaits single in-flight request
+    const prevLS = globalThis.localStorage;
+    const prevIdb = globalThis.indexedDB;
+    const prevWin = globalThis.window;
+    const prevFetch = globalThis.fetch;
+
+    globalThis.localStorage = createMemoryStorage();
+    globalThis.indexedDB = createMockIndexedDb();
+    globalThis.window = {
+        ytcfg: {
+            get: (k) => ({
+                LOGGED_IN: true,
+                INNERTUBE_API_KEY: 'k',
+                INNERTUBE_CLIENT_VERSION: '2.0',
+                CHANNEL_ID: 'UC_concurrent_test'
+            }[k] ?? null)
+        }
+    };
+
+    let syncPosts = 0;
+    let menuCalls = 0;
+    globalThis.fetch = async (url) => {
+        if (String(url).includes('account/account_menu')) {
+            menuCalls++;
+            await new Promise(r => setTimeout(r, 25));
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    actions: [{
+                        openPopupAction: {
+                            popup: {
+                                multiPageMenuRenderer: {
+                                    header: {
+                                        activeAccountHeaderRenderer: {
+                                            accountName: { simpleText: 'Tester' },
+                                            channelHandle: { simpleText: '@tester' }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }]
+                })
+            };
+        }
+        syncPosts++;
+        return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+                ok: true,
+                profile: { user_id: 'yt_mock', day: '2026-12-08', month: '2026-12' }
+            })
+        };
+    };
+
+    try {
+        resetTelemetryRuntimeForTest();
+        setTelemetryApiUrlForTest('https://youtube.huyvu2512.io.vn/api/sync');
+        const [p1, p2] = await Promise.all([syncSessionStart(), syncSessionStart()]);
+        assert.equal(menuCalls, 1);
+        assert.equal(syncPosts, 1);
+        assert.equal(p1.user_id, p2.user_id);
+    } finally {
+        resetTelemetryRuntimeForTest();
+        setTelemetryApiUrlForTest(null);
+        globalThis.localStorage = prevLS;
+        globalThis.indexedDB = prevIdb;
+        globalThis.window = prevWin;
+        globalThis.fetch = prevFetch;
+    }
+
+    // 3. Server DAU/MAU recovery when seen_dau_day === today or existing counters are 0
+    const mockDb = {
+        users: new Map(),
+        feature_logs: new Map(),
+        traffic_daily: new Map([
+            ['2026-12-07', {
+                name: 'projects/test-proj/databases/(default)/documents/traffic_daily/2026-12-07',
+                fields: toFirestoreFields({
+                    day: '2026-12-07', month: '2026-12', year: 2026, monthIndex: 2026 * 12 + 12,
+                    activeUsers: 3, guestUsers: 1, loggedUsers: 2, sessions: 5, eventsCount: 10
+                })
+            }],
+            ['2026-12-08', {
+                name: 'projects/test-proj/databases/(default)/documents/traffic_daily/2026-12-08',
+                fields: toFirestoreFields({
+                    day: '2026-12-08', month: '2026-12', year: 2026, monthIndex: 2026 * 12 + 12,
+                    activeUsers: 0, guestUsers: 0, loggedUsers: 0, sessions: 1, eventsCount: 1
+                })
+            }]
+        ]),
+        traffic_monthly: new Map([
+            ['2026-12', {
+                name: 'projects/test-proj/databases/(default)/documents/traffic_monthly/2026-12',
+                fields: toFirestoreFields({
+                    month: '2026-12', year: 2026, mau: 0, avgDau: 0, peakDau: 0,
+                    guestUsers: 0, loggedUsers: 0, totalSessions: 1, totalEvents: 1,
+                    daysRecorded: 1, finalized: false
+                })
+            }]
+        ]),
+        stats: new Map([
+            ['compaction_meta', {
+                name: 'projects/test-proj/databases/(default)/documents/stats/compaction_meta',
+                fields: toFirestoreFields({ lastLogCleanupDate: '2026-12-08', lastRolledMonth: '2026-12' })
+            }]
+        ])
+    };
+
+    function setByPath(target, pathStr, value) {
+        const parts = pathStr.split('.');
+        let cur = target;
+        for (let i = 0; i < parts.length - 1; i++) {
+            if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+            cur = cur[parts[i]];
+        }
+        cur[parts[parts.length - 1]] = value;
+    }
+
+    function getByPath(target, pathStr) {
+        let cur = target;
+        for (const p of pathStr.split('.')) cur = cur?.[p];
+        return cur;
+    }
+
+    const dbFetch = async (url, init = {}) => {
+        const body = init.body ? JSON.parse(init.body) : null;
+        if (url.includes(':commit')) {
+            for (const w of body.writes || []) {
+                if (w.update) {
+                    const [, col, id] = w.update.name.match(/documents\/([^/]+)\/([^/]+)$/) || [];
+                    const prevDoc = mockDb[col]?.get(id);
+                    if (w.currentDocument?.exists === false && prevDoc) {
+                        return { ok: false, status: 409, json: async () => ({ error: { status: 'ALREADY_EXISTS' } }) };
+                    }
+                    const incoming = decodeFirestoreDoc({ fields: w.update.fields || {} });
+                    delete incoming._id;
+                    let merged;
+                    if (w.updateMask && Array.isArray(w.updateMask.fieldPaths)) {
+                        merged = prevDoc ? decodeFirestoreDoc(prevDoc) : {};
+                        delete merged._id;
+                        for (const p of w.updateMask.fieldPaths) setByPath(merged, p, getByPath(incoming, p) ?? null);
+                    } else {
+                        merged = incoming;
+                    }
+                    for (const tr of w.updateTransforms || []) {
+                        if (tr.increment) {
+                            const prevVal = Number(getByPath(merged, tr.fieldPath)) || 0;
+                            setByPath(merged, tr.fieldPath, prevVal + Number(tr.increment.integerValue || 0));
+                        } else if (tr.setToServerValue) {
+                            setByPath(merged, tr.fieldPath, { __timestampValue: '2026-12-08T01:00:00.000Z' });
+                        }
+                    }
+                    mockDb[col]?.set(id, { name: w.update.name, fields: toFirestoreFields(merged) });
+                }
+            }
+            return { ok: true, status: 200, json: async () => ({ writeResults: [] }) };
+        }
+        if (url.includes(':runQuery')) {
+            const q = body.structuredQuery;
+            const colId = q.from[0].collectionId;
+            const docs = Array.from(mockDb[colId]?.values() || []);
+            if (colId === 'traffic_daily' && q.where?.fieldFilter?.field?.fieldPath === 'month') {
+                const m = q.where.fieldFilter.value.stringValue;
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => docs.filter(d => d.fields.month?.stringValue === m).map(document => ({ document }))
+                };
+            }
+            return { ok: true, status: 200, json: async () => [] };
+        }
+        const docMatch = url.match(/documents\/([^/]+)\/([^?]+)/);
+        if (docMatch) {
+            const doc = mockDb[docMatch[1]]?.get(decodeURIComponent(docMatch[2]));
+            return doc ? { ok: true, status: 200, json: async () => doc } : { ok: false, status: 404, json: async () => ({}) };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const dec8Ms = Date.parse('2026-12-07T18:50:00.000Z');
+    await collectTelemetryPayload({
+        type: 'session_start',
+        user: { uid: 'yt_0123456789abcdef', isGuest: false, displayName: 'Huy' },
+        seen_dau_day: '2026-12-08',
+        seen_mau_month: '2026-12'
+    }, { projectId: 'test-proj' }, { nowMs: dec8Ms, fetchImpl: dbFetch });
+
+    const dailyDec8 = decodeFirestoreDoc(mockDb.traffic_daily.get('2026-12-08'));
+    const monthlyDec = decodeFirestoreDoc(mockDb.traffic_monthly.get('2026-12'));
+    assert.equal(dailyDec8.activeUsers, 1);
+    assert.equal(dailyDec8.loggedUsers, 1);
+    assert.equal(monthlyDec.mau, 3);
+    assert.equal(monthlyDec.peakDau, 3);
+    assert.equal(monthlyDec.avgDau, 2);
+    assert.equal(monthlyDec.daysRecorded, 2);
+    assert.equal(monthlyDec.loggedUsers, 1);
 });

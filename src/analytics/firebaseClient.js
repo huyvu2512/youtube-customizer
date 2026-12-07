@@ -2,7 +2,7 @@
 // LIGHTWEIGHT TELEMETRY COLLECTOR — ROUTES STRICTLY THROUGH /API/COLLECT
 // ==========================================================================
 import { APP_VERSION } from '../core/constants.js';
-import { currentConfig } from '../core/config.js';
+import { currentConfig, DEFAULT_CONFIG } from '../core/config.js';
 import { nativeSetTimeout, nativeClearTimeout } from '../core/nativeTimers.js';
 
 const DEFAULT_COLLECT_API = 'https://youtube.huyvu2512.io.vn/api/sync';
@@ -38,6 +38,9 @@ let navSyncBound = false;
 let sessionStartedKey = null;
 let activeProfileState = null;
 let inFlightAccountFetch = null;
+let inFlightSessionSync = null;
+
+const ALLOWED_CONFIG_KEYS = new Set(Object.keys(DEFAULT_CONFIG));
 
 export function getTelemetryApiUrl() {
     return collectApiOverride !== null ? collectApiOverride : DEFAULT_COLLECT_API;
@@ -60,6 +63,7 @@ export function resetTelemetryRuntimeForTest() {
     sessionStartedKey = null;
     activeProfileState = null;
     inFlightAccountFetch = null;
+    inFlightSessionSync = null;
 }
 
 function cleanNullableStr(val, maxLen = 128) {
@@ -597,7 +601,13 @@ export function buildSanitizedConfigObject(cfg = currentConfig) {
     const clean = {};
     let count = 0;
     for (const [k, v] of Object.entries(cfg || {})) {
-        if (k === 'aiApiKey' || k === 'aiCustomBaseUrl' || k === 'aiCustomModel' || k === 'chatOverlay') {
+        if (
+            !ALLOWED_CONFIG_KEYS.has(k) ||
+            k === 'aiApiKey' ||
+            k === 'aiCustomBaseUrl' ||
+            k === 'aiCustomModel' ||
+            k === 'chatOverlay'
+        ) {
             continue;
         }
         if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'string') {
@@ -681,69 +691,78 @@ async function syncProfileUpdate(userId, info) {
 
 export async function syncSessionStart(nowMs = Date.now()) {
     if (!isTelemetryConfigured()) return null;
+    if (inFlightSessionSync) return inFlightSessionSync;
 
-    const identity = await resolveUserIdentity();
-    if (sessionStartedKey === identity.user_id && activeProfileState) {
-        if (!identity.is_guest && (
-            (!activeProfileState.display_name && identity.display_name) ||
-            (!activeProfileState.username && identity.username)
-        )) {
-            await syncProfileUpdate(identity.user_id, {
-                displayName: identity.display_name,
-                username: identity.username,
-                avatarUrl: identity.avatar_url
+    inFlightSessionSync = (async () => {
+        const identity = await resolveUserIdentity();
+        if (sessionStartedKey === identity.user_id && activeProfileState) {
+            if (!identity.is_guest && (
+                (!activeProfileState.display_name && identity.display_name) ||
+                (!activeProfileState.username && identity.username)
+            )) {
+                await syncProfileUpdate(identity.user_id, {
+                    displayName: identity.display_name,
+                    username: identity.username,
+                    avatarUrl: identity.avatar_url
+                });
+                activeProfileState.display_name = identity.display_name || activeProfileState.display_name;
+                activeProfileState.username = identity.username || activeProfileState.username;
+            }
+            return activeProfileState;
+        }
+        sessionStartedKey = identity.user_id;
+
+        const todayParts = getVietnamDateParts(nowMs);
+        const localStreak = readLocalStreakCache(identity.user_id);
+        const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || null;
+        const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || null;
+
+        const userPayload = {
+            uid: identity.user_id,
+            user_id: identity.user_id,
+            isGuest: identity.is_guest,
+            is_guest: identity.is_guest,
+            displayName: identity.display_name,
+            display_name: identity.display_name,
+            username: identity.username,
+            avatarUrl: identity.avatar_url,
+            appVersion: APP_VERSION,
+            uiLanguage: cleanNullableStr(currentConfig.language, 16),
+            platform: detectBrowserPlatform(),
+            linkedGuestId: identity.linked_guest_id,
+            lastConfig: buildSanitizedConfigObject(currentConfig)
+        };
+
+        const res = await postCollectApi({
+            type: 'session_start',
+            user: userPayload,
+            local_streak: localStreak,
+            seen_dau_day: seenDauDay,
+            seen_mau_month: seenMauMonth
+        });
+
+        if (res && res.ok && res.profile) {
+            activeProfileState = res.profile;
+            writeLocalStreakCache(identity.user_id, {
+                current_streak: res.profile.current_streak,
+                best_streak: res.profile.best_streak,
+                last_active_date: res.profile.last_active_date,
+                total_sessions: res.profile.total_sessions,
+                total_toggles: res.profile.total_toggles
             });
-            activeProfileState.display_name = identity.display_name || activeProfileState.display_name;
-            activeProfileState.username = identity.username || activeProfileState.username;
+            safeWriteLocal(`ytc_dau_day_${identity.user_id}`, res.profile.day || todayParts.day);
+            safeWriteLocal(`ytc_mau_month_${identity.user_id}`, res.profile.month || todayParts.month);
+        } else {
+            activeProfileState = userPayload;
         }
         return activeProfileState;
+    })();
+
+    try {
+        return await inFlightSessionSync;
+    } finally {
+        inFlightSessionSync = null;
     }
-    sessionStartedKey = identity.user_id;
-
-    const todayParts = getVietnamDateParts(nowMs);
-    const localStreak = readLocalStreakCache(identity.user_id);
-    const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || null;
-    const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || null;
-
-    const userPayload = {
-        uid: identity.user_id,
-        user_id: identity.user_id,
-        isGuest: identity.is_guest,
-        is_guest: identity.is_guest,
-        displayName: identity.display_name,
-        display_name: identity.display_name,
-        username: identity.username,
-        avatarUrl: identity.avatar_url,
-        appVersion: APP_VERSION,
-        uiLanguage: cleanNullableStr(currentConfig.language, 16),
-        platform: detectBrowserPlatform(),
-        linkedGuestId: identity.linked_guest_id,
-        lastConfig: buildSanitizedConfigObject(currentConfig)
-    };
-
-    const res = await postCollectApi({
-        type: 'session_start',
-        user: userPayload,
-        local_streak: localStreak,
-        seen_dau_day: seenDauDay,
-        seen_mau_month: seenMauMonth
-    });
-
-    if (res && res.ok && res.profile) {
-        activeProfileState = res.profile;
-        writeLocalStreakCache(identity.user_id, {
-            current_streak: res.profile.current_streak,
-            best_streak: res.profile.best_streak,
-            last_active_date: res.profile.last_active_date,
-            total_sessions: res.profile.total_sessions,
-            total_toggles: res.profile.total_toggles
-        });
-        safeWriteLocal(`ytc_dau_day_${identity.user_id}`, res.profile.day || todayParts.day);
-        safeWriteLocal(`ytc_mau_month_${identity.user_id}`, res.profile.month || todayParts.month);
-    } else {
-        activeProfileState = userPayload;
-    }
-    return activeProfileState;
 }
 
 export function trackFeatureEvent(eventType, featureKey, detailValue = null, nowMs = Date.now()) {
