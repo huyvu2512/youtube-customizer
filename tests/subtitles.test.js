@@ -9,6 +9,7 @@ import {
     getAvailableCaptionTracks,
     getVoicesForLanguage,
     computeTimelineAdaptiveRate,
+    computeRollingPrefetchRange,
     splitTtsChunks,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
@@ -121,6 +122,16 @@ test('cleanCaptionNoise strips YouTube ASR artifacts and AI client unlocks AI vo
         const geminiVoices = getVoicesForLanguage('vi');
         assert.equal(geminiVoices[0].engine, 'ai');
         assert.equal(geminiVoices[0].id, 'ai:gemini:Aoede');
+
+        // Kiểm chứng bộ đệm cuốn chiếu 10 câu (nạp 0..9, tới câu 7..8 nạp tiếp 10..19)
+        const b1 = computeRollingPrefetchRange(0, 35, -1);
+        assert.deepEqual(b1, { start: 0, end: 9, nextBatchEnd: 10 });
+        assert.equal(computeRollingPrefetchRange(4, 35, 10), null);
+        assert.equal(computeRollingPrefetchRange(6, 35, 10), null);
+        const b2 = computeRollingPrefetchRange(7, 35, 10);
+        assert.deepEqual(b2, { start: 10, end: 19, nextBatchEnd: 20 });
+        const jump = computeRollingPrefetchRange(25, 35, 20);
+        assert.deepEqual(jump, { start: 25, end: 34, nextBatchEnd: 35 });
     } finally {
         currentConfig.aiProvider = prevProv;
         currentConfig.aiApiKey = prevKey;

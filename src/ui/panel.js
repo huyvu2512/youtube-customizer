@@ -296,6 +296,10 @@ export function syncSubtitlesTabUI(targetPanel) {
                 saveConfig(currentConfig);
                 closeAllFloatingMenus();
                 syncSubtitlesTabUI(panel);
+                if (currentConfig.subtitleTts) {
+                    stopTtsPlayback();
+                    syncNativeCaptionTtsMode();
+                }
             });
             voiceMenu.appendChild(item);
         };

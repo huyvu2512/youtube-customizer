@@ -185,9 +185,15 @@ let pendingTtsJob = null;
 let ttsPlaybackGen = 0;
 let edgeTtsBlobCache = new Map();
 let edgeTtsInFlight = new Map();
+let edgeActiveRequests = 0;
+const edgeWaitQueue = [];
+let googlePreloadedAudioCache = new Map();
 let aiTtsBlobCache = new Map();
 let soundOfTextUrlCache = new Map();
+let activeTtsIsPooledAudio = false;
 let activeTtsCueEndMs = 0;
+let ttsPrefetchBatchEnd = -1;
+let ttsPrefetchContextKey = '';
 let noRefTtsIframe = null;
 let boundSyncVideo = null;
 let nativeTtsObserver = null;
@@ -1025,13 +1031,34 @@ function selectVoiceEntry(targetLang) {
         if (exact) return exact;
     }
 
-    // Mặc định tự động: ưu tiên giọng AI (nếu đã nhập Key) -> giọng Neural Cloudflare Worker -> Google/OS
+    // Mặc định tự động: ưu tiên 1 giọng DUY NHẤT ổn định 100% & không trễ (AI nếu có Key -> Edge OS Natural -> Google bản ngữ)
     const aiVoice = list.find(v => v.engine === 'ai');
     if (aiVoice) return aiVoice;
-    const edgeVoice = list.find(v => v.engine === 'edge');
-    if (edgeVoice) return edgeVoice;
     const naturalNative = list.find(v => v.engine === 'speech' && /natural|online|hoaimy|namminh/i.test(v.voiceObj?.name || v.name));
-    return naturalNative || list[0];
+    if (naturalNative) return naturalNative;
+    const googleVoice = list.find(v => v.engine === 'google');
+    return googleVoice || list[0];
+}
+
+function runWithEdgeSlot(taskFn) {
+    return new Promise((resolve, reject) => {
+        const exec = () => {
+            edgeActiveRequests++;
+            Promise.resolve()
+                .then(taskFn)
+                .then(resolve, reject)
+                .finally(() => {
+                    edgeActiveRequests--;
+                    const next = edgeWaitQueue.shift();
+                    if (next) next();
+                });
+        };
+        if (edgeActiveRequests < 2) {
+            exec();
+        } else {
+            edgeWaitQueue.push(exec);
+        }
+    });
 }
 
 async function fetchEdgeWorkerBlobCached(text, voiceCode) {
@@ -1042,25 +1069,32 @@ async function fetchEdgeWorkerBlobCached(text, voiceCode) {
     if (edgeTtsInFlight.has(cacheKey)) {
         return edgeTtsInFlight.get(cacheKey);
     }
-    const promise = (async () => {
+    const promise = runWithEdgeSlot(async () => {
         try {
             const params = new URLSearchParams({ voice: voiceCode, text });
-            const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
-            if (!res.ok) return null;
-            const blob = await res.blob();
-            if (blob && blob.size > 0) {
-                if (edgeTtsBlobCache.size > 160) {
-                    const first = edgeTtsBlobCache.keys().next().value;
-                    edgeTtsBlobCache.delete(first);
+            for (let attempt = 0; attempt < 4; attempt++) {
+                if (attempt > 0) {
+                    await new Promise(r => nativeSetTimeout(r, 140 * attempt));
                 }
-                edgeTtsBlobCache.set(cacheKey, blob);
-                return blob;
+                try {
+                    const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
+                    if (!res.ok) continue;
+                    const blob = await res.blob();
+                    if (blob && blob.size > 0) {
+                        if (edgeTtsBlobCache.size > 160) {
+                            const first = edgeTtsBlobCache.keys().next().value;
+                            edgeTtsBlobCache.delete(first);
+                        }
+                        edgeTtsBlobCache.set(cacheKey, blob);
+                        return blob;
+                    }
+                } catch (e) {}
             }
             return null;
         } finally {
             edgeTtsInFlight.delete(cacheKey);
         }
-    })();
+    });
     edgeTtsInFlight.set(cacheKey, promise);
     return promise;
 }
@@ -1108,6 +1142,10 @@ function createNoReferrerAudioElement(url) {
             const audio = doc.createElement('audio');
             audio.preload = 'auto';
             audio.src = url;
+            if (doc.body && !audio.isConnected) {
+                doc.body.appendChild(audio);
+            }
+            try { audio.load(); } catch (e) {}
             return audio;
         } catch (e) {}
     }
@@ -1117,6 +1155,28 @@ function createNoReferrerAudioElement(url) {
         return audio;
     }
     return null;
+}
+
+function getOrPreloadGoogleAudio(text, langCode) {
+    const tl = normalizeLangCode(langCode) || 'vi';
+    const key = `${tl}:${text}`;
+    const existing = googlePreloadedAudioCache.get(key);
+    if (existing) {
+        return existing;
+    }
+    const audio = createNoReferrerAudioElement(buildGoogleTtsUrl(text, tl));
+    if (audio) {
+        if (googlePreloadedAudioCache.size >= 50) {
+            const firstKey = googlePreloadedAudioCache.keys().next().value;
+            const old = googlePreloadedAudioCache.get(firstKey);
+            googlePreloadedAudioCache.delete(firstKey);
+            if (old && old !== activeTtsAudio) {
+                try { old.pause(); old.src = ''; old.remove?.(); } catch (e) {}
+            }
+        }
+        googlePreloadedAudioCache.set(key, audio);
+    }
+    return audio;
 }
 
 async function fetchSoundOfTextUrl(text, langCode) {
@@ -1172,33 +1232,61 @@ async function fetchAiTtsBlobCached(text, voice, provider) {
     return blob;
 }
 
-function prefetchUpcomingTtsCues(cues, fromIdx, targetLang) {
-    if (!currentConfig.subtitleTts || !Array.isArray(cues)) return;
-    const chosen = selectVoiceEntry(targetLang);
-    if (!chosen) return;
+const TTS_PREFETCH_BATCH_SIZE = 10;
+const TTS_PREFETCH_REFILL_THRESHOLD = 3; // Khi đọc tới câu 7-8 của lô 10 (còn <= 3 câu) -> nạp tiếp lô 10 câu sau
 
-    if (chosen.engine === 'ai') {
-        for (let offset = 1; offset <= 2; offset++) {
-            const cue = cues[fromIdx + offset];
-            if (!cue?.transText) continue;
-            const cleaned = cleanTextForTts(cue.transText);
-            if (!cleaned) continue;
-            fetchAiTtsBlobCached(cleaned.slice(0, 260), chosen.voice, chosen.provider).catch(() => {});
+export function computeRollingPrefetchRange(fromIdx, totalCues, batchEndIdx, batchSize = TTS_PREFETCH_BATCH_SIZE, refillThreshold = TTS_PREFETCH_REFILL_THRESHOLD) {
+    if (!Number.isFinite(fromIdx) || fromIdx < 0 || !Number.isFinite(totalCues) || totalCues <= 0 || fromIdx >= totalCues) {
+        return null;
+    }
+    // Chưa nạp hoặc người dùng vừa tua nhảy ra ngoài cửa sổ hiện tại -> nạp ngay lô 10 câu từ vị trí hiện tại
+    if (batchEndIdx < 0 || fromIdx >= batchEndIdx || fromIdx < batchEndIdx - batchSize) {
+        const end = Math.min(totalCues - 1, fromIdx + batchSize - 1);
+        return { start: fromIdx, end, nextBatchEnd: end + 1 };
+    }
+    // Đã tới câu thứ 7-8 trong lô 10 hiện tại (chỉ còn <= 3 câu) -> nạp cuốn chiếu lô 10 câu kế tiếp
+    if (batchEndIdx < totalCues && (batchEndIdx - fromIdx) <= refillThreshold) {
+        const start = batchEndIdx;
+        const end = Math.min(totalCues - 1, start + batchSize - 1);
+        return { start, end, nextBatchEnd: end + 1 };
+    }
+    return null;
+}
+
+function preloadCueIntoEngine(cueText, chosen, targetLang) {
+    const cleaned = cleanTextForTts(cueText);
+    if (!cleaned) return;
+    const chunks = splitTtsChunks(cleaned, chosen.engine === 'google' ? 170 : 220);
+    for (const chunk of chunks) {
+        if (chosen.engine === 'google') {
+            getOrPreloadGoogleAudio(chunk, chosen.voice || targetLang);
+        } else if (chosen.engine === 'edge') {
+            fetchEdgeWorkerBlobCached(chunk, chosen.voice).catch(() => {});
+        } else if (chosen.engine === 'ai') {
+            fetchAiTtsBlobCached(chunk, chosen.voice, chosen.provider).catch(() => {});
         }
-        return;
+    }
+}
+
+function prefetchUpcomingTtsCues(cues, fromIdx, targetLang) {
+    if (!currentConfig.subtitleTts || !Array.isArray(cues) || cues.length === 0) return;
+    const chosen = selectVoiceEntry(targetLang);
+    if (!chosen || chosen.engine === 'speech') return;
+
+    const ctxKey = `${activeVideoId || ''}:${targetLang}:${chosen.id}`;
+    if (ctxKey !== ttsPrefetchContextKey) {
+        ttsPrefetchContextKey = ctxKey;
+        ttsPrefetchBatchEnd = -1;
     }
 
-    if (chosen.engine !== 'edge') return;
+    const range = computeRollingPrefetchRange(fromIdx, cues.length, ttsPrefetchBatchEnd);
+    if (!range) return;
+    ttsPrefetchBatchEnd = range.nextBatchEnd;
 
-    // Tải trước 5 câu (gồm cả câu hiện tại) từ Cloudflare Worker vào RAM kèm gộp Promise trùng lặp để phát 0ms
-    for (let offset = 0; offset <= 5; offset++) {
-        const cue = cues[fromIdx + offset];
-        if (!cue?.transText) continue;
-        const cleaned = cleanTextForTts(cue.transText);
-        if (!cleaned) continue;
-        const chunks = splitTtsChunks(cleaned, 240);
-        if (chunks.length > 0) {
-            fetchEdgeWorkerBlobCached(chunks[0], chosen.voice).catch(() => {});
+    for (let idx = range.start; idx <= range.end; idx++) {
+        const cue = cues[idx];
+        if (cue?.transText) {
+            preloadCueIntoEngine(cue.transText, chosen, targetLang);
         }
     }
 }
@@ -1231,10 +1319,15 @@ function releaseActiveTtsAudio() {
             activeTtsAudio.onended = null;
             activeTtsAudio.onerror = null;
             activeTtsAudio.pause();
-            activeTtsAudio.src = '';
+            if (activeTtsIsPooledAudio) {
+                activeTtsAudio.currentTime = 0;
+            } else {
+                activeTtsAudio.src = '';
+            }
         } catch (e) {}
         activeTtsAudio = null;
     }
+    activeTtsIsPooledAudio = false;
     if (activeTtsBlobUrl && activeTtsBlobUrl.startsWith('blob:')) {
         try { URL.revokeObjectURL(activeTtsBlobUrl); } catch (e) {}
     }
@@ -1409,6 +1502,8 @@ export function stopTtsPlayback() {
     ttsPlaybackGen++;
     isTtsSpeaking = false;
     pendingTtsJob = null;
+    activeTtsCueEndMs = 0;
+    ttsPrefetchBatchEnd = -1;
     releaseActiveTtsAudio();
     unbindVideoSyncListeners();
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -1543,8 +1638,9 @@ async function runTtsJob(job) {
     const chunks = splitTtsChunks(cleaned, chosen.engine === 'google' ? 170 : 190);
     const totalLen = Math.max(1, cleaned.length);
 
-    const attachAudioAndPlay = async (audio, chunkText, chunkWindowMs, onNext, onFail) => {
+    const attachAudioAndPlay = async (audio, chunkText, chunkWindowMs, onNext, onFail, isPooled = false) => {
         activeTtsAudio = audio;
+        activeTtsIsPooledAudio = isPooled;
         activeTtsJobMeta = {
             text: chunkText,
             cueDurationMs: cueDur,
@@ -1593,12 +1689,12 @@ async function runTtsJob(job) {
         try {
             const playGoogleFallbackChunk = async () => {
                 releaseActiveTtsAudio();
-                const directUrl = buildGoogleTtsUrl(chunkText, job.targetLang);
-                const gAudio = createNoReferrerAudioElement(directUrl);
+                const gAudio = getOrPreloadGoogleAudio(chunkText, job.targetLang);
                 if (!gAudio) {
                     speakWithBrowserSpeech(chunks.slice(idx).join(' '), job.targetLang, cueDur, availWindow, null, myGen);
                     return;
                 }
+                try { gAudio.currentTime = 0; } catch (e) {}
                 let retriedSoundOfText = false;
                 const handleGoogleFail = async () => {
                     if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
@@ -1615,7 +1711,8 @@ async function runTtsJob(job) {
                                     chunkText,
                                     chunkWindowMs,
                                     () => playChunk(idx + 1),
-                                    () => playChunk(idx + 1)
+                                    () => playChunk(idx + 1),
+                                    false
                                 );
                                 return;
                             }
@@ -1623,7 +1720,7 @@ async function runTtsJob(job) {
                     }
                     playChunk(idx + 1);
                 };
-                await attachAudioAndPlay(gAudio, chunkText, chunkWindowMs, () => playChunk(idx + 1), handleGoogleFail);
+                await attachAudioAndPlay(gAudio, chunkText, chunkWindowMs, () => playChunk(idx + 1), handleGoogleFail, true);
             };
 
             if (chosen.engine === 'ai') {
@@ -1685,8 +1782,9 @@ function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0
 
     if (isTtsSpeaking) {
         const nowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
-        // Nếu câu đang đọc đã quá hạn > 700ms so với mốc video hiện tại -> cắt ngay sang câu hiện tại để không trễ dây chuyền!
-        if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + 700) {
+        const isPlayingAudio = Boolean(activeTtsAudio && !activeTtsAudio.paused && activeTtsAudio.readyState >= 2);
+        const catchupGraceMs = isPlayingAudio ? 900 : 250;
+        if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + catchupGraceMs) {
             pendingTtsJob = null;
             runTtsJob(job);
             return;
@@ -1729,18 +1827,31 @@ export function syncNativeCaptionTtsMode() {
     // Hạ âm lượng video gốc ngay khi bật lồng tiếng (luôn nhỏ hơn giọng lồng tiếng)
     applyAudioDucking(true);
 
-    // Nếu đang có bản dịch toàn bộ -> đọc ngay câu hiện tại + tải trước 3 câu tiếp theo
+    // Nếu đang có bản dịch toàn bộ -> nạp trước ngay lô 10 câu từ vị trí hiện tại & đọc khớp timeline
     if (activeTranslatedCues?.length) {
+        ttsPrefetchBatchEnd = -1;
         lastSpokenCueKey = '';
         const video = getWatchVideo();
+        const nowMs = video ? Math.max(0, Math.floor((video.currentTime || 0) * 1000)) : 0;
+        let idx = findCueAtTime(activeTranslatedCues, nowMs);
+        if (idx < 0) {
+            idx = activeTranslatedCues.findIndex(c => c.endMs >= nowMs);
+            if (idx < 0) idx = 0;
+        }
+        prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
         if (video && !video.paused) {
-            const nowMs = Math.max(0, Math.floor((video.currentTime || 0) * 1000));
-            const idx = findCueAtTime(activeTranslatedCues, nowMs);
-            if (idx >= 0) {
-                const cue = activeTranslatedCues[idx];
+            const cue = activeTranslatedCues[idx];
+            if (cue && nowMs >= cue.startMs - 250 && nowMs <= cue.endMs + 250) {
                 lastSpokenCueKey = `${idx}:${cue.transText}`;
-                prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
-                speakCueText(cue.transText, activeTargetLang, cue.endMs - cue.startMs, getAvailableWindowMs(activeTranslatedCues, idx));
+                const nextCue = activeTranslatedCues[idx + 1];
+                const nextStart = nextCue?.startMs || (cue.endMs + 1200);
+                speakCueText(
+                    cue.transText,
+                    activeTargetLang,
+                    cue.endMs - cue.startMs,
+                    getAvailableWindowMs(activeTranslatedCues, idx, nowMs),
+                    { cueEndMs: cue.endMs, nextCueStartMs: nextStart }
+                );
             }
         }
         return;
@@ -2000,6 +2111,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
         activeProgress = 100;
         notifyStatus();
         startPlaybackSyncLoop();
+        if (currentConfig.subtitleTts) syncNativeCaptionTtsMode();
         return true;
     }
 
@@ -2034,6 +2146,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
             activeProgress = 100;
             notifyStatus();
             startPlaybackSyncLoop();
+            if (currentConfig.subtitleTts) syncNativeCaptionTtsMode();
             return true;
         }
 
@@ -2115,6 +2228,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
         activeProgress = 100;
         notifyStatus();
         startPlaybackSyncLoop();
+        if (currentConfig.subtitleTts) syncNativeCaptionTtsMode();
         return true;
     } catch (err) {
         if (ctrl?.signal?.aborted) return false;
