@@ -1,3 +1,7 @@
+## v3.9.82 — 07/12/2026 23:32
+
+- **[0fc39af](https://github.com/huyvu2512/youtube-customizer/commit/0fc39af73380350cbdb16ba30034f8b536e521d8)** Khôi phục nguyên cỡ chữ Danmaku chuẩn (18px / 25px).
+
 ## v3.9.81 — 07/12/2026 23:23
 
 - **[9f8dc40](https://github.com/huyvu2512/youtube-customizer/commit/9f8dc40ce04cd3fc95f0b680adf2f31916b4536c)** Co giãn phụ đề 60fps và giữ tiến độ Danmaku khi zoom.
