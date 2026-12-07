@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.73
-// @description  YouTube Customizer v3.9.73 — Dịch real-time livestream không có CC bằng SpeechRecognition(audioTrack) + SODA Chrome 135+/139+ và tự làm mờ thẻ khi trình duyệt không hỗ trợ.
+// @version      3.9.74
+// @description  YouTube Customizer v3.9.74 — Nạp trước lồng tiếng TTS lô 30 câu (tới câu 10 tự nạp tiếp 30 câu sau) và ưu tiên luồng phát ngay khi đổi giọng đọc để không bị đứng tiếng.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -14,6 +14,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.74 — Nạp trước TTS lô 30 câu cuốn chiếu & hủy hàng đợi cũ tức thì khi đổi giọng đọc.
  * v3.9.73 — Dịch real-time live không CC qua Chrome SpeechRecognition(audioTrack) + làm mờ nếu trình duyệt cũ.
  * v3.9.72 — Thêm chỉnh Tốc độ đọc TTS (1.0x–1.6x, mặc định 1.15x), chỉ tăng tốc khi timeline ngắn.
  * v3.9.71 — Nạp cuốn chiếu 10 câu (tới câu 7 nạp tiếp), cố định 1 giọng Google nhanh ~400ms & retry Edge.
@@ -23,7 +24,6 @@
  * v3.9.67 — Tối giản thẻ API, rút gọn Ngôn ngữ và dịch đủ Tab Phụ đề/API/Tự động sang 20 ngôn ngữ.
  * v3.9.66 — Đưa Tab Phụ đề lên #2, thêm AI API (Gemini/OpenAI/Custom) dịch ngữ cảnh, dọn rác sub và lồng tiếng AI.
  * v3.9.65 — Giọng Google Tiếng Việt chuẩn, tốc độ đọc theo timeline/YouTube, đồng bộ âm lượng và mặc định 50%.
- * v3.9.64 — Sửa vòng lặp hủy câu TTS gây mất tiếng, tải trước 3 câu và chuẩn hóa Âm thanh gốc.
  * ============================================================================
  */
 (() => {
@@ -46,7 +46,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, GEAR_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, USER_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, TTS_SVG, KEY_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.73";
+      APP_VERSION = "3.9.74";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -7518,24 +7518,63 @@ ${ctxParts.join("\n")}
     const googleVoice = list.find((v) => v.engine === "google");
     return googleVoice || list[0];
   }
-  function runWithEdgeSlot(taskFn) {
+  function flushStaleEdgeQueue() {
+    for (let i = edgeWaitQueue.length - 1; i >= 0; i--) {
+      if (edgeWaitQueue[i].epoch !== ttsQueueEpoch) {
+        const [stale] = edgeWaitQueue.splice(i, 1);
+        try {
+          stale.resolve(null);
+        } catch (e) {
+        }
+      }
+    }
+  }
+  function drainEdgeWaitQueue() {
+    flushStaleEdgeQueue();
+    while (edgeActiveRequests < EDGE_TTS_CONCURRENCY && edgeWaitQueue.length > 0) {
+      const nextItem = edgeWaitQueue.shift();
+      if (!nextItem) continue;
+      if (nextItem.epoch !== ttsQueueEpoch) {
+        try {
+          nextItem.resolve(null);
+        } catch (e) {
+        }
+        continue;
+      }
+      nextItem.exec();
+    }
+  }
+  function runWithEdgeSlot(taskFn, { urgent = false, epoch = ttsQueueEpoch } = {}) {
     return new Promise((resolve, reject) => {
+      if (epoch !== ttsQueueEpoch) {
+        resolve(null);
+        return;
+      }
       const exec = () => {
+        if (epoch !== ttsQueueEpoch) {
+          resolve(null);
+          drainEdgeWaitQueue();
+          return;
+        }
         edgeActiveRequests++;
         Promise.resolve().then(taskFn).then(resolve, reject).finally(() => {
           edgeActiveRequests--;
-          const next = edgeWaitQueue.shift();
-          if (next) next();
+          drainEdgeWaitQueue();
         });
       };
-      if (edgeActiveRequests < 2) {
+      if (edgeActiveRequests < EDGE_TTS_CONCURRENCY) {
         exec();
       } else {
-        edgeWaitQueue.push(exec);
+        const entry = { exec, resolve, epoch };
+        if (urgent) {
+          edgeWaitQueue.unshift(entry);
+        } else {
+          edgeWaitQueue.push(entry);
+        }
       }
     });
   }
-  async function fetchEdgeWorkerBlobCached(text, voiceCode) {
+  async function fetchEdgeWorkerBlobCached(text, voiceCode, { urgent = false } = {}) {
     const cacheKey = `${voiceCode}:${text}`;
     if (edgeTtsBlobCache.has(cacheKey)) {
       return edgeTtsBlobCache.get(cacheKey);
@@ -7543,19 +7582,23 @@ ${ctxParts.join("\n")}
     if (edgeTtsInFlight.has(cacheKey)) {
       return edgeTtsInFlight.get(cacheKey);
     }
+    const myEpoch = ttsQueueEpoch;
     const promise = runWithEdgeSlot(async () => {
       try {
         const params = new URLSearchParams({ voice: voiceCode, text });
-        for (let attempt = 0; attempt < 4; attempt++) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (myEpoch !== ttsQueueEpoch) return null;
           if (attempt > 0) {
-            await new Promise((r) => nativeSetTimeout(r, 140 * attempt));
+            await new Promise((r) => nativeSetTimeout(r, 120 * attempt));
+            if (myEpoch !== ttsQueueEpoch) return null;
           }
           try {
-            const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
+            const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(4500) : void 0;
+            const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`, signal ? { signal } : void 0);
             if (!res.ok) continue;
             const blob = await res.blob();
             if (blob && blob.size > 0) {
-              if (edgeTtsBlobCache.size > 160) {
+              if (edgeTtsBlobCache.size > 240) {
                 const first = edgeTtsBlobCache.keys().next().value;
                 edgeTtsBlobCache.delete(first);
               }
@@ -7569,7 +7612,7 @@ ${ctxParts.join("\n")}
       } finally {
         edgeTtsInFlight.delete(cacheKey);
       }
-    });
+    }, { urgent, epoch: myEpoch });
     edgeTtsInFlight.set(cacheKey, promise);
     return promise;
   }
@@ -7641,7 +7684,7 @@ ${ctxParts.join("\n")}
     }
     const audio = createNoReferrerAudioElement(buildGoogleTtsUrl(text, tl));
     if (audio) {
-      if (googlePreloadedAudioCache.size >= 50) {
+      if (googlePreloadedAudioCache.size >= 100) {
         const firstKey = googlePreloadedAudioCache.keys().next().value;
         const old = googlePreloadedAudioCache.get(firstKey);
         googlePreloadedAudioCache.delete(firstKey);
@@ -7981,10 +8024,17 @@ ${ctxParts.join("\n")}
   }
   function stopTtsPlayback() {
     ttsPlaybackGen++;
+    ttsQueueEpoch++;
     isTtsSpeaking = false;
     pendingTtsJob = null;
     activeTtsCueEndMs = 0;
     ttsPrefetchBatchEnd = -1;
+    ttsPrefetchContextKey = "";
+    if (speechWatchdogTimer) {
+      nativeClearTimeout(speechWatchdogTimer);
+      speechWatchdogTimer = null;
+    }
+    flushStaleEdgeQueue();
     releaseActiveTtsAudio();
     unbindVideoSyncListeners();
     if (typeof window !== "undefined" && window.speechSynthesis) {
@@ -8034,6 +8084,10 @@ ${ctxParts.join("\n")}
   }
   function finishCurrentTtsJob(myGen) {
     if (myGen !== ttsPlaybackGen) return;
+    if (speechWatchdogTimer) {
+      nativeClearTimeout(speechWatchdogTimer);
+      speechWatchdogTimer = null;
+    }
     isTtsSpeaking = false;
     releaseActiveTtsAudio();
     if (pendingTtsJob && currentConfig.subtitleTts) {
@@ -8066,6 +8120,9 @@ ${ctxParts.join("\n")}
       });
       utter.onend = () => finishCurrentTtsJob(myGen);
       utter.onerror = () => finishCurrentTtsJob(myGen);
+      if (speechWatchdogTimer) nativeClearTimeout(speechWatchdogTimer);
+      const maxWaitMs = Math.max(4500, Math.min(18e3, Math.round(text.length * 140 / Math.max(0.8, utter.rate))));
+      speechWatchdogTimer = nativeSetTimeout(() => finishCurrentTtsJob(myGen), maxWaitMs);
       window.speechSynthesis.speak(utter);
     } catch (e) {
       finishCurrentTtsJob(myGen);
@@ -8201,7 +8258,7 @@ ${ctxParts.join("\n")}
           await playGoogleFallbackChunk();
           return;
         }
-        const edgeBlob = await fetchEdgeWorkerBlobCached(chunkText, chosen.voice).catch(() => null);
+        const edgeBlob = await fetchEdgeWorkerBlobCached(chunkText, chosen.voice, { urgent: true }).catch(() => null);
         if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
         if (!edgeBlob || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
           await playGoogleFallbackChunk();
@@ -8235,7 +8292,7 @@ ${ctxParts.join("\n")}
     if (isTtsSpeaking) {
       const nowMs = video ? Math.floor((video.currentTime || 0) * 1e3) : 0;
       const isPlayingAudio = Boolean(activeTtsAudio && !activeTtsAudio.paused && activeTtsAudio.readyState >= 2);
-      const catchupGraceMs = isPlayingAudio ? 900 : 250;
+      const catchupGraceMs = isPlayingAudio ? 900 : 2e3;
       if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + catchupGraceMs) {
         pendingTtsJob = null;
         runTtsJob(job);
@@ -8275,6 +8332,7 @@ ${ctxParts.join("\n")}
     applyAudioDucking(true);
     if (activeTranslatedCues?.length) {
       ttsPrefetchBatchEnd = -1;
+      ttsPrefetchContextKey = "";
       lastSpokenCueKey = "";
       const video = getWatchVideo2();
       const nowMs = video ? Math.max(0, Math.floor((video.currentTime || 0) * 1e3)) : 0;
@@ -8283,10 +8341,9 @@ ${ctxParts.join("\n")}
         idx = activeTranslatedCues.findIndex((c) => c.endMs >= nowMs);
         if (idx < 0) idx = 0;
       }
-      prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
       if (video && !video.paused) {
         const cue = activeTranslatedCues[idx];
-        if (cue && nowMs >= cue.startMs - 250 && nowMs <= cue.endMs + 250) {
+        if (cue && nowMs >= cue.startMs - 250 && nowMs <= cue.endMs + 450) {
           lastSpokenCueKey = `${idx}:${cue.transText}`;
           const nextCue = activeTranslatedCues[idx + 1];
           const nextStart = nextCue?.startMs || cue.endMs + 1200;
@@ -8299,9 +8356,14 @@ ${ctxParts.join("\n")}
           );
         }
       }
+      prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
       return;
     }
     if (activeStatus === "live") {
+      if (lastLiveSpokenEntry?.text) {
+        lastSpokenCueKey = "";
+        speakCueText(lastLiveSpokenEntry.text, activeTargetLang || lastLiveSpokenEntry.targetLang, 2800);
+      }
       return;
     }
     if (typeof document === "undefined") return;
@@ -8354,7 +8416,6 @@ ${ctxParts.join("\n")}
       const speakKey = `${ttsIdx}:${ttsCue.transText}`;
       if (speakKey !== lastSpokenCueKey) {
         lastSpokenCueKey = speakKey;
-        prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
         const nextCue = activeTranslatedCues[ttsIdx + 1];
         const nextStart = nextCue?.startMs || ttsCue.endMs + 1200;
         speakCueText(
@@ -8364,6 +8425,7 @@ ${ctxParts.join("\n")}
           getAvailableWindowMs(activeTranslatedCues, ttsIdx, nowMs),
           { cueEndMs: ttsCue.endMs, nextCueStartMs: nextStart }
         );
+        prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
       }
     }
   }
@@ -8392,6 +8454,7 @@ ${ctxParts.join("\n")}
       if (livePhraseCache.has(cacheKey)) {
         const trans = livePhraseCache.get(cacheKey);
         renderCueInYouTubeStyle(rawText, trans);
+        lastLiveSpokenEntry = { text: trans, targetLang };
         if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
           lastSpokenCueKey = cacheKey;
           speakCueText(trans, targetLang, 3e3);
@@ -8428,6 +8491,7 @@ ${ctxParts.join("\n")}
             livePhraseCache.set(cacheKey, trans);
             if (activeStatus === "live") {
               renderCueInYouTubeStyle(rawText, trans);
+              lastLiveSpokenEntry = { text: trans, targetLang };
               if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
                 lastSpokenCueKey = cacheKey;
                 speakCueText(trans, targetLang, 3e3);
@@ -8689,6 +8753,7 @@ ${ctxParts.join("\n")}
         }
         if (!trans || myGen !== liveSpeechState.gen || activeStatus !== "live") return;
         renderCueInYouTubeStyle(cleaned, trans);
+        lastLiveSpokenEntry = { text: trans, targetLang };
         if (currentConfig.subtitleTts) {
           const speakKey = `${cacheKey}:${lastCommitAt}`;
           if (speakKey !== lastSpokenCueKey) {
@@ -9042,11 +9107,12 @@ ${ctxParts.join("\n")}
         nativeTtsObserver = null;
       }
       stopSubtitleTranslation();
+      lastLiveSpokenEntry = null;
       activeVideoId = newVid;
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, liveSpeechState, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
+  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, GOOGLE_TTS_URL, SOUNDOFTEXT_API_URL, EDGE_TTS_WORKER_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, SOUNDOFTEXT_VOICE_MAP, BUILTIN_TTS_VOICES, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastSpokenCueKey, activeAbortController2, liveDomObserver, liveDebounceTimer, lastLiveRawText, capturedSegmentStyle, savedVideoVolume, savedPlayerVolume, isDucked, isApplyingDucking, lastAppliedDuckPlayerVol, lastAppliedDuckVideoVol, activeTtsAudio, activeTtsBlobUrl, activeTtsJobMeta, isTtsSpeaking, pendingTtsJob, ttsPlaybackGen, ttsQueueEpoch, edgeTtsBlobCache, edgeTtsInFlight, edgeActiveRequests, edgeWaitQueue, speechWatchdogTimer, lastLiveSpokenEntry, googlePreloadedAudioCache, aiTtsBlobCache, soundOfTextUrlCache, activeTtsIsPooledAudio, activeTtsCueEndMs, ttsPrefetchBatchEnd, ttsPrefetchContextKey, noRefTtsIframe, boundSyncVideo, nativeTtsObserver, nativeTtsDebounceTimer, lastNativeTtsText, liveSpeechState, EDGE_TTS_CONCURRENCY, TTS_PREFETCH_BATCH_SIZE, TTS_PREFETCH_REFILL_THRESHOLD;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -9227,10 +9293,13 @@ ${ctxParts.join("\n")}
       isTtsSpeaking = false;
       pendingTtsJob = null;
       ttsPlaybackGen = 0;
+      ttsQueueEpoch = 0;
       edgeTtsBlobCache = /* @__PURE__ */ new Map();
       edgeTtsInFlight = /* @__PURE__ */ new Map();
       edgeActiveRequests = 0;
       edgeWaitQueue = [];
+      speechWatchdogTimer = null;
+      lastLiveSpokenEntry = null;
       googlePreloadedAudioCache = /* @__PURE__ */ new Map();
       aiTtsBlobCache = /* @__PURE__ */ new Map();
       soundOfTextUrlCache = /* @__PURE__ */ new Map();
@@ -9255,8 +9324,9 @@ ${ctxParts.join("\n")}
         useLocal: false,
         lang: "en-US"
       };
-      TTS_PREFETCH_BATCH_SIZE = 10;
-      TTS_PREFETCH_REFILL_THRESHOLD = 3;
+      EDGE_TTS_CONCURRENCY = 3;
+      TTS_PREFETCH_BATCH_SIZE = 30;
+      TTS_PREFETCH_REFILL_THRESHOLD = 20;
     }
   });
 

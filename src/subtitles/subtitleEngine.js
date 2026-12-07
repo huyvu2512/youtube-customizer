@@ -200,10 +200,13 @@ let activeTtsJobMeta = null;
 let isTtsSpeaking = false;
 let pendingTtsJob = null;
 let ttsPlaybackGen = 0;
+let ttsQueueEpoch = 0;
 let edgeTtsBlobCache = new Map();
 let edgeTtsInFlight = new Map();
 let edgeActiveRequests = 0;
 const edgeWaitQueue = [];
+let speechWatchdogTimer = null;
+let lastLiveSpokenEntry = null;
 let googlePreloadedAudioCache = new Map();
 let aiTtsBlobCache = new Map();
 let soundOfTextUrlCache = new Map();
@@ -1149,28 +1152,65 @@ function selectVoiceEntry(targetLang) {
     return googleVoice || list[0];
 }
 
-function runWithEdgeSlot(taskFn) {
+const EDGE_TTS_CONCURRENCY = 3;
+
+function flushStaleEdgeQueue() {
+    for (let i = edgeWaitQueue.length - 1; i >= 0; i--) {
+        if (edgeWaitQueue[i].epoch !== ttsQueueEpoch) {
+            const [stale] = edgeWaitQueue.splice(i, 1);
+            try { stale.resolve(null); } catch (e) {}
+        }
+    }
+}
+
+function drainEdgeWaitQueue() {
+    flushStaleEdgeQueue();
+    while (edgeActiveRequests < EDGE_TTS_CONCURRENCY && edgeWaitQueue.length > 0) {
+        const nextItem = edgeWaitQueue.shift();
+        if (!nextItem) continue;
+        if (nextItem.epoch !== ttsQueueEpoch) {
+            try { nextItem.resolve(null); } catch (e) {}
+            continue;
+        }
+        nextItem.exec();
+    }
+}
+
+function runWithEdgeSlot(taskFn, { urgent = false, epoch = ttsQueueEpoch } = {}) {
     return new Promise((resolve, reject) => {
+        if (epoch !== ttsQueueEpoch) {
+            resolve(null);
+            return;
+        }
         const exec = () => {
+            if (epoch !== ttsQueueEpoch) {
+                resolve(null);
+                drainEdgeWaitQueue();
+                return;
+            }
             edgeActiveRequests++;
             Promise.resolve()
                 .then(taskFn)
                 .then(resolve, reject)
                 .finally(() => {
                     edgeActiveRequests--;
-                    const next = edgeWaitQueue.shift();
-                    if (next) next();
+                    drainEdgeWaitQueue();
                 });
         };
-        if (edgeActiveRequests < 2) {
+        if (edgeActiveRequests < EDGE_TTS_CONCURRENCY) {
             exec();
         } else {
-            edgeWaitQueue.push(exec);
+            const entry = { exec, resolve, epoch };
+            if (urgent) {
+                edgeWaitQueue.unshift(entry);
+            } else {
+                edgeWaitQueue.push(entry);
+            }
         }
     });
 }
 
-async function fetchEdgeWorkerBlobCached(text, voiceCode) {
+async function fetchEdgeWorkerBlobCached(text, voiceCode, { urgent = false } = {}) {
     const cacheKey = `${voiceCode}:${text}`;
     if (edgeTtsBlobCache.has(cacheKey)) {
         return edgeTtsBlobCache.get(cacheKey);
@@ -1178,19 +1218,25 @@ async function fetchEdgeWorkerBlobCached(text, voiceCode) {
     if (edgeTtsInFlight.has(cacheKey)) {
         return edgeTtsInFlight.get(cacheKey);
     }
+    const myEpoch = ttsQueueEpoch;
     const promise = runWithEdgeSlot(async () => {
         try {
             const params = new URLSearchParams({ voice: voiceCode, text });
-            for (let attempt = 0; attempt < 4; attempt++) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                if (myEpoch !== ttsQueueEpoch) return null;
                 if (attempt > 0) {
-                    await new Promise(r => nativeSetTimeout(r, 140 * attempt));
+                    await new Promise(r => nativeSetTimeout(r, 120 * attempt));
+                    if (myEpoch !== ttsQueueEpoch) return null;
                 }
                 try {
-                    const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`);
+                    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+                        ? AbortSignal.timeout(4500)
+                        : undefined;
+                    const res = await fetch(`${EDGE_TTS_WORKER_URL}/tts?${params.toString()}`, signal ? { signal } : undefined);
                     if (!res.ok) continue;
                     const blob = await res.blob();
                     if (blob && blob.size > 0) {
-                        if (edgeTtsBlobCache.size > 160) {
+                        if (edgeTtsBlobCache.size > 240) {
                             const first = edgeTtsBlobCache.keys().next().value;
                             edgeTtsBlobCache.delete(first);
                         }
@@ -1203,7 +1249,7 @@ async function fetchEdgeWorkerBlobCached(text, voiceCode) {
         } finally {
             edgeTtsInFlight.delete(cacheKey);
         }
-    });
+    }, { urgent, epoch: myEpoch });
     edgeTtsInFlight.set(cacheKey, promise);
     return promise;
 }
@@ -1275,7 +1321,7 @@ function getOrPreloadGoogleAudio(text, langCode) {
     }
     const audio = createNoReferrerAudioElement(buildGoogleTtsUrl(text, tl));
     if (audio) {
-        if (googlePreloadedAudioCache.size >= 50) {
+        if (googlePreloadedAudioCache.size >= 100) {
             const firstKey = googlePreloadedAudioCache.keys().next().value;
             const old = googlePreloadedAudioCache.get(firstKey);
             googlePreloadedAudioCache.delete(firstKey);
@@ -1341,19 +1387,19 @@ async function fetchAiTtsBlobCached(text, voice, provider) {
     return blob;
 }
 
-const TTS_PREFETCH_BATCH_SIZE = 10;
-const TTS_PREFETCH_REFILL_THRESHOLD = 3; // Khi đọc tới câu 7-8 của lô 10 (còn <= 3 câu) -> nạp tiếp lô 10 câu sau
+const TTS_PREFETCH_BATCH_SIZE = 30;
+const TTS_PREFETCH_REFILL_THRESHOLD = 20; // Nạp lô 30 câu một lúc; còn <= 20 câu (tức vào câu ~10 của lô) là gọi nạp sẵn ngay lô 30 câu tiếp theo
 
 export function computeRollingPrefetchRange(fromIdx, totalCues, batchEndIdx, batchSize = TTS_PREFETCH_BATCH_SIZE, refillThreshold = TTS_PREFETCH_REFILL_THRESHOLD) {
     if (!Number.isFinite(fromIdx) || fromIdx < 0 || !Number.isFinite(totalCues) || totalCues <= 0 || fromIdx >= totalCues) {
         return null;
     }
-    // Chưa nạp hoặc người dùng vừa tua nhảy ra ngoài cửa sổ hiện tại -> nạp ngay lô 10 câu từ vị trí hiện tại
+    // Chưa nạp hoặc người dùng vừa tua nhảy ra ngoài cửa sổ hiện tại -> nạp ngay lô 30 câu từ vị trí hiện tại
     if (batchEndIdx < 0 || fromIdx >= batchEndIdx || fromIdx < batchEndIdx - batchSize) {
         const end = Math.min(totalCues - 1, fromIdx + batchSize - 1);
         return { start: fromIdx, end, nextBatchEnd: end + 1 };
     }
-    // Đã tới câu thứ 7-8 trong lô 10 hiện tại (chỉ còn <= 3 câu) -> nạp cuốn chiếu lô 10 câu kế tiếp
+    // Đã bắt đầu lồng tiếng sang lô mới (còn <= 20 câu trong lô 30) -> nạp cuốn chiếu ngay lô 30 câu kế tiếp
     if (batchEndIdx < totalCues && (batchEndIdx - fromIdx) <= refillThreshold) {
         const start = batchEndIdx;
         const end = Math.min(totalCues - 1, start + batchSize - 1);
@@ -1620,10 +1666,17 @@ export function applyAudioDucking(enable) {
 
 export function stopTtsPlayback() {
     ttsPlaybackGen++;
+    ttsQueueEpoch++;
     isTtsSpeaking = false;
     pendingTtsJob = null;
     activeTtsCueEndMs = 0;
     ttsPrefetchBatchEnd = -1;
+    ttsPrefetchContextKey = '';
+    if (speechWatchdogTimer) {
+        nativeClearTimeout(speechWatchdogTimer);
+        speechWatchdogTimer = null;
+    }
+    flushStaleEdgeQueue();
     releaseActiveTtsAudio();
     unbindVideoSyncListeners();
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -1691,6 +1744,10 @@ function getAvailableWindowMs(cues, idx, nowMs = null) {
 
 function finishCurrentTtsJob(myGen) {
     if (myGen !== ttsPlaybackGen) return;
+    if (speechWatchdogTimer) {
+        nativeClearTimeout(speechWatchdogTimer);
+        speechWatchdogTimer = null;
+    }
     isTtsSpeaking = false;
     releaseActiveTtsAudio();
     if (pendingTtsJob && currentConfig.subtitleTts) {
@@ -1724,6 +1781,9 @@ function speakWithBrowserSpeech(text, targetLang, cueDurationMs, availableWindow
         });
         utter.onend = () => finishCurrentTtsJob(myGen);
         utter.onerror = () => finishCurrentTtsJob(myGen);
+        if (speechWatchdogTimer) nativeClearTimeout(speechWatchdogTimer);
+        const maxWaitMs = Math.max(4500, Math.min(18000, Math.round((text.length * 140) / Math.max(0.8, utter.rate))));
+        speechWatchdogTimer = nativeSetTimeout(() => finishCurrentTtsJob(myGen), maxWaitMs);
         window.speechSynthesis.speak(utter);
     } catch (e) {
         finishCurrentTtsJob(myGen);
@@ -1872,8 +1932,8 @@ async function runTtsJob(job) {
                 return;
             }
 
-            // Engine Cloudflare Worker Edge Neural TTS (315+ giọng AI miễn phí, fallback Google nếu lỗi)
-            const edgeBlob = await fetchEdgeWorkerBlobCached(chunkText, chosen.voice).catch(() => null);
+            // Engine Cloudflare Worker Edge Neural TTS (ưu tiên hàng đầu cho câu đang phát ngay)
+            const edgeBlob = await fetchEdgeWorkerBlobCached(chunkText, chosen.voice, { urgent: true }).catch(() => null);
             if (myGen !== ttsPlaybackGen || !currentConfig.subtitleTts) return;
             if (!edgeBlob || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
                 await playGoogleFallbackChunk();
@@ -1911,7 +1971,8 @@ function speakCueText(text, targetLang, durationMs = 3000, availableWindowMs = 0
     if (isTtsSpeaking) {
         const nowMs = video ? Math.floor((video.currentTime || 0) * 1000) : 0;
         const isPlayingAudio = Boolean(activeTtsAudio && !activeTtsAudio.paused && activeTtsAudio.readyState >= 2);
-        const catchupGraceMs = isPlayingAudio ? 900 : 250;
+        // Nếu đang tải MP3 từ API (Edge/AI), cho phép tối đa 2000ms hoàn tất thay vì tự hủy ở 250ms gây vòng lặp mất tiếng
+        const catchupGraceMs = isPlayingAudio ? 900 : 2000;
         if (activeTtsCueEndMs > 0 && nowMs > activeTtsCueEndMs + catchupGraceMs) {
             pendingTtsJob = null;
             runTtsJob(job);
@@ -1955,9 +2016,10 @@ export function syncNativeCaptionTtsMode() {
     // Hạ âm lượng video gốc ngay khi bật lồng tiếng (luôn nhỏ hơn giọng lồng tiếng)
     applyAudioDucking(true);
 
-    // Nếu đang có bản dịch toàn bộ -> nạp trước ngay lô 10 câu từ vị trí hiện tại & đọc khớp timeline
+    // Nếu đang có bản dịch toàn bộ -> đọc ngay câu hiện tại bằng giọng mới trước (ưu tiên) & nạp trước ngay lô 30 câu tiếp theo
     if (activeTranslatedCues?.length) {
         ttsPrefetchBatchEnd = -1;
+        ttsPrefetchContextKey = '';
         lastSpokenCueKey = '';
         const video = getWatchVideo();
         const nowMs = video ? Math.max(0, Math.floor((video.currentTime || 0) * 1000)) : 0;
@@ -1966,10 +2028,9 @@ export function syncNativeCaptionTtsMode() {
             idx = activeTranslatedCues.findIndex(c => c.endMs >= nowMs);
             if (idx < 0) idx = 0;
         }
-        prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
         if (video && !video.paused) {
             const cue = activeTranslatedCues[idx];
-            if (cue && nowMs >= cue.startMs - 250 && nowMs <= cue.endMs + 250) {
+            if (cue && nowMs >= cue.startMs - 250 && nowMs <= cue.endMs + 450) {
                 lastSpokenCueKey = `${idx}:${cue.transText}`;
                 const nextCue = activeTranslatedCues[idx + 1];
                 const nextStart = nextCue?.startMs || (cue.endMs + 1200);
@@ -1982,9 +2043,14 @@ export function syncNativeCaptionTtsMode() {
                 );
             }
         }
+        prefetchUpcomingTtsCues(activeTranslatedCues, idx, activeTargetLang);
         return;
     }
     if (activeStatus === 'live') {
+        if (lastLiveSpokenEntry?.text) {
+            lastSpokenCueKey = '';
+            speakCueText(lastLiveSpokenEntry.text, activeTargetLang || lastLiveSpokenEntry.targetLang, 2800);
+        }
         return;
     }
     if (typeof document === 'undefined') return;
@@ -2051,7 +2117,6 @@ function onSubtitlePlaybackTick() {
         const speakKey = `${ttsIdx}:${ttsCue.transText}`;
         if (speakKey !== lastSpokenCueKey) {
             lastSpokenCueKey = speakKey;
-            prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
             const nextCue = activeTranslatedCues[ttsIdx + 1];
             const nextStart = nextCue?.startMs || (ttsCue.endMs + 1200);
             speakCueText(
@@ -2061,6 +2126,7 @@ function onSubtitlePlaybackTick() {
                 getAvailableWindowMs(activeTranslatedCues, ttsIdx, nowMs),
                 { cueEndMs: ttsCue.endMs, nextCueStartMs: nextStart }
             );
+            prefetchUpcomingTtsCues(activeTranslatedCues, ttsIdx, activeTargetLang);
         }
     }
 }
@@ -2098,6 +2164,7 @@ function startLiveDomTranslation(targetLang) {
         if (livePhraseCache.has(cacheKey)) {
             const trans = livePhraseCache.get(cacheKey);
             renderCueInYouTubeStyle(rawText, trans);
+            lastLiveSpokenEntry = { text: trans, targetLang };
             if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
                 lastSpokenCueKey = cacheKey;
                 speakCueText(trans, targetLang, 3000);
@@ -2134,6 +2201,7 @@ function startLiveDomTranslation(targetLang) {
                     livePhraseCache.set(cacheKey, trans);
                     if (activeStatus === 'live') {
                         renderCueInYouTubeStyle(rawText, trans);
+                        lastLiveSpokenEntry = { text: trans, targetLang };
                         if (currentConfig.subtitleTts && cacheKey !== lastSpokenCueKey) {
                             lastSpokenCueKey = cacheKey;
                             speakCueText(trans, targetLang, 3000);
@@ -2405,6 +2473,7 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
             }
             if (!trans || myGen !== liveSpeechState.gen || activeStatus !== 'live') return;
             renderCueInYouTubeStyle(cleaned, trans);
+            lastLiveSpokenEntry = { text: trans, targetLang };
             if (currentConfig.subtitleTts) {
                 const speakKey = `${cacheKey}:${lastCommitAt}`;
                 if (speakKey !== lastSpokenCueKey) {
@@ -2785,6 +2854,7 @@ export function resetSubtitleStateOnNavigate() {
             nativeTtsObserver = null;
         }
         stopSubtitleTranslation();
+        lastLiveSpokenEntry = null;
         activeVideoId = newVid;
         activeSourceKey = '';
     }

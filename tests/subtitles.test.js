@@ -152,15 +152,15 @@ test('cleanCaptionNoise strips YouTube ASR artifacts and AI client unlocks AI vo
         assert.equal(geminiVoices[0].engine, 'ai');
         assert.equal(geminiVoices[0].id, 'ai:gemini:Aoede');
 
-        // Kiểm chứng bộ đệm cuốn chiếu 10 câu (nạp 0..9, tới câu 7..8 nạp tiếp 10..19)
-        const b1 = computeRollingPrefetchRange(0, 35, -1);
-        assert.deepEqual(b1, { start: 0, end: 9, nextBatchEnd: 10 });
-        assert.equal(computeRollingPrefetchRange(4, 35, 10), null);
-        assert.equal(computeRollingPrefetchRange(6, 35, 10), null);
-        const b2 = computeRollingPrefetchRange(7, 35, 10);
-        assert.deepEqual(b2, { start: 10, end: 19, nextBatchEnd: 20 });
-        const jump = computeRollingPrefetchRange(25, 35, 20);
-        assert.deepEqual(jump, { start: 25, end: 34, nextBatchEnd: 35 });
+        // Kiểm chứng bộ đệm cuốn chiếu 30 câu (nạp 0..29, tới câu 10 nạp sẵn tiếp 30..59)
+        const b1 = computeRollingPrefetchRange(0, 100, -1);
+        assert.deepEqual(b1, { start: 0, end: 29, nextBatchEnd: 30 });
+        assert.equal(computeRollingPrefetchRange(5, 100, 30), null);
+        assert.equal(computeRollingPrefetchRange(9, 100, 30), null);
+        const b2 = computeRollingPrefetchRange(10, 100, 30);
+        assert.deepEqual(b2, { start: 30, end: 59, nextBatchEnd: 60 });
+        const jump = computeRollingPrefetchRange(65, 100, 60);
+        assert.deepEqual(jump, { start: 65, end: 94, nextBatchEnd: 95 });
     } finally {
         currentConfig.aiProvider = prevProv;
         currentConfig.aiApiKey = prevKey;
