@@ -1,3 +1,7 @@
+## v3.9.91 — 08/12/2026 16:30
+
+- **[ad5a02b](https://github.com/huyvu2512/youtube-customizer/commit/ad5a02bb8215e95c5c1e52e83e1d5cf69d5ef159)** Thay logo mới, thêm form báo lỗi trực tiếp và đủ telemetry phụ đề/AI.
+
 ## v3.9.90 — 08/12/2026 01:54
 
 - **[6f866e6](https://github.com/huyvu2512/youtube-customizer/commit/6f866e690b517509657690af0d01373d3fbcb7e5)** Chống trùng `session_start` và lọc bỏ các khóa cấu hình cũ.
