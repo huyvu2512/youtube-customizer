@@ -1,3 +1,7 @@
+## v3.9.96 — 08/12/2026 22:56
+
+- **[47ba9d6](https://github.com/huyvu2512/youtube-customizer/commit/47ba9d6ae55e8628d1b6eb60b80acd8ad62dc78b)** Trượt êm từ dòng 1 sang dòng 2 rồi làm mới trang sau mỗi 2 dòng sub trực tiếp.
+
 ## v3.9.95 — 08/12/2026 22:45
 
 - **[0a469f8](https://github.com/huyvu2512/youtube-customizer/commit/0a469f8fc866ea507856c50350dc2fc0363878aa)** Chuẩn hóa khung phụ đề rộng 88% tối đa 2 dòng và hiệu ứng trượt rollup 0.433s như YouTube.
