@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.95
-// @description  YouTube Customizer v3.9.95 — Chuẩn hóa khung phụ đề 88% rộng tối đa 2 dòng và hiệu ứng trượt lên 0.433s đúng chuẩn YouTube.
+// @version      3.9.96
+// @description  YouTube Customizer v3.9.96 — Hiệu ứng trượt êm từ dòng 1 xuống dòng 2 rồi làm mới trang sau mỗi 2 dòng phụ đề trực tiếp.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -15,6 +15,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.96 — Trượt êm từ dòng 1 sang dòng 2 và tự làm mới trang sau mỗi 2 dòng sub trực tiếp.
  * v3.9.95 — Sửa lỗi khung phụ đề co hẹp 3 dòng, chuẩn hóa tối đa 2 dòng & hiệu ứng trượt rollup 0.433s như YouTube.
  * v3.9.94 — Dịch trọn câu & hàng đợi hiển thị đều nhịp tự bám timeline cho sub trực tiếp Google.
  * v3.9.93 — Tận dụng bản dịch tự động YouTube (ASR), chỉ dịch phần thiếu & hiển thị sub Google 2 dòng mượt kiểu YouTube.
@@ -24,7 +25,6 @@
  * v3.9.89 — Chuyển endpoint thu thập sang /api/sync tránh adblock và tối ưu CORS đơn giản.
  * v3.9.88 — Chuẩn hóa Nested Maps DB, dùng null khi thiếu dữ liệu và lấy tên/handle YouTube ngay lần đầu.
  * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
- * v3.9.86 — Gỡ công tắc ẩn tên BXH, mặc định mọi người dùng đều tham gia Top 5.
  * ============================================================================
  */
 (() => {
@@ -53,7 +53,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, BRAND_LOGO_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG, UPLOAD_FILE_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.95";
+      APP_VERSION = "3.9.96";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -8184,50 +8184,33 @@ ${ctxParts.join("\n")}
       if (rollupAnimTimer) {
         nativeClearTimeout(rollupAnimTimer);
         rollupAnimTimer = null;
-        if (liveRollupLines.length > 2) liveRollupLines = liveRollupLines.slice(-2);
       }
-      const prevCount = liveRollupLines.length;
-      liveRollupLines.push(cleanLine);
       captionsText.style.transition = "none";
-      captionsText.style.transform = "translateY(0)";
+      captionsText.style.transform = "none";
       customWin.style.height = "";
-      if (prevCount < 2) {
+      if (liveRollupLines.length === 0 || liveRollupLines.length >= 2) {
+        liveRollupLines = [cleanLine];
         captionsText.replaceChildren();
-        for (const lineTxt of liveRollupLines) {
-          captionsText.appendChild(makeLine(lineTxt, "ytc-sub-trans-line"));
-        }
+        captionsText.appendChild(makeLine(cleanLine, "ytc-sub-trans-line"));
         return;
       }
-      const threeLines = liveRollupLines.slice(-3);
+      liveRollupLines.push(cleanLine);
       captionsText.replaceChildren();
-      const lineNodes = threeLines.map((txt) => {
-        const node = makeLine(txt, "ytc-sub-trans-line");
-        captionsText.appendChild(node);
-        return node;
-      });
-      const line1H = lineNodes[0]?.offsetHeight || 26;
-      const line2H = lineNodes[1]?.offsetHeight || line1H;
-      if (line1H > 0 && line2H > 0) {
-        customWin.style.height = `${line1H + line2H}px`;
+      const line1Node = makeLine(liveRollupLines[0], "ytc-sub-trans-line");
+      const line2Node = makeLine(liveRollupLines[1], "ytc-sub-trans-line");
+      captionsText.appendChild(line1Node);
+      captionsText.appendChild(line2Node);
+      const line2H = line2Node?.offsetHeight || line1Node?.offsetHeight || 26;
+      if (line2H > 0) {
+        captionsText.style.transform = `translateY(${line2H}px)`;
         void captionsText.offsetHeight;
         captionsText.style.transition = "transform 0.433s cubic-bezier(0, 0, 0.2, 1)";
-        captionsText.style.transform = `translateY(-${line1H}px)`;
+        captionsText.style.transform = "translateY(0)";
         rollupAnimTimer = nativeSetTimeout(() => {
           rollupAnimTimer = null;
-          liveRollupLines = liveRollupLines.slice(-2);
           captionsText.style.transition = "none";
           captionsText.style.transform = "none";
-          customWin.style.height = "";
-          if (lineNodes[0]?.parentNode === captionsText) {
-            lineNodes[0].remove();
-          }
         }, 440);
-      } else {
-        liveRollupLines = liveRollupLines.slice(-2);
-        captionsText.replaceChildren();
-        for (const txt of liveRollupLines) {
-          captionsText.appendChild(makeLine(txt, "ytc-sub-trans-line"));
-        }
       }
       return;
     }

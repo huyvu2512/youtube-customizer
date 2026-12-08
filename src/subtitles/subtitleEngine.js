@@ -1313,7 +1313,8 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
         return line;
     };
 
-    // Chế độ cuộn 2 dòng chuẩn YouTube (transition transform .433s cubic-bezier(0,0,.2,1)) cho sub trực tiếp
+    // Chế độ cuộn 2 dòng theo trang cho sub trực tiếp:
+    // Dòng 1 -> trượt êm lên thêm dòng 2 (0.433s cubic-bezier(0,0,.2,1)); hết 2 dòng thì làm mới lại từ dòng 1
     if (rollup && displayMode !== 'dual') {
         const cleanLine = String(transText || origText || '').replace(/\s+/g, ' ').trim();
         if (!cleanLine) return;
@@ -1322,56 +1323,39 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
         if (rollupAnimTimer) {
             nativeClearTimeout(rollupAnimTimer);
             rollupAnimTimer = null;
-            if (liveRollupLines.length > 2) liveRollupLines = liveRollupLines.slice(-2);
         }
 
-        const prevCount = liveRollupLines.length;
-        liveRollupLines.push(cleanLine);
-
         captionsText.style.transition = 'none';
-        captionsText.style.transform = 'translateY(0)';
+        captionsText.style.transform = 'none';
         customWin.style.height = '';
 
-        if (prevCount < 2) {
+        // Đang trống hoặc đã đủ 2 dòng -> làm mới lại trang mới bắt đầu từ dòng 1
+        if (liveRollupLines.length === 0 || liveRollupLines.length >= 2) {
+            liveRollupLines = [cleanLine];
             captionsText.replaceChildren();
-            for (const lineTxt of liveRollupLines) {
-                captionsText.appendChild(makeLine(lineTxt, 'ytc-sub-trans-line'));
-            }
+            captionsText.appendChild(makeLine(cleanLine, 'ytc-sub-trans-line'));
             return;
         }
 
-        // Đang có 2 dòng + thêm dòng thứ 3 -> dựng 3 dòng trong khung khóa cao 2 dòng, trượt lên đúng 1 dòng như YouTube
-        const threeLines = liveRollupLines.slice(-3);
+        // Đang có đúng 1 dòng -> thêm dòng 2 bên dưới và trượt êm dòng 1 lên đúng 1 dòng
+        liveRollupLines.push(cleanLine);
         captionsText.replaceChildren();
-        const lineNodes = threeLines.map(txt => {
-            const node = makeLine(txt, 'ytc-sub-trans-line');
-            captionsText.appendChild(node);
-            return node;
-        });
+        const line1Node = makeLine(liveRollupLines[0], 'ytc-sub-trans-line');
+        const line2Node = makeLine(liveRollupLines[1], 'ytc-sub-trans-line');
+        captionsText.appendChild(line1Node);
+        captionsText.appendChild(line2Node);
 
-        const line1H = lineNodes[0]?.offsetHeight || 26;
-        const line2H = lineNodes[1]?.offsetHeight || line1H;
-        if (line1H > 0 && line2H > 0) {
-            customWin.style.height = `${line1H + line2H}px`;
+        const line2H = line2Node?.offsetHeight || line1Node?.offsetHeight || 26;
+        if (line2H > 0) {
+            captionsText.style.transform = `translateY(${line2H}px)`;
             void captionsText.offsetHeight;
             captionsText.style.transition = 'transform 0.433s cubic-bezier(0, 0, 0.2, 1)';
-            captionsText.style.transform = `translateY(-${line1H}px)`;
+            captionsText.style.transform = 'translateY(0)';
             rollupAnimTimer = nativeSetTimeout(() => {
                 rollupAnimTimer = null;
-                liveRollupLines = liveRollupLines.slice(-2);
                 captionsText.style.transition = 'none';
                 captionsText.style.transform = 'none';
-                customWin.style.height = '';
-                if (lineNodes[0]?.parentNode === captionsText) {
-                    lineNodes[0].remove();
-                }
             }, 440);
-        } else {
-            liveRollupLines = liveRollupLines.slice(-2);
-            captionsText.replaceChildren();
-            for (const txt of liveRollupLines) {
-                captionsText.appendChild(makeLine(txt, 'ytc-sub-trans-line'));
-            }
         }
         return;
     }
