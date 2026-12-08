@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.96
-// @description  YouTube Customizer v3.9.96 — Hiệu ứng trượt êm từ dòng 1 xuống dòng 2 rồi làm mới trang sau mỗi 2 dòng phụ đề trực tiếp.
+// @version      3.9.97
+// @description  YouTube Customizer v3.9.97 — Chạy chữ từng từ mượt khớp âm thanh gốc cho cả phụ đề tự động (ASR) và phụ đề trực tiếp.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -15,6 +15,7 @@
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.9.97 — Bổ sung hiệu ứng chạy chữ từng từ mượt khớp nhịp âm thanh cho sub tự động (ASR) & sub trực tiếp.
  * v3.9.96 — Trượt êm từ dòng 1 sang dòng 2 và tự làm mới trang sau mỗi 2 dòng sub trực tiếp.
  * v3.9.95 — Sửa lỗi khung phụ đề co hẹp 3 dòng, chuẩn hóa tối đa 2 dòng & hiệu ứng trượt rollup 0.433s như YouTube.
  * v3.9.94 — Dịch trọn câu & hàng đợi hiển thị đều nhịp tự bám timeline cho sub trực tiếp Google.
@@ -24,7 +25,6 @@
  * v3.9.90 — Chống trùng session_start, lọc khóa cấu hình cũ và tự phục hồi DAU/MAU.
  * v3.9.89 — Chuyển endpoint thu thập sang /api/sync tránh adblock và tối ưu CORS đơn giản.
  * v3.9.88 — Chuẩn hóa Nested Maps DB, dùng null khi thiếu dữ liệu và lấy tên/handle YouTube ngay lần đầu.
- * v3.9.87 — Chuyển toàn bộ request thu thập telemetry về endpoint /api/collect của web.
  * ============================================================================
  */
 (() => {
@@ -53,7 +53,7 @@
   var APP_VERSION, CONFIG_KEY, CHAT_OFF_SVG, EMOJI_OFF_SVG, BRAND_LOGO_SVG, GRID_SVG, SHORTS_SVG, GAMEPAD_SVG, YOUTUBE_SVG, SEARCH_SVG, KEYBOARD_SVG, CROWN_SVG, COMPASS_SVG, LAYOUT_TAB_SVG, SHIELD_TAB_SVG, PLAYER_TAB_SVG, POST_SVG, ENDSCREEN_SVG, BELL_OFF_SVG, WATERMARK_SVG, REWIND_SVG, MESSAGE_SVG, RADIO_SVG, OPTIMIZE_TAB_SVG, CPU_SVG, BROOM_SVG, HEADPHONES_SVG, INFINITY_SVG, CHAPTERS_OFF_SVG, SPONSOR_SKIP_SVG, SPEED_GAUGE_SVG, SHIELD_CHECK_SVG, PLAYLIST_SVG, AMBIENT_LIGHT_SVG, QUALITY_SVG, INFO_TAB_SVG, UPDATE_SVG, BUG_SVG, GIFT_SVG, EXTERNAL_LINK_SVG, SHOPPING_SVG, GLOBE_SVG, SUBTITLES_TAB_SVG, KEY_SVG, UPLOAD_FILE_SVG;
   var init_constants = __esm({
     "src/core/constants.js"() {
-      APP_VERSION = "3.9.96";
+      APP_VERSION = "3.9.97";
       CONFIG_KEY = "ytc_config";
       CHAT_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M20 4v10.59l2 2V4c0-1.1-.9-2-2-2H5.41l2 2H20zM2.81 2.81L1.39 4.22l2.61 2.61V22l4-4h8.59l3.18 3.19 1.41-1.41L2.81 2.81zM8.83 16l-2.83 2.83V8.83L16 16H8.83z"/></svg>`;
       EMOJI_OFF_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.41 0 8 3.59 8 8 0 1.85-.63 3.55-1.69 4.9z"/><circle cx="8.5" cy="9.5" r="1.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="M12 17.5c2.1 0 3.88-1.2 4.6-3h-9.2c.72 1.8 2.5 3 4.6 3z"/></svg>`;
@@ -8090,6 +8090,31 @@ ${ctxParts.join("\n")}
     const second = clean.slice(splitIdx + 1).trim();
     return second ? [first, second] : [first];
   }
+  function computeProgressiveSubtitleLines(text = "", elapsedMs = 0, durationMs = 0, { maxCharsPerLine = 68 } = {}) {
+    const fullLines = splitTextIntoBalancedLines(text, maxCharsPerLine);
+    if (fullLines.length === 0) return [];
+    if (!(durationMs > 0) || elapsedMs < 0) return fullLines;
+    const lineWordLists = fullLines.map((l) => l.split(/\s+/).filter(Boolean));
+    const totalWords = lineWordLists.reduce((sum, arr) => sum + arr.length, 0);
+    if (totalWords <= 1) return fullLines;
+    const idealRevealMs = Math.min(durationMs * 0.78, Math.max(420, totalWords * 195));
+    const ratio = idealRevealMs > 0 ? Math.min(1, Math.max(0, elapsedMs) / idealRevealMs) : 1;
+    const visibleCount = Math.max(1, Math.min(totalWords, Math.ceil(ratio * totalWords)));
+    if (visibleCount >= totalWords) return fullLines;
+    const out = [];
+    let remaining = visibleCount;
+    for (const words of lineWordLists) {
+      if (remaining <= 0) break;
+      if (remaining >= words.length) {
+        out.push(words.join(" "));
+        remaining -= words.length;
+      } else {
+        out.push(words.slice(0, remaining).join(" "));
+        remaining = 0;
+      }
+    }
+    return out;
+  }
   function clearRollupAnimationState() {
     if (rollupAnimTimer) {
       nativeClearTimeout(rollupAnimTimer);
@@ -8107,7 +8132,7 @@ ${ctxParts.join("\n")}
     const container = document.querySelector("#movie_player .ytp-caption-window-container");
     if (container) container.classList.remove("ytc-sub-override-native");
   }
-  function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
+  function renderCueInYouTubeStyle(origText, transText, { rollup = false, progressiveLines = null, replaceLastRollup = false } = {}) {
     if (typeof document === "undefined") return;
     const player = getWatchPlayer();
     const nativeContainer = document.querySelector("#movie_player .ytp-caption-window-container");
@@ -8180,6 +8205,15 @@ ${ctxParts.join("\n")}
     if (rollup && displayMode !== "dual") {
       const cleanLine = String(transText || origText || "").replace(/\s+/g, " ").trim();
       if (!cleanLine) return;
+      if (replaceLastRollup && liveRollupLines.length > 0 && captionsText.children.length === liveRollupLines.length) {
+        liveRollupLines[liveRollupLines.length - 1] = cleanLine;
+        const lastNode = captionsText.children[captionsText.children.length - 1];
+        const lastSeg = lastNode?.firstChild;
+        if (lastSeg) {
+          lastSeg.textContent = cleanLine;
+          return;
+        }
+      }
       if (liveRollupLines.length > 0 && liveRollupLines[liveRollupLines.length - 1] === cleanLine) return;
       if (rollupAnimTimer) {
         nativeClearTimeout(rollupAnimTimer);
@@ -8214,6 +8248,55 @@ ${ctxParts.join("\n")}
       }
       return;
     }
+    if (Array.isArray(progressiveLines) && progressiveLines.length > 0 && displayMode !== "dual") {
+      const prevChildren = captionsText.children || [];
+      if (prevChildren.length === progressiveLines.length) {
+        let updatedInPlace = true;
+        for (let i = 0; i < progressiveLines.length; i++) {
+          const seg = prevChildren[i]?.firstChild;
+          if (seg) {
+            if (seg.textContent !== progressiveLines[i]) seg.textContent = progressiveLines[i];
+          } else {
+            updatedInPlace = false;
+            break;
+          }
+        }
+        if (updatedInPlace) return;
+      }
+      if (prevChildren.length === 1 && progressiveLines.length === 2) {
+        if (rollupAnimTimer) {
+          nativeClearTimeout(rollupAnimTimer);
+          rollupAnimTimer = null;
+        }
+        const seg1 = prevChildren[0]?.firstChild;
+        if (seg1 && seg1.textContent !== progressiveLines[0]) seg1.textContent = progressiveLines[0];
+        const line2Node = makeLine(progressiveLines[1], "ytc-sub-trans-line");
+        captionsText.appendChild(line2Node);
+        const line2H = line2Node?.offsetHeight || prevChildren[0]?.offsetHeight || 26;
+        if (line2H > 0) {
+          captionsText.style.transition = "none";
+          captionsText.style.transform = `translateY(${line2H}px)`;
+          void captionsText.offsetHeight;
+          captionsText.style.transition = "transform 0.433s cubic-bezier(0, 0, 0.2, 1)";
+          captionsText.style.transform = "translateY(0)";
+          rollupAnimTimer = nativeSetTimeout(() => {
+            rollupAnimTimer = null;
+            captionsText.style.transition = "none";
+            captionsText.style.transform = "none";
+          }, 440);
+        }
+        return;
+      }
+      clearRollupAnimationState();
+      captionsText.style.transition = "none";
+      captionsText.style.transform = "none";
+      customWin.style.height = "";
+      captionsText.replaceChildren();
+      for (const vl of progressiveLines.slice(0, 2)) {
+        captionsText.appendChild(makeLine(vl, "ytc-sub-trans-line"));
+      }
+      return;
+    }
     clearRollupAnimationState();
     captionsText.style.transition = "none";
     captionsText.style.transform = "none";
@@ -8241,19 +8324,44 @@ ${ctxParts.join("\n")}
     if (!video) return;
     const nowMs = Math.max(0, Math.floor((video.currentTime || 0) * 1e3));
     const idx = findCueAtTime(activeTranslatedCues, nowMs);
+    if (idx < 0) {
+      if (lastRenderedCueIdx !== -1 || lastRenderedTextKey !== "") {
+        lastRenderedCueIdx = -1;
+        lastRenderedTextKey = "";
+        renderCueInYouTubeStyle("", "");
+      }
+      return;
+    }
+    const cue = activeTranslatedCues[idx];
+    const displayMode = currentConfig.subtitleDisplayMode || "replace";
+    if (activeSourceIsAsr && displayMode !== "dual") {
+      const isNewCue = idx !== lastRenderedCueIdx;
+      if (isNewCue) {
+        lastRenderedCueIdx = idx;
+        lastRenderedTextKey = "";
+        const capText = getWatchPlayer()?.querySelector?.(".ytc-sub-overlay .captions-text");
+        if (typeof capText?.replaceChildren === "function") capText.replaceChildren();
+      }
+      const elapsedMs = Math.max(0, nowMs - cue.startMs);
+      const durationMs = Math.max(400, cue.endMs - cue.startMs);
+      const progressiveLines = computeProgressiveSubtitleLines(cue.transText, elapsedMs, durationMs);
+      const renderKey = `${idx}:${progressiveLines.join("\n")}`;
+      if (renderKey !== lastRenderedTextKey) {
+        lastRenderedTextKey = renderKey;
+        renderCueInYouTubeStyle(cue.origText, cue.transText, { progressiveLines });
+      }
+      return;
+    }
     if (idx !== lastRenderedCueIdx) {
       lastRenderedCueIdx = idx;
-      if (idx < 0) {
-        renderCueInYouTubeStyle("", "");
-      } else {
-        const cue = activeTranslatedCues[idx];
-        renderCueInYouTubeStyle(cue.origText, cue.transText);
-      }
+      lastRenderedTextKey = `${idx}:full`;
+      renderCueInYouTubeStyle(cue.origText, cue.transText);
     }
   }
   function startPlaybackSyncLoop() {
     if (playbackTimer !== null) return;
     lastRenderedCueIdx = -1;
+    lastRenderedTextKey = "";
     onSubtitlePlaybackTick();
     playbackTimer = nativeSetInterval(onSubtitlePlaybackTick, 100);
   }
@@ -8263,8 +8371,8 @@ ${ctxParts.join("\n")}
       liveAutoHideTimer = null;
     }
   }
-  function renderLiveCueWithAutoHide(origText, transText, { rollup = false } = {}) {
-    renderCueInYouTubeStyle(origText, transText, { rollup });
+  function renderLiveCueWithAutoHide(origText, transText, { rollup = false, replaceLastRollup = false } = {}) {
+    renderCueInYouTubeStyle(origText, transText, { rollup, replaceLastRollup });
     clearLiveAutoHide();
     if (!transText && !origText) return;
     const contentLen = String(transText || origText).length;
@@ -8551,6 +8659,10 @@ ${ctxParts.join("\n")}
       nativeClearTimeout(liveSpeechState.displayTimer);
       liveSpeechState.displayTimer = null;
     }
+    if (liveSpeechState.revealTimer) {
+      nativeClearTimeout(liveSpeechState.revealTimer);
+      liveSpeechState.revealTimer = null;
+    }
     if (liveSpeechState.videoEl) {
       try {
         if (liveSpeechState.onVideoPlay) liveSpeechState.videoEl.removeEventListener("play", liveSpeechState.onVideoPlay);
@@ -8663,9 +8775,36 @@ ${ctxParts.join("\n")}
       }
       const nextItem = displayQueue.shift();
       if (!nextItem) return;
+      if (liveSpeechState.revealTimer) {
+        nativeClearTimeout(liveSpeechState.revealTimer);
+        liveSpeechState.revealTimer = null;
+      }
       currentDisplayedAt = Date.now();
       currentMinDwellMs = computeLiveCueDwellMs(nextItem.transText, displayQueue.length);
-      renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, { rollup: true });
+      const words = String(nextItem.transText || "").trim().split(/\s+/).filter(Boolean);
+      const displayMode = currentConfig.subtitleDisplayMode || "replace";
+      if (words.length <= 2 || displayMode === "dual") {
+        renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, { rollup: true });
+      } else {
+        const stepMs = Math.max(75, Math.min(165, Math.floor(currentMinDwellMs * 0.62 / words.length)));
+        let shownWords = 1;
+        renderLiveCueWithAutoHide(nextItem.origText, words[0], { rollup: true, replaceLastRollup: false });
+        const revealNextWord = () => {
+          liveSpeechState.revealTimer = null;
+          if (myGen !== liveSpeechState.gen || !liveSpeechState.active || activeStatus !== "live") return;
+          shownWords++;
+          if (shownWords <= words.length) {
+            renderLiveCueWithAutoHide(nextItem.origText, words.slice(0, shownWords).join(" "), {
+              rollup: true,
+              replaceLastRollup: true
+            });
+            if (shownWords < words.length) {
+              liveSpeechState.revealTimer = nativeSetTimeout(revealNextWord, stepMs);
+            }
+          }
+        };
+        liveSpeechState.revealTimer = nativeSetTimeout(revealNextWord, stepMs);
+      }
       if (displayQueue.length > 0) {
         if (liveSpeechState.displayTimer) nativeClearTimeout(liveSpeechState.displayTimer);
         liveSpeechState.displayTimer = nativeSetTimeout(() => {
@@ -8892,7 +9031,9 @@ ${ctxParts.join("\n")}
     removeCustomCaptionWindow();
     activeTranslatedCues = null;
     externalSubIsTranslated = false;
+    activeSourceIsAsr = false;
     lastRenderedCueIdx = -1;
+    lastRenderedTextKey = "";
     activeStatus = "idle";
     activeProgress = 0;
     activeError = "";
@@ -8947,6 +9088,7 @@ ${ctxParts.join("\n")}
       };
     }
     activeSourceKey = chosenSource.key;
+    activeSourceIsAsr = Boolean(chosenSource.isAsr && !chosenSource.isExternalFile);
     const useAi = isAiConfigured(currentConfig);
     const cacheKey = `${vid}:${chosenSource.key}:${tl}:${useAi ? currentConfig.aiProvider : "free"}`;
     if (translatedTracksCache.has(cacheKey)) {
@@ -9095,7 +9237,7 @@ ${ctxParts.join("\n")}
       activeSourceKey = "";
     }
   }
-  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, activeAbortController2, liveDomObserver, liveDebounceTimer, liveAutoHideTimer, rollupAnimTimer, liveRollupLines, lastLiveRawText, livePendingSince, liveRequestSeq, errorResetTimer, externalSubtitleFile, externalSubIsTranslated, liveSpeechState, CAPTION_NAMED_COLORS;
+  var SUBTITLE_TARGET_LANGUAGES, LIVE_SPEECH_LANGUAGES, GOOGLE_TRANSLATE_URL, MAX_BATCH_CHARS, MAX_CONCURRENCY, capturedPotByVideo, capturedTimedtextUrlByVideo, capturedCuesByKey, translatedTracksCache, livePhraseCache, pendingTimedtextWaiters, interceptorInstalled, activeVideoId, activeTranslatedCues, activeTargetLang, activeSourceKey, activeStatus, activeProgress, activeError, statusListeners, playbackTimer, lastRenderedCueIdx, lastRenderedTextKey, activeSourceIsAsr, activeAbortController2, liveDomObserver, liveDebounceTimer, liveAutoHideTimer, rollupAnimTimer, liveRollupLines, lastLiveRawText, livePendingSince, liveRequestSeq, errorResetTimer, externalSubtitleFile, externalSubIsTranslated, liveSpeechState, CAPTION_NAMED_COLORS;
   var init_subtitleEngine = __esm({
     "src/subtitles/subtitleEngine.js"() {
       init_config();
@@ -9156,6 +9298,8 @@ ${ctxParts.join("\n")}
       statusListeners = /* @__PURE__ */ new Set();
       playbackTimer = null;
       lastRenderedCueIdx = -1;
+      lastRenderedTextKey = "";
+      activeSourceIsAsr = false;
       activeAbortController2 = null;
       liveDomObserver = null;
       liveDebounceTimer = null;
@@ -9175,6 +9319,7 @@ ${ctxParts.join("\n")}
         restartTimer: null,
         flushTimer: null,
         displayTimer: null,
+        revealTimer: null,
         videoEl: null,
         onVideoPlay: null,
         onVideoPause: null,

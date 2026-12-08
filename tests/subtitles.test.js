@@ -19,6 +19,7 @@ import {
     extractSpeechClauseToCommit,
     computeLiveCueDwellMs,
     splitTextIntoBalancedLines,
+    computeProgressiveSubtitleLines,
     parseSubtitleFile,
     loadExternalSubtitleFile,
     replayExternalSubtitleFile,
@@ -843,4 +844,13 @@ test('computeLiveCueDwellMs paces normal reading comfortably and catches up when
     const twoLines = splitTextIntoBalancedLines('Hôm nay chúng ta sẽ cùng nhau đi khám phá khắp thành phố Hàng Châu và gặp rất nhiều người bạn mới nhé mọi người.', 68);
     assert.equal(twoLines.length, 2);
     assert.equal(twoLines.every(l => l.length > 0), true);
+
+    const longSentence = 'Hôm nay chúng ta sẽ cùng nhau đi khám phá khắp thành phố Hàng Châu và gặp rất nhiều người bạn mới nhé mọi người.';
+    const early = computeProgressiveSubtitleLines(longSentence, 100, 5000);
+    const mid = computeProgressiveSubtitleLines(longSentence, 2400, 5000);
+    const done = computeProgressiveSubtitleLines(longSentence, 4500, 5000);
+    assert.equal(early.length, 1);
+    assert.equal(early[0].split(/\s+/).length < twoLines[0].split(/\s+/).length, true);
+    assert.equal(mid.length, 2);
+    assert.deepEqual(done, twoLines);
 });

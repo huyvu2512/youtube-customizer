@@ -73,6 +73,8 @@ let statusListeners = new Set();
 
 let playbackTimer = null;
 let lastRenderedCueIdx = -1;
+let lastRenderedTextKey = '';
+let activeSourceIsAsr = false;
 let activeAbortController = null;
 let liveDomObserver = null;
 let liveDebounceTimer = null;
@@ -93,6 +95,7 @@ const liveSpeechState = {
     restartTimer: null,
     flushTimer: null,
     displayTimer: null,
+    revealTimer: null,
     videoEl: null,
     onVideoPlay: null,
     onVideoPause: null,
@@ -1212,6 +1215,39 @@ export function splitTextIntoBalancedLines(text = '', maxCharsPerLine = 68) {
     return second ? [first, second] : [first];
 }
 
+/**
+ * Tính danh sách dòng phụ đề đang chạy dần từng từ khớp với mốc thời gian âm thanh (chuẩn phụ đề tự động YouTube).
+ * - Trải đều các từ trong ~78% thời lượng câu (~195ms/từ) để chữ chạy khớp giọng nói và vẫn còn ~22% thời lượng cuối đọc trọn câu.
+ */
+export function computeProgressiveSubtitleLines(text = '', elapsedMs = 0, durationMs = 0, { maxCharsPerLine = 68 } = {}) {
+    const fullLines = splitTextIntoBalancedLines(text, maxCharsPerLine);
+    if (fullLines.length === 0) return [];
+    if (!(durationMs > 0) || elapsedMs < 0) return fullLines;
+
+    const lineWordLists = fullLines.map(l => l.split(/\s+/).filter(Boolean));
+    const totalWords = lineWordLists.reduce((sum, arr) => sum + arr.length, 0);
+    if (totalWords <= 1) return fullLines;
+
+    const idealRevealMs = Math.min(durationMs * 0.78, Math.max(420, totalWords * 195));
+    const ratio = idealRevealMs > 0 ? Math.min(1, Math.max(0, elapsedMs) / idealRevealMs) : 1;
+    const visibleCount = Math.max(1, Math.min(totalWords, Math.ceil(ratio * totalWords)));
+    if (visibleCount >= totalWords) return fullLines;
+
+    const out = [];
+    let remaining = visibleCount;
+    for (const words of lineWordLists) {
+        if (remaining <= 0) break;
+        if (remaining >= words.length) {
+            out.push(words.join(' '));
+            remaining -= words.length;
+        } else {
+            out.push(words.slice(0, remaining).join(' '));
+            remaining = 0;
+        }
+    }
+    return out;
+}
+
 function clearRollupAnimationState() {
     if (rollupAnimTimer) {
         nativeClearTimeout(rollupAnimTimer);
@@ -1231,7 +1267,7 @@ function removeCustomCaptionWindow() {
     if (container) container.classList.remove('ytc-sub-override-native');
 }
 
-function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
+function renderCueInYouTubeStyle(origText, transText, { rollup = false, progressiveLines = null, replaceLastRollup = false } = {}) {
     if (typeof document === 'undefined') return;
     const player = getWatchPlayer();
     const nativeContainer = document.querySelector('#movie_player .ytp-caption-window-container');
@@ -1315,9 +1351,21 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
 
     // Chế độ cuộn 2 dòng theo trang cho sub trực tiếp:
     // Dòng 1 -> trượt êm lên thêm dòng 2 (0.433s cubic-bezier(0,0,.2,1)); hết 2 dòng thì làm mới lại từ dòng 1
+    // Hỗ trợ replaceLastRollup để chạy từng từ mượt mà ngay trên dòng hiện tại không nhấp nháy DOM
     if (rollup && displayMode !== 'dual') {
         const cleanLine = String(transText || origText || '').replace(/\s+/g, ' ').trim();
         if (!cleanLine) return;
+
+        if (replaceLastRollup && liveRollupLines.length > 0 && captionsText.children.length === liveRollupLines.length) {
+            liveRollupLines[liveRollupLines.length - 1] = cleanLine;
+            const lastNode = captionsText.children[captionsText.children.length - 1];
+            const lastSeg = lastNode?.firstChild;
+            if (lastSeg) {
+                lastSeg.textContent = cleanLine;
+                return;
+            }
+        }
+
         if (liveRollupLines.length > 0 && liveRollupLines[liveRollupLines.length - 1] === cleanLine) return;
 
         if (rollupAnimTimer) {
@@ -1360,6 +1408,61 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
         return;
     }
 
+    // Chế độ chạy từng từ khớp âm thanh cho phụ đề tự động YouTube (ASR) đã dịch
+    if (Array.isArray(progressiveLines) && progressiveLines.length > 0 && displayMode !== 'dual') {
+        const prevChildren = captionsText.children || [];
+        // Cùng số dòng -> cập nhật textContent tại chỗ (0 nhấp nháy DOM)
+        if (prevChildren.length === progressiveLines.length) {
+            let updatedInPlace = true;
+            for (let i = 0; i < progressiveLines.length; i++) {
+                const seg = prevChildren[i]?.firstChild;
+                if (seg) {
+                    if (seg.textContent !== progressiveLines[i]) seg.textContent = progressiveLines[i];
+                } else {
+                    updatedInPlace = false;
+                    break;
+                }
+            }
+            if (updatedInPlace) return;
+        }
+
+        // Chuyển từ 1 dòng -> 2 dòng trong cùng câu: chạy hiệu ứng trượt êm 0.433s như YouTube
+        if (prevChildren.length === 1 && progressiveLines.length === 2) {
+            if (rollupAnimTimer) {
+                nativeClearTimeout(rollupAnimTimer);
+                rollupAnimTimer = null;
+            }
+            const seg1 = prevChildren[0]?.firstChild;
+            if (seg1 && seg1.textContent !== progressiveLines[0]) seg1.textContent = progressiveLines[0];
+            const line2Node = makeLine(progressiveLines[1], 'ytc-sub-trans-line');
+            captionsText.appendChild(line2Node);
+            const line2H = line2Node?.offsetHeight || prevChildren[0]?.offsetHeight || 26;
+            if (line2H > 0) {
+                captionsText.style.transition = 'none';
+                captionsText.style.transform = `translateY(${line2H}px)`;
+                void captionsText.offsetHeight;
+                captionsText.style.transition = 'transform 0.433s cubic-bezier(0, 0, 0.2, 1)';
+                captionsText.style.transform = 'translateY(0)';
+                rollupAnimTimer = nativeSetTimeout(() => {
+                    rollupAnimTimer = null;
+                    captionsText.style.transition = 'none';
+                    captionsText.style.transform = 'none';
+                }, 440);
+            }
+            return;
+        }
+
+        clearRollupAnimationState();
+        captionsText.style.transition = 'none';
+        captionsText.style.transform = 'none';
+        customWin.style.height = '';
+        captionsText.replaceChildren();
+        for (const vl of progressiveLines.slice(0, 2)) {
+            captionsText.appendChild(makeLine(vl, 'ytc-sub-trans-line'));
+        }
+        return;
+    }
+
     // Chế độ tiêu chuẩn (VOD / file sub / song ngữ): luôn giới hạn gọn tối đa 2 dòng cân đối
     clearRollupAnimationState();
     captionsText.style.transition = 'none';
@@ -1398,20 +1501,50 @@ function onSubtitlePlaybackTick() {
     const nowMs = Math.max(0, Math.floor((video.currentTime || 0) * 1000));
     const idx = findCueAtTime(activeTranslatedCues, nowMs);
 
+    if (idx < 0) {
+        if (lastRenderedCueIdx !== -1 || lastRenderedTextKey !== '') {
+            lastRenderedCueIdx = -1;
+            lastRenderedTextKey = '';
+            renderCueInYouTubeStyle('', '');
+        }
+        return;
+    }
+
+    const cue = activeTranslatedCues[idx];
+    const displayMode = currentConfig.subtitleDisplayMode || 'replace';
+
+    // Phụ đề tự động YouTube (ASR) -> chạy dần từng từ khớp với video.currentTime
+    if (activeSourceIsAsr && displayMode !== 'dual') {
+        const isNewCue = idx !== lastRenderedCueIdx;
+        if (isNewCue) {
+            lastRenderedCueIdx = idx;
+            lastRenderedTextKey = '';
+            // Xóa trạng thái câu cũ để câu mới bắt đầu sạch từ dòng 1
+            const capText = getWatchPlayer()?.querySelector?.('.ytc-sub-overlay .captions-text');
+            if (typeof capText?.replaceChildren === 'function') capText.replaceChildren();
+        }
+        const elapsedMs = Math.max(0, nowMs - cue.startMs);
+        const durationMs = Math.max(400, cue.endMs - cue.startMs);
+        const progressiveLines = computeProgressiveSubtitleLines(cue.transText, elapsedMs, durationMs);
+        const renderKey = `${idx}:${progressiveLines.join('\n')}`;
+        if (renderKey !== lastRenderedTextKey) {
+            lastRenderedTextKey = renderKey;
+            renderCueInYouTubeStyle(cue.origText, cue.transText, { progressiveLines });
+        }
+        return;
+    }
+
     if (idx !== lastRenderedCueIdx) {
         lastRenderedCueIdx = idx;
-        if (idx < 0) {
-            renderCueInYouTubeStyle('', '');
-        } else {
-            const cue = activeTranslatedCues[idx];
-            renderCueInYouTubeStyle(cue.origText, cue.transText);
-        }
+        lastRenderedTextKey = `${idx}:full`;
+        renderCueInYouTubeStyle(cue.origText, cue.transText);
     }
 }
 
 function startPlaybackSyncLoop() {
     if (playbackTimer !== null) return;
     lastRenderedCueIdx = -1;
+    lastRenderedTextKey = '';
     onSubtitlePlaybackTick();
     playbackTimer = nativeSetInterval(onSubtitlePlaybackTick, 100);
 }
@@ -1423,8 +1556,8 @@ function clearLiveAutoHide() {
     }
 }
 
-function renderLiveCueWithAutoHide(origText, transText, { rollup = false } = {}) {
-    renderCueInYouTubeStyle(origText, transText, { rollup });
+function renderLiveCueWithAutoHide(origText, transText, { rollup = false, replaceLastRollup = false } = {}) {
+    renderCueInYouTubeStyle(origText, transText, { rollup, replaceLastRollup });
     clearLiveAutoHide();
     if (!transText && !origText) return;
     const contentLen = String(transText || origText).length;
@@ -1748,6 +1881,10 @@ export function stopLiveSpeechTranslation() {
         nativeClearTimeout(liveSpeechState.displayTimer);
         liveSpeechState.displayTimer = null;
     }
+    if (liveSpeechState.revealTimer) {
+        nativeClearTimeout(liveSpeechState.revealTimer);
+        liveSpeechState.revealTimer = null;
+    }
     if (liveSpeechState.videoEl) {
         try {
             if (liveSpeechState.onVideoPlay) liveSpeechState.videoEl.removeEventListener('play', liveSpeechState.onVideoPlay);
@@ -1865,9 +2002,39 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
         const nextItem = displayQueue.shift();
         if (!nextItem) return;
 
+        if (liveSpeechState.revealTimer) {
+            nativeClearTimeout(liveSpeechState.revealTimer);
+            liveSpeechState.revealTimer = null;
+        }
+
         currentDisplayedAt = Date.now();
         currentMinDwellMs = computeLiveCueDwellMs(nextItem.transText, displayQueue.length);
-        renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, { rollup: true });
+
+        const words = String(nextItem.transText || '').trim().split(/\s+/).filter(Boolean);
+        const displayMode = currentConfig.subtitleDisplayMode || 'replace';
+        if (words.length <= 2 || displayMode === 'dual') {
+            renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, { rollup: true });
+        } else {
+            // Chạy chữ mượt từng từ ngay sau khi đã dịch trọn câu (không đảo ngữ, không nhảy dòng)
+            const stepMs = Math.max(75, Math.min(165, Math.floor((currentMinDwellMs * 0.62) / words.length)));
+            let shownWords = 1;
+            renderLiveCueWithAutoHide(nextItem.origText, words[0], { rollup: true, replaceLastRollup: false });
+            const revealNextWord = () => {
+                liveSpeechState.revealTimer = null;
+                if (myGen !== liveSpeechState.gen || !liveSpeechState.active || activeStatus !== 'live') return;
+                shownWords++;
+                if (shownWords <= words.length) {
+                    renderLiveCueWithAutoHide(nextItem.origText, words.slice(0, shownWords).join(' '), {
+                        rollup: true,
+                        replaceLastRollup: true
+                    });
+                    if (shownWords < words.length) {
+                        liveSpeechState.revealTimer = nativeSetTimeout(revealNextWord, stepMs);
+                    }
+                }
+            };
+            liveSpeechState.revealTimer = nativeSetTimeout(revealNextWord, stepMs);
+        }
 
         if (displayQueue.length > 0) {
             if (liveSpeechState.displayTimer) nativeClearTimeout(liveSpeechState.displayTimer);
@@ -2105,7 +2272,9 @@ export function stopSubtitleTranslation() {
 
     activeTranslatedCues = null;
     externalSubIsTranslated = false;
+    activeSourceIsAsr = false;
     lastRenderedCueIdx = -1;
+    lastRenderedTextKey = '';
     activeStatus = 'idle';
     activeProgress = 0;
     activeError = '';
@@ -2176,6 +2345,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
     }
 
     activeSourceKey = chosenSource.key;
+    activeSourceIsAsr = Boolean(chosenSource.isAsr && !chosenSource.isExternalFile);
     const useAi = isAiConfigured(currentConfig);
     const cacheKey = `${vid}:${chosenSource.key}:${tl}:${useAi ? currentConfig.aiProvider : 'free'}`;
 
