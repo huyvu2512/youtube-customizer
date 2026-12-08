@@ -10039,9 +10039,9 @@ ${ctxParts.join("\n")}
         return false;
       }
     }
-    const todayKey = getVietnamDateParts(Date.now()).day;
+    const batchDay = batch[0]?.logDate || getVietnamDateParts(Date.now()).day;
     const uidForDay = userPayload.user_id || userPayload.uid;
-    if (uidForDay && sessionStartedKey && sessionStartedKey !== `${uidForDay}:${todayKey}`) {
+    if (uidForDay && sessionStartedKey && sessionStartedKey !== `${uidForDay}:${batchDay}`) {
       syncSessionStart().catch(() => {
       });
     }
