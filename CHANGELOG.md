@@ -1,5 +1,6 @@
-## v3.9.91 — 08/12/2026 16:30
+## v3.9.91 — 08/12/2026 17:13
 
+- **[a627e7e](https://github.com/huyvu2512/youtube-customizer/commit/a627e7e2f39b713c0bebe4518769a5445211b87d)** Cập nhật ảnh xem trước 6 tab cho README Việt và Anh.
 - **[ad5a02b](https://github.com/huyvu2512/youtube-customizer/commit/ad5a02bb8215e95c5c1e52e83e1d5cf69d5ef159)** Thay logo mới, thêm form báo lỗi trực tiếp và đủ telemetry phụ đề/AI.
 
 ## v3.9.90 — 08/12/2026 01:54
