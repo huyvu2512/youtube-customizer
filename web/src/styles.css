@@ -781,10 +781,10 @@ html[data-theme="light"] .preview-stage {
 .terminal-body {
     flex: 1;
     overflow-y: auto;
-    padding: 11px 14px;
+    padding: 10px 12px;
     font-family: var(--font-mono);
-    font-size: 11.5px;
-    line-height: 1.55;
+    font-size: 10.5px;
+    line-height: 1.5;
     color: #d4d4d8;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
@@ -1397,7 +1397,7 @@ html[data-theme="light"] .preview-stage {
     .stats-block { padding: 14px 15px; }
     .block-heading { flex-wrap: wrap; }
     .terminal-window { height: 185px; }
-    .terminal-body { padding: 10px 11px; font-size: 11px; }
+    .terminal-body { padding: 9px 10px; font-size: 10px; }
     .rank-row {
         grid-template-columns: 24px auto 1fr auto;
         gap: 8px;

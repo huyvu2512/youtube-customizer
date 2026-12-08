@@ -100,10 +100,13 @@ function formatLogTimestamp(isoOrDate) {
 }
 
 function resolveLogActor(item) {
-    const display = String(item?.user_display || '').trim();
-    const handle = String(item?.user_handle || '').trim();
+    const handle = String(item?.user_handle || item?.username || '').trim();
+    if (handle) return handle.startsWith('@') ? handle : `@${handle}`;
+    const display = String(item?.user_display || item?.display_name || '').trim();
     if (display && !/^(YT|G)-[A-F0-9]+$/i.test(display)) return display;
-    if (handle) return handle;
+    if (item?.is_guest) return t('log_guest_actor');
+    const alias = String(item?.alias || '').trim();
+    if (alias && !/^(YT|G)-[A-F0-9]+$/i.test(alias)) return alias;
     return t('log_guest_actor');
 }
 
@@ -280,9 +283,7 @@ function renderStatsPage(snap) {
 
     renderTerminalFeed('terminal-members-feed', recentMembers, 'no_members_log', (member) => {
         const ts = escapeHtml(formatLogTimestamp(member.joined_at));
-        const actor = escapeHtml(
-            member.display_name || member.username || (member.is_guest ? t('log_guest_actor') : member.alias)
-        );
+        const actor = escapeHtml(resolveLogActor(member));
         return `<span class="log-time">[${ts}]</span> <span class="log-tag-join">${escapeHtml(t('log_prefix_join'))}:</span> <span class="log-text">${escapeHtml(t('log_msg_join_pre'))}</span> <span class="log-actor">${actor}</span> <span class="log-text">${escapeHtml(t('log_msg_join_post'))}</span>`;
     });
 }
