@@ -1,3 +1,7 @@
+## v3.10.0 — 09/12/2026 00:25
+
+- **[816bd03](https://github.com/huyvu2512/youtube-customizer/commit/816bd0303ab9e18a0572f89669fe24540c04f024)** Tự động đồng bộ phiên ngày mới khi dùng YouTube xuyên qua mốc 00:00.
+
 ## v3.9.99 — 08/12/2026 23:43
 
 - **[4d51979](https://github.com/huyvu2512/youtube-customizer/commit/4d5197950cd9d450b073c29ead29a2a220f17a1a)** Tự đo bề rộng thực tế từng câu để căn khung ra giữa rồi mới chạy chữ từ trái sang phải.
