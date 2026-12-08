@@ -11,7 +11,7 @@
 [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.9.93-red)](https://github.com/huyvu2512/youtube-customizer)
+[![Version](https://img.shields.io/badge/Version-3.9.94-red)](https://github.com/huyvu2512/youtube-customizer)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 
 [![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
@@ -63,7 +63,7 @@
 
 **YouTube Customizer** is a high-performance Userscript running on Tampermonkey / Violentmonkey, engineered to deliver a clean, distraction-free, and immersive YouTube viewing experience. Designed and developed by Huy Vũ (@huyvu2512), this project serves as an in-depth exploration of advanced DOM manipulation, video player rendering pipeline optimization, and fine-tuned browser event interactions on YouTube.
 
-Release **v3.9.93** reuses YouTube's auto-translated track on ASR captions to only translate missing gaps/tails and upgrades Google Live Speech to a smooth YouTube-style 2-line rollup display without word-by-word jitter. See [CHANGELOG.md](CHANGELOG.md) for details.
+Release **v3.9.94** upgrades Google Live Speech subtitles to whole-clause translation with a paced reading queue (`1.45s–2.8s` dwell + adaptive catch-up), eliminating mid-sentence rewrites and sudden line jumps while staying aligned with live audio. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ---
 

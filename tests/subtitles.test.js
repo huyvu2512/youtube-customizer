@@ -17,6 +17,7 @@ import {
     hasNativeCaptions,
     getSubtitleCapabilityState,
     extractSpeechClauseToCommit,
+    computeLiveCueDwellMs,
     parseSubtitleFile,
     loadExternalSubtitleFile,
     replayExternalSubtitleFile,
@@ -825,4 +826,15 @@ test('mergeYouTubeAutoTranslatedCues and ASR startFullSubtitleTranslation reuse 
         globalThis.document = prevDoc;
         globalThis.window = prevWin;
     }
+});
+
+test('computeLiveCueDwellMs paces normal reading comfortably and catches up when backlog builds', () => {
+    const shortNormal = computeLiveCueDwellMs('Chào mọi người!', 0);
+    const longNormal = computeLiveCueDwellMs('Hôm nay chúng ta sẽ cùng nhau đi khám phá khắp thành phố Hàng Châu nhé mọi người.', 0);
+    const catchUp = computeLiveCueDwellMs('Hôm nay chúng ta sẽ cùng nhau đi khám phá khắp thành phố Hàng Châu nhé mọi người.', 2);
+
+    assert.equal(shortNormal >= 1450 && shortNormal <= 1600, true);
+    assert.equal(longNormal >= 2500 && longNormal <= 2800, true);
+    assert.equal(catchUp >= 950 && catchUp <= 1350, true);
+    assert.equal(catchUp < longNormal, true);
 });

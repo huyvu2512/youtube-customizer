@@ -90,6 +90,7 @@ const liveSpeechState = {
     recognition: null,
     restartTimer: null,
     flushTimer: null,
+    displayTimer: null,
     videoEl: null,
     onVideoPlay: null,
     onVideoPause: null,
@@ -1625,6 +1626,19 @@ function captureVideoAudioTrack(video) {
     });
 }
 
+/**
+ * Tính thời gian giữ tối thiểu (ms) cho 1 câu phụ đề trực tiếp theo chuẩn đọc ~20 ký tự/giây:
+ * - Bình thường: 1.45s – 2.8s để mắt đọc trọn câu không bị chớp.
+ * - Khi người nói quá nhanh (hàng đợi >= 2 câu): tự rút còn 0.95s – 1.35s để bám sát âm thanh gốc.
+ */
+export function computeLiveCueDwellMs(text = '', backlogCount = 0) {
+    const len = String(text || '').trim().length;
+    if (backlogCount >= 2) {
+        return Math.min(1350, Math.max(950, 650 + len * 14));
+    }
+    return Math.min(2800, Math.max(1450, 950 + len * 26));
+}
+
 export function stopLiveSpeechTranslation() {
     clearLiveAutoHide();
     liveSpeechState.gen++;
@@ -1636,6 +1650,10 @@ export function stopLiveSpeechTranslation() {
     if (liveSpeechState.flushTimer) {
         nativeClearTimeout(liveSpeechState.flushTimer);
         liveSpeechState.flushTimer = null;
+    }
+    if (liveSpeechState.displayTimer) {
+        nativeClearTimeout(liveSpeechState.displayTimer);
+        liveSpeechState.displayTimer = null;
     }
     if (liveSpeechState.videoEl) {
         try {
@@ -1720,45 +1738,72 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
     let restartDelayMs = 180;
     let currentTrack = audioTrack;
     let committedLenByIdx = new Map();
-    let lastTranslatedSource = '';
-    let lastTranslateAt = 0;
-    let lastCommittedTrans = '';
-    let lastCommittedAt = 0;
+    let lastCommittedSource = '';
     let isTranslatingSpeech = false;
-    let pendingSpeechJob = null;
+    const translateQueue = [];
+    const displayQueue = [];
+    let currentDisplayedAt = 0;
+    let currentMinDwellMs = 0;
 
-    const countWords = (str) => (String(str || '').trim().match(/\S+/g) || []).length;
+    const pumpDisplayQueue = () => {
+        if (myGen !== liveSpeechState.gen || !liveSpeechState.active || activeStatus !== 'live') return;
+        if (displayQueue.length === 0) return;
 
-    const renderSpeechRollup = (origClause, transClause, isComplete) => {
         const now = Date.now();
-        if (lastCommittedTrans && (now - lastCommittedAt > 8000)) {
-            lastCommittedTrans = '';
+        // Bỏ bớt câu quá cũ (> 5.5s) hoặc vượt quá 3 câu chờ để không bao giờ bị trễ dồn so với âm thanh gốc
+        while (displayQueue.length > 2 && (now - displayQueue[0].createdAt > 5500 || displayQueue.length > 3)) {
+            displayQueue.shift();
         }
-        const displayMode = currentConfig.subtitleDisplayMode || 'replace';
-        if (displayMode === 'dual') {
-            renderLiveCueWithAutoHide(origClause, transClause);
-        } else {
-            const topLine = (lastCommittedTrans && lastCommittedTrans !== transClause) ? lastCommittedTrans : '';
-            const combined = topLine ? `${topLine}\n${transClause}` : transClause;
-            renderLiveCueWithAutoHide(origClause, combined);
+
+        const effectiveDwell = displayQueue.length >= 2
+            ? Math.min(currentMinDwellMs, computeLiveCueDwellMs('', displayQueue.length))
+            : currentMinDwellMs;
+        const elapsed = currentDisplayedAt ? (now - currentDisplayedAt) : effectiveDwell;
+
+        if (elapsed < effectiveDwell) {
+            if (liveSpeechState.displayTimer) nativeClearTimeout(liveSpeechState.displayTimer);
+            liveSpeechState.displayTimer = nativeSetTimeout(() => {
+                liveSpeechState.displayTimer = null;
+                pumpDisplayQueue();
+            }, Math.max(60, effectiveDwell - elapsed));
+            return;
         }
-        if (isComplete && transClause) {
-            lastCommittedTrans = transClause;
-            lastCommittedAt = now;
+
+        const nextItem = displayQueue.shift();
+        if (!nextItem) return;
+
+        currentDisplayedAt = Date.now();
+        currentMinDwellMs = computeLiveCueDwellMs(nextItem.transText, displayQueue.length);
+        renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText);
+
+        if (displayQueue.length > 0) {
+            if (liveSpeechState.displayTimer) nativeClearTimeout(liveSpeechState.displayTimer);
+            liveSpeechState.displayTimer = nativeSetTimeout(() => {
+                liveSpeechState.displayTimer = null;
+                pumpDisplayQueue();
+            }, currentMinDwellMs);
         }
+    };
+
+    const enqueueDisplayCue = (origClause, transClause) => {
+        if (!transClause) return;
+        const lastQueued = displayQueue[displayQueue.length - 1];
+        if (lastQueued && lastQueued.transText === transClause) return;
+        displayQueue.push({ origText: origClause, transText: transClause, createdAt: Date.now() });
+        if (displayQueue.length > 4) {
+            displayQueue.splice(0, displayQueue.length - 2);
+        }
+        pumpDisplayQueue();
     };
 
     const runTranslationLoop = async () => {
         if (isTranslatingSpeech) return;
         isTranslatingSpeech = true;
         try {
-            while (pendingSpeechJob && myGen === liveSpeechState.gen && liveSpeechState.active) {
-                const job = pendingSpeechJob;
-                pendingSpeechJob = null;
-                const cleaned = cleanCaptionNoise(job.text);
+            while (translateQueue.length > 0 && myGen === liveSpeechState.gen && liveSpeechState.active) {
+                const job = translateQueue.shift();
+                const cleaned = cleanCaptionNoise(job?.text || '');
                 if (!cleaned) continue;
-                if (cleaned === lastTranslatedSource && !job.isComplete) continue;
-                lastTranslatedSource = cleaned;
 
                 const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
                 const cacheKey = `${targetLang}:${aiTag}:${cleaned}`;
@@ -1785,14 +1830,12 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
                             speechTransCache.delete(oldest);
                         }
                         speechTransCache.set(cacheKey, trans);
-                        if (job.isComplete) {
-                            recentTranslated.push(trans);
-                            if (recentTranslated.length > 6) recentTranslated.shift();
-                        }
+                        recentTranslated.push(trans);
+                        if (recentTranslated.length > 6) recentTranslated.shift();
                     }
                 }
                 if (trans && myGen === liveSpeechState.gen && activeStatus === 'live') {
-                    renderSpeechRollup(cleaned, trans, job.isComplete);
+                    enqueueDisplayCue(cleaned, trans);
                 }
             }
         } finally {
@@ -1800,50 +1843,38 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
         }
     };
 
-    const scheduleLatestTranslation = (rawText, { immediate = false, isComplete = false } = {}) => {
+    const commitCompletedClause = (rawText) => {
+        const cleaned = cleanCaptionNoise(rawText);
+        if (!cleaned || cleaned === lastCommittedSource) return;
+        lastCommittedSource = cleaned;
+        translateQueue.push({ text: cleaned });
+        // Giới hạn tối đa 3 câu chờ dịch để luôn bám sát timeline gốc khi nói rất nhanh
+        if (translateQueue.length > 3) {
+            translateQueue.splice(0, translateQueue.length - 2);
+        }
+        runTranslationLoop();
+    };
+
+    const schedulePauseCommit = (rawText, { immediate = false } = {}) => {
         const cleaned = cleanCaptionNoise(rawText);
         if (!cleaned) return;
-        pendingSpeechJob = { text: cleaned, isComplete };
 
         if (liveSpeechState.flushTimer) {
             nativeClearTimeout(liveSpeechState.flushTimer);
             liveSpeechState.flushTimer = null;
         }
 
-        const now = Date.now();
-        if (immediate || isComplete) {
-            lastTranslateAt = now;
-            runTranslationLoop();
+        if (immediate) {
+            commitCompletedClause(cleaned);
             return;
         }
 
-        // Chống nhấp nháy từng chữ: chỉ dịch giữa câu khi đã gom đủ cụm từ mới (>= 4 từ / >= 24 ký tự)
-        // và cách lần dịch trước >= 950ms; nếu người nói ngừng giữa chừng thì tự dịch sau 850ms
-        const curWords = countWords(cleaned);
-        const prevWords = countWords(lastTranslatedSource);
-        const addedWords = cleaned.startsWith(lastTranslatedSource)
-            ? Math.max(0, curWords - prevWords)
-            : curWords;
-        const addedChars = cleaned.startsWith(lastTranslatedSource)
-            ? Math.max(0, cleaned.length - lastTranslatedSource.length)
-            : cleaned.length;
-        const hasMeaningfulChunk = curWords >= 4 && (addedWords >= 4 || addedChars >= 24);
-
-        if (hasMeaningfulChunk && (now - lastTranslateAt >= 950)) {
-            lastTranslateAt = now;
-            runTranslationLoop();
-            return;
-        }
-
-        const waitMs = hasMeaningfulChunk
-            ? Math.max(250, 950 - (now - lastTranslateAt))
-            : 850;
+        // Chờ trọn câu: chỉ dịch khi người nói ngừng nhẹ (>= 950ms) hoặc đã hết câu / đủ mệnh đề hoàn chỉnh
         liveSpeechState.flushTimer = nativeSetTimeout(() => {
             liveSpeechState.flushTimer = null;
             if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
-            lastTranslateAt = Date.now();
-            runTranslationLoop();
-        }, waitMs);
+            commitCompletedClause(cleaned);
+        }, 950);
     };
 
     const launchRecognition = async () => {
@@ -1885,16 +1916,14 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
                 const isFinal = Boolean(res?.isFinal);
                 if (isFinal && prevLen >= transcript.length) continue;
 
-                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal, maxWords: 14, maxChars: 75 });
+                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal, maxWords: 16, maxChars: 92 });
                 committedLenByIdx.set(i, clause.nextCommittedLen);
                 const rolledOver = clause.nextCommittedLen > prevLen && !isFinal;
                 const toDisplay = rolledOver ? (clause.text || clause.displayText) : (clause.displayText || clause.text);
                 if (toDisplay) {
-                    const endsSentence = isFinal || rolledOver || /[.!?。？！]$/.test(toDisplay);
-                    scheduleLatestTranslation(toDisplay, {
-                        immediate: endsSentence,
-                        isComplete: Boolean(clause.isComplete || endsSentence)
-                    });
+                    const hasSentenceEnd = /[.!?。？！]$/.test(toDisplay) && (toDisplay.match(/\S+/g) || []).length >= 3;
+                    const readyNow = isFinal || rolledOver || hasSentenceEnd;
+                    schedulePauseCommit(toDisplay, { immediate: readyNow });
                 }
             }
         };
