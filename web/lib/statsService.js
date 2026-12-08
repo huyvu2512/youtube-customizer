@@ -66,11 +66,12 @@ export function aggregateLogInsights(rawLogs, usersList = []) {
             if (!featureMap.has(key)) {
                 featureMap.set(key, { feature_key: key, toggle_on: 0, toggle_off: 0, actions: 0, total: 0 });
             }
+            const weight = Math.max(1, Number(log.aggregatedHits ?? log.hitCount ?? log.hit_count) || 1);
             const entry = featureMap.get(key);
-            if (evType === 'toggle_on') entry.toggle_on++;
-            else if (evType === 'toggle_off') entry.toggle_off++;
-            else entry.actions++;
-            entry.total++;
+            if (evType === 'toggle_on') entry.toggle_on += weight;
+            else if (evType === 'toggle_off') entry.toggle_off += weight;
+            else entry.actions += weight;
+            entry.total += weight;
         }
     }
 
@@ -290,15 +291,18 @@ export function deduplicateDailyLogDocs(docs = []) {
         const tb = String(b?.createdAt || b?.created_at || b?.logDate || b?.log_date || '');
         return tb.localeCompare(ta);
     });
-    const seen = new Set();
-    const unique = [];
+    const byKey = new Map();
     for (const doc of sorted) {
         const key = getDailyLogDedupKey(doc);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        unique.push(doc);
+        const docHits = Math.max(1, Number(doc?.hitCount ?? doc?.hit_count) || 1);
+        const existing = byKey.get(key);
+        if (!existing) {
+            byKey.set(key, { ...doc, aggregatedHits: docHits });
+        } else {
+            existing.aggregatedHits += docHits;
+        }
     }
-    return unique;
+    return Array.from(byKey.values());
 }
 
 export async function getRecentLogsData(cfgInput = null, { limit = 60, eventType = 'all', fetchImpl = fetch } = {}) {
@@ -333,7 +337,9 @@ export function clearStatsCacheForTest() {
 
 export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now(), fetchImpl = fetch, forceRefresh = false } = {}) {
     const staleByWrite = Math.max(getLastActivityWriteMs(), getLastTelemetryWriteMs()) > lastSnapshotAtMs;
-    if (!forceRefresh && cachedSnapshot && !staleByWrite && (nowMs - lastSnapshotAtMs < STATS_CACHE_MS)) {
+    const minForceRefreshGapPassed = (nowMs - lastSnapshotAtMs) >= 3000;
+    const allowRefresh = Boolean(forceRefresh && minForceRefreshGapPassed);
+    if (!allowRefresh && cachedSnapshot && !staleByWrite && (nowMs - lastSnapshotAtMs < STATS_CACHE_MS)) {
         return { ...cachedSnapshot, cached: true };
     }
 

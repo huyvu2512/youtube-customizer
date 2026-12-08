@@ -17,6 +17,8 @@ import reportHandler, { createReportIssue, clearReportRateLimitForTest } from '.
 import shadowrocketHandler from '../web/api/shadowrocket.js';
 import { formatCompactNumber, formatSettingsLogAction } from '../web/src/i18n.js';
 import { computeYAxisScale } from '../web/src/charts.js';
+import { clearRateLimitsForTest, isAllowedBrowserOrigin, consumeRateLimit } from '../web/lib/rateLimit.js';
+import { collectTelemetryPayload } from '../web/lib/collectService.js';
 
 function createMockRes() {
     const headers = {};
@@ -156,6 +158,10 @@ test('getFullStatsSnapshot aggregates Nested Maps Firestore docs and caches 30s 
         const snapCached = await getFullStatsSnapshot({ projectId: 'p' }, { nowMs: t0 + 10000 });
         assert.equal(snapCached.cached, true);
         assert.equal(queryCount, prevQueryCount);
+
+        const snapFresh = await getFullStatsSnapshot({ projectId: 'p' }, { nowMs: t0 + 10000, forceRefresh: true });
+        assert.equal(snapFresh.cached, false);
+        assert.ok(queryCount > prevQueryCount);
     } finally {
         clearStatsCacheForTest();
         globalThis.fetch = prevFetch;
@@ -337,17 +343,83 @@ test('/api/report creates structured GitHub issues cleanly and retries without l
     assert.equal(methodRes.statusCode, 405);
 });
 
-test('deduplicateDailyLogDocs keeps only latest log per user, day, and feature even with legacy random IDs', () => {
+test('deduplicateDailyLogDocs keeps only latest log per user, day, and feature while preserving total hit counts', () => {
     const docs = [
         { _id: 's_20261208_yt_abc', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'session_start', featureKey: 'youtube_session', createdAt: '2026-12-08T08:08:29.000Z' },
         { _id: '20261208_yt_abc_mxeh3', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'session_start', featureKey: 'youtube_session', createdAt: '2026-12-08T09:04:20.000Z' },
         { _id: '20261208_yt_abc_off', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'toggle_off', featureKey: 'premiumLogo', createdAt: '2026-12-08T08:17:10.000Z' },
         { _id: '20261208_yt_abc_on', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'toggle_on', featureKey: 'premiumLogo', createdAt: '2026-12-08T08:17:19.000Z' },
-        { _id: 'a_20261208_yt_abc_chat', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'action', featureKey: 'chatOverlay', createdAt: '2026-12-08T08:08:29.000Z' }
+        { _id: 'a_20261208_yt_abc_chat', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'action', featureKey: 'chatOverlay', hitCount: 3, createdAt: '2026-12-08T08:08:29.000Z' }
     ];
     const deduped = deduplicateDailyLogDocs(docs);
     assert.equal(deduped.length, 3);
     assert.equal(deduped[0]._id, '20261208_yt_abc_mxeh3');
     assert.equal(deduped[1]._id, '20261208_yt_abc_on');
+    assert.equal(deduped[1].aggregatedHits, 2);
     assert.equal(deduped[2]._id, 'a_20261208_yt_abc_chat');
+
+    const insights = aggregateLogInsights(deduped, []);
+    const chatFeat = insights.features.find(f => f.feature_key === 'chatOverlay');
+    const logoFeat = insights.features.find(f => f.feature_key === 'premiumLogo');
+    assert.equal(chatFeat.total, 3);
+    assert.equal(logoFeat.total, 2);
+});
+
+test('API anti-spam guards enforce Origin whitelist, IP/UID rate limits, burst throttling, and feature whitelist', async () => {
+    clearRateLimitsForTest();
+    try {
+        assert.equal(isAllowedBrowserOrigin({ headers: { origin: 'https://www.youtube.com' } }), true);
+        assert.equal(isAllowedBrowserOrigin({ headers: { origin: 'https://youtube.huyvu2512.io.vn' } }), true);
+        assert.equal(isAllowedBrowserOrigin({ headers: { origin: 'https://evil-spam.example' } }), false);
+
+        const resEvilOrigin = createMockRes();
+        await syncHandler({ method: 'POST', url: '/api/sync', headers: { origin: 'https://evil-spam.example' } }, resEvilOrigin);
+        assert.equal(resEvilOrigin.statusCode, 403);
+
+        // Sliding-window rate limit returns retryAfterSec when exceeded
+        for (let i = 0; i < 3; i++) {
+            assert.equal(consumeRateLimit('test_bucket', '1.2.3.4', { windowMs: 60000, max: 3, nowMs: 1000 }).allowed, true);
+        }
+        const blocked = consumeRateLimit('test_bucket', '1.2.3.4', { windowMs: 60000, max: 3, nowMs: 2000 });
+        assert.equal(blocked.allowed, false);
+        assert.ok(blocked.retryAfterSec >= 1);
+
+        // Burst session_start from same uid is safely throttled within 5s before hitting DB
+        await syncHandler({
+            method: 'POST',
+            url: '/api/sync',
+            headers: { 'x-forwarded-for': '203.0.113.10' },
+            body: { type: 'session_start', user: { uid: 'bad_format' } }
+        }, createMockRes());
+        const throttleRes = createMockRes();
+        await syncHandler({
+            method: 'POST',
+            url: '/api/sync',
+            headers: { 'x-forwarded-for': '203.0.113.10' },
+            body: { type: 'session_start', user: { uid: 'bad_format' } }
+        }, throttleRes);
+        assert.equal(throttleRes.statusCode, 200);
+        assert.equal(JSON.parse(throttleRes.body).throttled, true);
+
+        // Reject arbitrary spoofed feature keys
+        let fetchCalled = false;
+        const spamRes = await collectTelemetryPayload(
+            {
+                type: 'events_batch',
+                user: { uid: 'yt_1234567890abcdef' },
+                events: [{ eventType: 'toggle_on', featureKey: 'fake_spam_key_999', logDate: '2026-12-08', daySlot: 2 }]
+            },
+            { projectId: 'p' },
+            {
+                fetchImpl: async () => {
+                    fetchCalled = true;
+                    return { ok: true, json: async () => ({}) };
+                }
+            }
+        );
+        assert.equal(spamRes.accepted, 0);
+        assert.equal(fetchCalled, false);
+    } finally {
+        clearRateLimitsForTest();
+    }
 });

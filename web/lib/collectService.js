@@ -27,6 +27,46 @@ import {
 
 const USER_ID_RE = /^(yt_[a-f0-9]{12,32}|guest_[a-zA-Z0-9_-]{8,48})$/;
 const VALID_EVENTS = new Set(['session_start', 'toggle_on', 'toggle_off', 'action']);
+const VALID_FEATURE_KEYS = new Set([
+    'youtube_session',
+    'columns',
+    'hideShorts',
+    'hidePlayables',
+    'hideMembersOnly',
+    'hideMixes',
+    'hideExploreTopics',
+    'hideCommunity',
+    'hideEndscreen',
+    'hideWatermark',
+    'unlockLiveDvr',
+    'chatOverlay',
+    'chatOverlayHideOnRewind',
+    'autoDismissPromos',
+    'autoLiveSync',
+    'hideShopping',
+    'premiumLogo',
+    'cleanSearch',
+    'keyboardControls',
+    'hideNativeLiveChat',
+    'hideChatEmojis',
+    'blockAv1',
+    'chatMemoryGc',
+    'audioOnlyMode',
+    'preventAutoPause',
+    'disableChapters',
+    'sponsorBlock',
+    'cpuTamer',
+    'preferredQuality',
+    'lockElapsedTime',
+    'ambientLighting',
+    'subtitleTargetLang',
+    'subtitleDisplayMode',
+    'subtitle_translate_full',
+    'subtitleUpload',
+    'aiProvider',
+    'language',
+    'autoUpdate'
+]);
 
 let lastTelemetryWriteMs = 0;
 
@@ -490,7 +530,10 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
                         appVersion
                     })
                 },
-                updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }]
+                updateTransforms: [
+                    { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+                    { fieldPath: 'hitCount', increment: { integerValue: '1' } }
+                ]
             }], fetchImpl),
             runCompactionIfNeeded(cfg, nowMs, fetchImpl)
         ]);
@@ -589,7 +632,7 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         return { ok: true, status: 200, accepted: 0 };
     }
 
-    const logWritesById = new Map();
+    const logStatsById = new Map();
     let toggleDelta = 0;
     const countsByDay = new Map();
     const countsByMonth = new Map();
@@ -597,8 +640,8 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
     for (const rawEv of rawEvents) {
         const rawType = rawEv?.eventType ?? rawEv?.event_type;
         const evType = VALID_EVENTS.has(rawType) ? rawType : 'action';
-        const featKey = String(rawEv?.featureKey ?? rawEv?.feature_key ?? '').slice(0, 64);
-        if (!featKey) continue;
+        const featKey = String(rawEv?.featureKey ?? rawEv?.feature_key ?? '').trim().slice(0, 64);
+        if (!featKey || !VALID_FEATURE_KEYS.has(featKey)) continue;
         if (evType === 'toggle_on' || evType === 'toggle_off') toggleDelta++;
 
         const rawDate = String(rawEv?.logDate ?? rawEv?.log_date ?? '');
@@ -611,24 +654,34 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         countsByMonth.set(logMonth, (countsByMonth.get(logMonth) || 0) + 1);
 
         const logId = createLogDocId(logDate, uid, evType, featKey);
-        logWritesById.set(logId, {
-            update: {
-                name: getDocFullName(cfg, 'feature_logs', logId),
-                fields: toFirestoreFields({
-                    uid,
-                    logDate,
-                    daySlot,
-                    eventType: evType,
-                    featureKey: featKey,
-                    detailValue: cleanNullableString(rawEv?.detailValue ?? rawEv?.detail_value, 128),
-                    appVersion: cleanNullableString(rawEv?.appVersion ?? rawEv?.app_version, 24) || appVersion
-                })
-            },
-            updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }]
-        });
+        const prevEntry = logStatsById.get(logId) || { hits: 0, fields: null };
+        prevEntry.hits += 1;
+        prevEntry.fields = {
+            uid,
+            logDate,
+            daySlot,
+            eventType: evType,
+            featureKey: featKey,
+            detailValue: cleanNullableString(rawEv?.detailValue ?? rawEv?.detail_value, 128),
+            appVersion: cleanNullableString(rawEv?.appVersion ?? rawEv?.app_version, 24) || appVersion
+        };
+        logStatsById.set(logId, prevEntry);
     }
 
-    const writes = Array.from(logWritesById.values());
+    if (logStatsById.size === 0) {
+        return { ok: true, status: 200, accepted: 0, toggleDelta: 0 };
+    }
+
+    const writes = Array.from(logStatsById.entries()).map(([logId, entry]) => ({
+        update: {
+            name: getDocFullName(cfg, 'feature_logs', logId),
+            fields: toFirestoreFields(entry.fields)
+        },
+        updateTransforms: [
+            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'hitCount', increment: { integerValue: String(entry.hits) } }
+        ]
+    }));
 
     const nextConfig = sanitizeConfigMap(user.lastConfig ?? user.last_config_json);
     const userTransforms = [{ fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }];

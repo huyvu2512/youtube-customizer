@@ -1,8 +1,8 @@
-import { sendJson, handlePreflight } from '../lib/http.js';
+import { sendJson, enforceApiGuards } from '../lib/http.js';
 import { getRecentLogsData, aggregateLogInsights } from '../lib/statsService.js';
 
 export default async function handler(req, res) {
-    if (handlePreflight(req, res, 'GET')) return;
+    if (enforceApiGuards(req, res, { allowedMethod: 'GET', bucket: 'logs_ip', windowMs: 60000, max: 45 })) return;
     try {
         const reqUrl = new URL(req.url || '/api/logs', 'http://localhost');
         const limit = Number(reqUrl.searchParams.get('limit') || 50);

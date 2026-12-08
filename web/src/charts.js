@@ -116,20 +116,33 @@ export function renderTrafficChart(container, rows, mode, t, fmtNum = (n) => Str
     `;
 
     const tooltip = container.querySelector('#chart-tooltip');
+    let activeTooltipIdx = -1;
+    const showTooltip = (col) => {
+        const idx = Number(col.getAttribute('data-idx'));
+        const pt = series[idx];
+        if (!pt || !tooltip) return;
+        activeTooltipIdx = idx;
+        tooltip.hidden = false;
+        tooltip.innerHTML = `
+            <div class="tt-title">${escapeXml(pt.fullLabel)}</div>
+            <div class="tt-val">${escapeXml(t('chart_users_label'))}: <b>${escapeXml(fmtNum(pt.users))}</b></div>
+            <div class="tt-sub">${escapeXml(pt.extra)}</div>
+        `;
+    };
     container.querySelectorAll('.chart-col').forEach((col) => {
-        col.addEventListener('mouseenter', () => {
+        col.addEventListener('mouseenter', () => showTooltip(col));
+        col.addEventListener('click', () => {
             const idx = Number(col.getAttribute('data-idx'));
-            const pt = series[idx];
-            if (!pt || !tooltip) return;
-            tooltip.hidden = false;
-            tooltip.innerHTML = `
-                <div class="tt-title">${escapeXml(pt.fullLabel)}</div>
-                <div class="tt-val">${escapeXml(t('chart_users_label'))}: <b>${escapeXml(fmtNum(pt.users))}</b></div>
-                <div class="tt-sub">${escapeXml(pt.extra)}</div>
-            `;
+            if (tooltip && !tooltip.hidden && activeTooltipIdx === idx) {
+                tooltip.hidden = true;
+                activeTooltipIdx = -1;
+            } else {
+                showTooltip(col);
+            }
         });
         col.addEventListener('mouseleave', () => {
             if (tooltip) tooltip.hidden = true;
+            activeTooltipIdx = -1;
         });
     });
 }

@@ -1,46 +1,15 @@
-import { handlePreflight, readJsonBody, sendJson } from '../lib/http.js';
+import { enforceApiGuards, readJsonBody, sendJson } from '../lib/http.js';
+import { consumeRateLimit, isRecentDuplicate, clearRateLimitsForTest } from '../lib/rateLimit.js';
 
 const GITHUB_OWNER = 'huyvu2512';
 const GITHUB_REPO = 'youtube-customizer';
-const REPORT_WINDOW_MS = 10 * 60 * 1000;
-const REPORT_MAX_PER_WINDOW = 5;
-
-const ipWindowMap = new Map();
+const REPORT_IP_WINDOW_MS = 10 * 60 * 1000;
+const REPORT_IP_MAX = 5;
+const REPORT_GLOBAL_WINDOW_MS = 60 * 60 * 1000;
+const REPORT_GLOBAL_MAX = 20;
 
 export function clearReportRateLimitForTest() {
-    ipWindowMap.clear();
-}
-
-function getClientIp(req) {
-    const fwd = req?.headers?.['x-forwarded-for'];
-    if (typeof fwd === 'string' && fwd.trim()) {
-        return fwd.split(',')[0].trim();
-    }
-    const real = req?.headers?.['x-real-ip'];
-    if (typeof real === 'string' && real.trim()) {
-        return real.trim();
-    }
-    return req?.socket?.remoteAddress || 'unknown';
-}
-
-function checkRateLimit(ip, nowMs = Date.now()) {
-    const key = String(ip || 'unknown');
-    const prev = ipWindowMap.get(key) || [];
-    const active = prev.filter((ts) => nowMs - ts < REPORT_WINDOW_MS);
-    if (active.length >= REPORT_MAX_PER_WINDOW) {
-        ipWindowMap.set(key, active);
-        return false;
-    }
-    active.push(nowMs);
-    ipWindowMap.set(key, active);
-    if (ipWindowMap.size > 500) {
-        for (const [k, stamps] of ipWindowMap.entries()) {
-            if (!stamps.some((ts) => nowMs - ts < REPORT_WINDOW_MS)) {
-                ipWindowMap.delete(k);
-            }
-        }
-    }
-    return true;
+    clearRateLimitsForTest();
 }
 
 export function buildIssueBody(payload = {}) {
@@ -129,10 +98,11 @@ export async function createReportIssue(payload = {}, { token = '', fetchImpl = 
 }
 
 export default async function handler(req, res) {
-    if (handlePreflight(req, res, 'POST')) return;
+    if (enforceApiGuards(req, res, { allowedMethod: 'POST', bucket: 'report_ip', windowMs: REPORT_IP_WINDOW_MS, max: REPORT_IP_MAX, checkOrigin: true })) return;
 
-    if (!checkRateLimit(getClientIp(req))) {
-        sendJson(res, 429, { ok: false, error: 'Too many reports. Please try again later.' });
+    const globalRate = consumeRateLimit('report_global', 'all', { windowMs: REPORT_GLOBAL_WINDOW_MS, max: REPORT_GLOBAL_MAX });
+    if (!globalRate.allowed) {
+        sendJson(res, 429, { ok: false, error: 'Report quota temporarily reached. Please try again later.' }, { retryAfterSec: globalRate.retryAfterSec });
         return;
     }
 
@@ -141,6 +111,12 @@ export default async function handler(req, res) {
         body = await readJsonBody(req, 16384);
     } catch (err) {
         sendJson(res, 400, { ok: false, error: err?.message || 'Invalid JSON body' });
+        return;
+    }
+
+    const dedupKey = `${String(body?.title || '').trim().toLowerCase().slice(0, 120)}::${String(body?.description || body?.body || '').trim().toLowerCase().slice(0, 200)}`;
+    if (dedupKey !== '::' && isRecentDuplicate('report_dedup', dedupKey, { ttlMs: 10 * 60 * 1000 })) {
+        sendJson(res, 429, { ok: false, error: 'Duplicate report recently submitted.' }, { retryAfterSec: 60 });
         return;
     }
 

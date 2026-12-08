@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getClientIp, isAllowedBrowserOrigin, consumeRateLimit } from './rateLimit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,12 +28,16 @@ export function setCorsHeaders(res, methods = 'GET, POST, OPTIONS') {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
-export function sendJson(res, statusCode, payload, { cacheSeconds = 0, methods = 'GET, POST, OPTIONS' } = {}) {
+export function sendJson(res, statusCode, payload, { cacheSeconds = 0, staleSeconds = null, methods = 'GET, POST, OPTIONS', retryAfterSec = 0 } = {}) {
     res.statusCode = statusCode;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     setCorsHeaders(res, methods);
+    if (retryAfterSec > 0) {
+        res.setHeader('Retry-After', String(retryAfterSec));
+    }
     if (statusCode === 200 && cacheSeconds > 0) {
-        res.setHeader('Cache-Control', `public, s-maxage=${cacheSeconds}, stale-while-revalidate=${cacheSeconds * 5}`);
+        const swr = Number.isFinite(staleSeconds) ? staleSeconds : cacheSeconds * 5;
+        res.setHeader('Cache-Control', `public, s-maxage=${cacheSeconds}, stale-while-revalidate=${swr}`);
     } else {
         res.setHeader('Cache-Control', 'no-store');
     }
@@ -49,6 +54,23 @@ export function handlePreflight(req, res, allowedMethod = 'GET') {
     if (req.method !== allowedMethod) {
         sendJson(res, 405, { ok: false, error: `Method ${req.method} not allowed` });
         return true;
+    }
+    return false;
+}
+
+export function enforceApiGuards(req, res, { allowedMethod = 'GET', bucket = '', windowMs = 60000, max = 45, checkOrigin = false } = {}) {
+    if (handlePreflight(req, res, allowedMethod)) return true;
+    if (checkOrigin && !isAllowedBrowserOrigin(req)) {
+        sendJson(res, 403, { ok: false, error: 'Forbidden origin' });
+        return true;
+    }
+    if (bucket && max > 0) {
+        const ip = getClientIp(req);
+        const rate = consumeRateLimit(bucket, ip, { windowMs, max });
+        if (!rate.allowed) {
+            sendJson(res, 429, { ok: false, error: 'Too many requests. Please slow down.' }, { retryAfterSec: rate.retryAfterSec });
+            return true;
+        }
     }
     return false;
 }

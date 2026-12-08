@@ -28,23 +28,31 @@
 
 <table align="center">
   <tr>
-    <td align="center" valign="top" width="50%">
-      <img src="web/assets/preview.png" alt="Tab Giao diện" width="340" height="384"><br>
+    <td align="center" valign="top" width="33%">
+      <img src="web/assets/preview.png" alt="Tab Giao diện" width="260" height="323"><br>
       <sub><b>1. Giao diện</b> — Lưới 3–5 cột, Ambilight, Live Chat &amp; thông số</sub>
     </td>
-    <td align="center" valign="top" width="50%">
-      <img src="web/assets/preview1.png" alt="Tab Bộ lọc" width="340" height="384"><br>
-      <sub><b>2. Bộ lọc</b> — Ẩn Shorts, Playables, Hội viên &amp; SponsorBlock</sub>
+    <td align="center" valign="top" width="33%">
+      <img src="web/assets/preview1.png" alt="Tab Phụ đề" width="260" height="323"><br>
+      <sub><b>2. Phụ đề</b> — Dịch AI song ngữ, live giọng nói &amp; nạp file</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="web/assets/preview2.png" alt="Tab Lọc" width="260" height="323"><br>
+      <sub><b>3. Lọc</b> — Ẩn Shorts, Playables, Hội viên &amp; SponsorBlock</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="50%">
-      <img src="web/assets/preview2.png" alt="Tab Trình phát" width="340" height="384"><br>
-      <sub><b>3. Trình phát</b> — Watermark, thẻ kết thúc, chia đoạn &amp; Live</sub>
+    <td align="center" valign="top" width="33%">
+      <img src="web/assets/preview3.png" alt="Tab Trình phát" width="260" height="323"><br>
+      <sub><b>4. Trình phát</b> — Watermark, thẻ kết thúc, chia đoạn &amp; Live</sub>
     </td>
-    <td align="center" valign="top" width="50%">
-      <img src="web/assets/preview3.png" alt="Tab Tối ưu" width="340" height="384"><br>
-      <sub><b>4. Tối ưu</b> — Chất lượng, CPU Tamer, phím tắt &amp; AV1</sub>
+    <td align="center" valign="top" width="33%">
+      <img src="web/assets/preview4.png" alt="Tab Tối ưu" width="260" height="323"><br>
+      <sub><b>5. Tối ưu</b> — Độ phân giải, CPU Tamer, phím tắt &amp; AV1</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="web/assets/preview5.png" alt="Tab Thông tin" width="260" height="323"><br>
+      <sub><b>6. Thông tin</b> — Báo lỗi GitHub, API Key AI &amp; cập nhật</sub>
     </td>
   </tr>
 </table>

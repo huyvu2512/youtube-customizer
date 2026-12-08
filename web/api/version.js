@@ -1,4 +1,4 @@
-import { getAppVersion, sendJson, handlePreflight } from '../lib/http.js';
+import { getAppVersion, sendJson, enforceApiGuards } from '../lib/http.js';
 
 const GITHUB_OWNER = 'huyvu2512';
 const GITHUB_REPO = 'youtube-customizer';
@@ -82,11 +82,11 @@ export async function fetchLatestGitHubVersion({ fetchImpl = fetch, nowMs = Date
 }
 
 export default async function handler(req, res) {
-    if (handlePreflight(req, res, 'GET')) return;
+    if (enforceApiGuards(req, res, { allowedMethod: 'GET', bucket: 'version_ip', windowMs: 60000, max: 45 })) return;
     try {
         const reqUrl = new URL(req.url || '/api/version', 'http://localhost');
-        const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
-        const data = await fetchLatestGitHubVersion({ forceRefresh });
+        const wantsRefresh = reqUrl.searchParams.get('refresh') === '1';
+        const data = await fetchLatestGitHubVersion({ forceRefresh: wantsRefresh });
         sendJson(res, 200, data, { cacheSeconds: 60 });
     } catch (err) {
         const localVersion = getAppVersion();

@@ -738,6 +738,7 @@ test('Regression: concurrent syncSessionStart deduplicates, obsolete config keys
     assert.equal(mockDb.feature_logs.size, 3);
     const hideShortsLog = decodeFirestoreDoc(mockDb.feature_logs.get('t_20261208_yt_0123456789abcdef_hideShorts'));
     assert.equal(hideShortsLog.eventType, 'toggle_off');
+    assert.equal(hideShortsLog.hitCount, 2);
     assert.equal(mockDb.feature_logs.has('t_20261208_yt_0123456789abcdef_premiumLogo'), true);
 
     // Next day creates a separate daily log entry while compaction continues cleaning >7d logs

@@ -73,6 +73,15 @@ function applyLanguage(lang, { persist = false } = {}) {
         const k = el.getAttribute('data-i18n');
         if (k) el.textContent = t(k);
     });
+    document.querySelectorAll('.preview-slide[data-shot]').forEach((img) => {
+        const shot = img.getAttribute('data-shot') || '';
+        const targetSrc = currentLang === 'en'
+            ? `./assets/${shot.replace(/\.png$/i, '-en.png')}`
+            : `./assets/${shot}`;
+        if (img.getAttribute('src') !== targetSrc) {
+            img.setAttribute('src', targetSrc);
+        }
+    });
     if (persist) {
         try { localStorage.setItem('ytc_web_lang', currentLang); } catch (e) {}
     }
@@ -281,7 +290,10 @@ function renderStatsPage(snap) {
 async function fetchStatsData() {
     const mainEl = document.getElementById('stats-main');
     try {
-        const res = await fetch('./api/stats');
+        const navEntry = typeof performance !== 'undefined' ? performance.getEntriesByType?.('navigation')?.[0] : null;
+        const isReload = navEntry?.type === 'reload';
+        const url = isReload ? `./api/stats?refresh=1&_t=${Date.now()}` : './api/stats';
+        const res = await fetch(url, { cache: 'no-store' });
         if (res.ok) {
             const json = await res.json();
             if (json && json.ok !== false) {
