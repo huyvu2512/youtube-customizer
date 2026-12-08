@@ -1,3 +1,7 @@
+## v3.9.92 — 08/12/2026 18:00
+
+- **[f7f0076](https://github.com/huyvu2512/youtube-customizer/commit/f7f007676e944aa59849855644232cec94a0b4f4)** Chọn nguồn sub Live YouTube/Google, sửa trễ sub live, gọn form báo lỗi và tăng cỡ logo.
+
 ## v3.9.91 — 08/12/2026 17:13
 
 - **[a627e7e](https://github.com/huyvu2512/youtube-customizer/commit/a627e7e2f39b713c0bebe4518769a5445211b87d)** Cập nhật ảnh xem trước 6 tab cho README Việt và Anh.
