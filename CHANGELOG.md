@@ -1,3 +1,7 @@
+## v3.9.93 — 08/12/2026 18:50
+
+- **[803a2f2](https://github.com/huyvu2512/youtube-customizer/commit/803a2f2b1b57ac6d85387f93c7b8c0e3bed08a7f)** Tận dụng sẵn dịch tự động YouTube (ASR) và cuộn 2 dòng mượt cho sub Google.
+
 ## v3.9.92 — 08/12/2026 18:00
 
 - **[f7f0076](https://github.com/huyvu2512/youtube-customizer/commit/f7f007676e944aa59849855644232cec94a0b4f4)** Chọn nguồn sub Live YouTube/Google, sửa trễ sub live, gọn form báo lỗi và tăng cỡ logo.
