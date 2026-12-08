@@ -530,6 +530,9 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
                         appVersion
                     })
                 },
+                updateMask: {
+                    fieldPaths: ['uid', 'logDate', 'daySlot', 'eventType', 'featureKey', 'detailValue', 'appVersion']
+                },
                 updateTransforms: [
                     { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
                     { fieldPath: 'hitCount', increment: { integerValue: '1' } }
@@ -676,6 +679,9 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         update: {
             name: getDocFullName(cfg, 'feature_logs', logId),
             fields: toFirestoreFields(entry.fields)
+        },
+        updateMask: {
+            fieldPaths: ['uid', 'logDate', 'daySlot', 'eventType', 'featureKey', 'detailValue', 'appVersion']
         },
         updateTransforms: [
             { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
