@@ -695,7 +695,9 @@ export async function syncSessionStart(nowMs = Date.now()) {
 
     inFlightSessionSync = (async () => {
         const identity = await resolveUserIdentity();
-        if (sessionStartedKey === identity.user_id && activeProfileState) {
+        const todayParts = getVietnamDateParts(nowMs);
+        const sessionDayKey = `${identity.user_id}:${todayParts.day}`;
+        if (sessionStartedKey === sessionDayKey && activeProfileState) {
             if (!identity.is_guest && (
                 (!activeProfileState.display_name && identity.display_name) ||
                 (!activeProfileState.username && identity.username)
@@ -710,9 +712,8 @@ export async function syncSessionStart(nowMs = Date.now()) {
             }
             return activeProfileState;
         }
-        sessionStartedKey = identity.user_id;
+        sessionStartedKey = sessionDayKey;
 
-        const todayParts = getVietnamDateParts(nowMs);
         const localStreak = readLocalStreakCache(identity.user_id);
         const seenDauDay = safeReadLocal(`ytc_dau_day_${identity.user_id}`) || null;
         const seenMauMonth = safeReadLocal(`ytc_mau_month_${identity.user_id}`) || null;
@@ -806,6 +807,12 @@ export async function flushTelemetryQueue({ keepalive = false } = {}) {
         } catch (e) {
             return false;
         }
+    }
+
+    const todayKey = getVietnamDateParts(Date.now()).day;
+    const uidForDay = userPayload.user_id || userPayload.uid;
+    if (uidForDay && sessionStartedKey && sessionStartedKey !== `${uidForDay}:${todayKey}`) {
+        syncSessionStart().catch(() => {});
     }
 
     const res = await postCollectApi({

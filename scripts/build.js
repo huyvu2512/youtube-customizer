@@ -13,8 +13,8 @@ const isWatch = process.argv.includes('--watch');
 const banner = `// ==UserScript==
 // @name         YouTube Customizer
 // @namespace    http://tampermonkey.net/
-// @version      3.9.99
-// @description  YouTube Customizer v3.9.99 — Tự đo độ rộng thực tế từng câu phụ đề để căn giữa chuẩn rồi mới chạy chữ từ trái sang phải.
+// @version      3.10.0
+// @description  YouTube Customizer v3.10.0 — Tự động ghi nhận phiên & chuỗi ngày hoạt động (Streak/DAU) khi mở YouTube xuyên qua 00:00.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*
@@ -27,6 +27,7 @@ const banner = `// ==UserScript==
  * ============================================================================
  * NHẬT KÝ CẬP NHẬT / CHANGELOG — 10 VERSION GẦN NHẤT
  * ============================================================================
+ * v3.10.0 — Tự cập nhật phiên hoạt động & chuỗi ngày (Streak) khi dùng YouTube qua mốc 00:00.
  * v3.9.99 — Tự đo độ rộng thực tế từng câu để căn giữa khung cân đối trước khi chạy chữ từ trái sang phải.
  * v3.9.98 — Khóa mép trái khung chạy chữ (68%, canh trái) như phụ đề gốc YouTube, hết giật ngang.
  * v3.9.97 — Bổ sung hiệu ứng chạy chữ từng từ mượt khớp nhịp âm thanh cho sub tự động (ASR) & sub trực tiếp.
@@ -36,7 +37,6 @@ const banner = `// ==UserScript==
  * v3.9.93 — Tận dụng bản dịch tự động YouTube (ASR), chỉ dịch phần thiếu & hiển thị sub Google 2 dòng mượt kiểu YouTube.
  * v3.9.92 — Chọn nguồn sub Live YouTube/Google, sửa trễ sub trực tiếp, gọn form báo lỗi & tăng cỡ logo.
  * v3.9.91 — Thay logo mới toàn hệ thống, gửi báo cáo GitHub trong script, đủ telemetry phụ đề/AI.
- * v3.9.90 — Chống trùng session_start, lọc khóa cấu hình cũ và tự phục hồi DAU/MAU.
  * ============================================================================
  */`;
 

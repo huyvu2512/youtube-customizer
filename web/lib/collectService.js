@@ -704,6 +704,23 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         userMaskPaths.push('config.appVersion', 'config.lastConfig');
     }
 
+    // Nếu người dùng mở cùng 1 tab YouTube qua mốc 00:00 rồi thao tác cài đặt -> tự cập nhật streak & DAU ngày mới
+    let crossedMidnightDau = false;
+    try {
+        const remoteRaw = await fetchDoc(cfg, 'users', uid, fetchImpl);
+        const remoteUser = remoteRaw ? extractUserData(remoteRaw, uid) : null;
+        if (remoteUser && remoteUser.lastActiveDate !== todayParts.day) {
+            crossedMidnightDau = true;
+            const nextStreak = computeNextStreak(remoteUser, todayParts.day);
+            userPatch.streak = {
+                current: nextStreak.currentStreak,
+                best: nextStreak.bestStreak,
+                lastActiveDate: nextStreak.lastActiveDate
+            };
+            userMaskPaths.push('streak.current', 'streak.best', 'streak.lastActiveDate');
+        }
+    } catch (e) {}
+
     writes.push({
         currentDocument: { exists: true },
         update: {
@@ -713,6 +730,16 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         updateMask: { fieldPaths: userMaskPaths },
         updateTransforms: userTransforms
     });
+
+    const isGuest = uid.startsWith('guest_');
+    if (crossedMidnightDau) {
+        await upsertTrafficDaily(
+            cfg,
+            todayParts,
+            { isNewDauToday: true, isGuest, sessionDelta: 0, eventDelta: 0 },
+            fetchImpl
+        );
+    }
 
     for (const [dayStr, count] of countsByDay.entries()) {
         writes.push({
