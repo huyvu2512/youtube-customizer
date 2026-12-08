@@ -1596,6 +1596,11 @@ html:not([dark]) .ytc-sub-stop-btn {
     overflow: hidden !important;
     cursor: default !important;
 }
+.ytc-sub-overlay .ytc-sub-window.ytc-sub-progressive {
+    width: 68% !important;
+    max-width: 88% !important;
+    text-align: left !important;
+}
 .ytc-sub-overlay .ytc-sub-window .captions-text {
     will-change: transform;
 }

@@ -1309,6 +1309,10 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false, progress
     }
 
     customWin.style.display = '';
+    customWin.classList?.toggle?.(
+        'ytc-sub-progressive',
+        Boolean((rollup || (Array.isArray(progressiveLines) && progressiveLines.length > 0)) && displayMode !== 'dual')
+    );
     customWin.style.backgroundColor = winBg || '';
     if (winBg) {
         customWin.style.padding = '4px 8px';
