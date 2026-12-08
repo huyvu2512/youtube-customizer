@@ -1,3 +1,7 @@
+## v3.9.95 — 08/12/2026 22:45
+
+- **[0a469f8](https://github.com/huyvu2512/youtube-customizer/commit/0a469f8fc866ea507856c50350dc2fc0363878aa)** Chuẩn hóa khung phụ đề rộng 88% tối đa 2 dòng và hiệu ứng trượt rollup 0.433s như YouTube.
+
 ## v3.9.94 — 08/12/2026 19:09
 
 - **[3a36f31](https://github.com/huyvu2512/youtube-customizer/commit/3a36f31e978e0aa53194c91030e63fb0e1236c5d)** Chuyển sub trực tiếp Google sang dịch trọn câu và hàng đợi giữ nhịp đọc đều.
