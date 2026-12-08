@@ -81,6 +81,8 @@ let liveDebounceTimer = null;
 let liveAutoHideTimer = null;
 let rollupAnimTimer = null;
 let liveRollupLines = [];
+let liveRollupWidthPx = 0;
+let measureTextCtx = null;
 let lastLiveRawText = '';
 let livePendingSince = 0;
 let liveRequestSeq = 0;
@@ -1254,6 +1256,48 @@ function clearRollupAnimationState() {
         rollupAnimTimer = null;
     }
     liveRollupLines = [];
+    liveRollupWidthPx = 0;
+}
+
+function measureProgressiveBoxWidthPx(lines, fontScale = 1, player = null) {
+    const validLines = (Array.isArray(lines) ? lines : [lines])
+        .map(l => String(l || '').trim())
+        .filter(Boolean);
+    if (validLines.length === 0) return 0;
+
+    const rect = player?.getBoundingClientRect?.();
+    const playerW = rect?.width || player?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0) || 1000;
+    const playerH = rect?.height || player?.clientHeight || Math.round(playerW * 9 / 16);
+    const maxAllowedW = Math.max(160, Math.floor(playerW * 0.86));
+    const fontPx = Math.max(14, Math.min(playerH * 0.042, playerW * 0.025)) * (Number(fontScale) || 1);
+
+    let maxLineW = 0;
+    try {
+        if (!measureTextCtx && typeof document !== 'undefined') {
+            const canvas = document.createElement('canvas');
+            if (canvas && typeof canvas.getContext === 'function') {
+                measureTextCtx = canvas.getContext('2d');
+            }
+        }
+        if (measureTextCtx) {
+            measureTextCtx.font = `${fontPx.toFixed(2)}px "YouTube Noto", Roboto, Arial, sans-serif`;
+            for (const line of validLines) {
+                const w = measureTextCtx.measureText(line).width;
+                if (w > maxLineW) maxLineW = w;
+            }
+        }
+    } catch (e) {}
+
+    if (!(maxLineW > 0)) {
+        for (const line of validLines) {
+            const est = line.length * fontPx * 0.56;
+            if (est > maxLineW) maxLineW = est;
+        }
+    }
+
+    // Cộng padding 0.25em mỗi bên + đệm nhỏ chống gãy từ cuối
+    const padded = Math.ceil(maxLineW + fontPx * 0.85);
+    return Math.min(maxAllowedW, Math.max(48, padded));
 }
 
 function removeCustomCaptionWindow() {
@@ -1267,7 +1311,7 @@ function removeCustomCaptionWindow() {
     if (container) container.classList.remove('ytc-sub-override-native');
 }
 
-function renderCueInYouTubeStyle(origText, transText, { rollup = false, progressiveLines = null, replaceLastRollup = false } = {}) {
+function renderCueInYouTubeStyle(origText, transText, { rollup = false, progressiveLines = null, replaceLastRollup = false, fullLinesForWidth = null } = {}) {
     if (typeof document === 'undefined') return;
     const player = getWatchPlayer();
     const nativeContainer = document.querySelector('#movie_player .ytp-caption-window-container');
@@ -1309,10 +1353,11 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false, progress
     }
 
     customWin.style.display = '';
-    customWin.classList?.toggle?.(
-        'ytc-sub-progressive',
-        Boolean((rollup || (Array.isArray(progressiveLines) && progressiveLines.length > 0)) && displayMode !== 'dual')
-    );
+    const isProgressiveMode = Boolean((rollup || (Array.isArray(progressiveLines) && progressiveLines.length > 0)) && displayMode !== 'dual');
+    customWin.classList?.toggle?.('ytc-sub-progressive', isProgressiveMode);
+    if (!isProgressiveMode) {
+        customWin.style.width = '';
+    }
     customWin.style.backgroundColor = winBg || '';
     if (winBg) {
         customWin.style.padding = '4px 8px';
@@ -1384,6 +1429,9 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false, progress
         // Đang trống hoặc đã đủ 2 dòng -> làm mới lại trang mới bắt đầu từ dòng 1
         if (liveRollupLines.length === 0 || liveRollupLines.length >= 2) {
             liveRollupLines = [cleanLine];
+            const targetW = measureProgressiveBoxWidthPx(fullLinesForWidth || [cleanLine], fontScale, player);
+            liveRollupWidthPx = targetW;
+            customWin.style.width = targetW > 0 ? `${targetW}px` : '';
             captionsText.replaceChildren();
             captionsText.appendChild(makeLine(cleanLine, 'ytc-sub-trans-line'));
             return;
@@ -1391,6 +1439,10 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false, progress
 
         // Đang có đúng 1 dòng -> thêm dòng 2 bên dưới và trượt êm dòng 1 lên đúng 1 dòng
         liveRollupLines.push(cleanLine);
+        const line2W = measureProgressiveBoxWidthPx(fullLinesForWidth || [cleanLine], fontScale, player);
+        const targetW = Math.max(liveRollupWidthPx || 0, line2W);
+        liveRollupWidthPx = targetW;
+        customWin.style.width = targetW > 0 ? `${targetW}px` : '';
         captionsText.replaceChildren();
         const line1Node = makeLine(liveRollupLines[0], 'ytc-sub-trans-line');
         const line2Node = makeLine(liveRollupLines[1], 'ytc-sub-trans-line');
@@ -1414,6 +1466,8 @@ function renderCueInYouTubeStyle(origText, transText, { rollup = false, progress
 
     // Chế độ chạy từng từ khớp âm thanh cho phụ đề tự động YouTube (ASR) đã dịch
     if (Array.isArray(progressiveLines) && progressiveLines.length > 0 && displayMode !== 'dual') {
+        const targetW = measureProgressiveBoxWidthPx(fullLinesForWidth || progressiveLines, fontScale, player);
+        if (targetW > 0) customWin.style.width = `${targetW}px`;
         const prevChildren = captionsText.children || [];
         // Cùng số dòng -> cập nhật textContent tại chỗ (0 nhấp nháy DOM)
         if (prevChildren.length === progressiveLines.length) {
@@ -1529,11 +1583,12 @@ function onSubtitlePlaybackTick() {
         }
         const elapsedMs = Math.max(0, nowMs - cue.startMs);
         const durationMs = Math.max(400, cue.endMs - cue.startMs);
+        const fullLinesForWidth = splitTextIntoBalancedLines(cue.transText, 68);
         const progressiveLines = computeProgressiveSubtitleLines(cue.transText, elapsedMs, durationMs);
         const renderKey = `${idx}:${progressiveLines.join('\n')}`;
         if (renderKey !== lastRenderedTextKey) {
             lastRenderedTextKey = renderKey;
-            renderCueInYouTubeStyle(cue.origText, cue.transText, { progressiveLines });
+            renderCueInYouTubeStyle(cue.origText, cue.transText, { progressiveLines, fullLinesForWidth });
         }
         return;
     }
@@ -1560,8 +1615,8 @@ function clearLiveAutoHide() {
     }
 }
 
-function renderLiveCueWithAutoHide(origText, transText, { rollup = false, replaceLastRollup = false } = {}) {
-    renderCueInYouTubeStyle(origText, transText, { rollup, replaceLastRollup });
+function renderLiveCueWithAutoHide(origText, transText, { rollup = false, replaceLastRollup = false, fullLinesForWidth = null } = {}) {
+    renderCueInYouTubeStyle(origText, transText, { rollup, replaceLastRollup, fullLinesForWidth });
     clearLiveAutoHide();
     if (!transText && !origText) return;
     const contentLen = String(transText || origText).length;
@@ -2017,12 +2072,19 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
         const words = String(nextItem.transText || '').trim().split(/\s+/).filter(Boolean);
         const displayMode = currentConfig.subtitleDisplayMode || 'replace';
         if (words.length <= 2 || displayMode === 'dual') {
-            renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, { rollup: true });
+            renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, {
+                rollup: true,
+                fullLinesForWidth: [nextItem.transText]
+            });
         } else {
-            // Chạy chữ mượt từng từ ngay sau khi đã dịch trọn câu (không đảo ngữ, không nhảy dòng)
+            // Chạy chữ mượt từng từ ngay sau khi đã dịch trọn câu (khóa độ rộng cân giữa theo cả câu trước khi chạy)
             const stepMs = Math.max(75, Math.min(165, Math.floor((currentMinDwellMs * 0.62) / words.length)));
             let shownWords = 1;
-            renderLiveCueWithAutoHide(nextItem.origText, words[0], { rollup: true, replaceLastRollup: false });
+            renderLiveCueWithAutoHide(nextItem.origText, words[0], {
+                rollup: true,
+                replaceLastRollup: false,
+                fullLinesForWidth: [nextItem.transText]
+            });
             const revealNextWord = () => {
                 liveSpeechState.revealTimer = null;
                 if (myGen !== liveSpeechState.gen || !liveSpeechState.active || activeStatus !== 'live') return;
