@@ -1,3 +1,7 @@
+## v3.9.98 — 08/12/2026 23:31
+
+- **[47ca691](https://github.com/huyvu2512/youtube-customizer/commit/47ca6917db0a4ec1bb02946d7d2fbc056bfb1374)** Khóa mép trái khung chạy chữ (width 68%, canh trái) chuẩn YouTube, hết giật ngang.
+
 ## v3.9.97 — 08/12/2026 23:14
 
 - **[3c3b7b4](https://github.com/huyvu2512/youtube-customizer/commit/3c3b7b4c09d4ef74f1ed92bcd2359f663c5696cb)** Bổ sung hiệu ứng chạy chữ từng từ khớp âm thanh cho sub tự động (ASR) và sub trực tiếp.
