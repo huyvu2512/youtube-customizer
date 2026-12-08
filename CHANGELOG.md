@@ -1,3 +1,7 @@
+## v3.9.94 — 08/12/2026 19:09
+
+- **[3a36f31](https://github.com/huyvu2512/youtube-customizer/commit/3a36f31e978e0aa53194c91030e63fb0e1236c5d)** Chuyển sub trực tiếp Google sang dịch trọn câu và hàng đợi giữ nhịp đọc đều.
+
 ## v3.9.93 — 08/12/2026 18:50
 
 - **[803a2f2](https://github.com/huyvu2512/youtube-customizer/commit/803a2f2b1b57ac6d85387f93c7b8c0e3bed08a7f)** Tận dụng sẵn dịch tự động YouTube (ASR) và cuộn 2 dòng mượt cho sub Google.
