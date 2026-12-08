@@ -1589,14 +1589,17 @@ html:not([dark]) .ytc-sub-stop-btn {
     margin-left: auto !important;
     margin-right: auto !important;
     width: fit-content !important;
-    max-width: 92% !important;
+    max-width: min(84%, 78ch) !important;
     text-align: center !important;
+    text-wrap: balance !important;
+    line-height: 1.38 !important;
     pointer-events: none !important;
     overflow: visible !important;
     cursor: default !important;
 }
 .ytc-sub-overlay .ytc-sub-seg {
-    border-radius: 0 !important;
+    border-radius: 2px !important;
+    padding: 0 4px !important;
 }
 @supports (container-type: size) {
     .ytc-sub-overlay .ytc-sub-seg {

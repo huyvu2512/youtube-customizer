@@ -6,6 +6,7 @@ import {
     parseTimedtextPayload,
     findCueAtTime,
     buildTranslationBatches,
+    mergeYouTubeAutoTranslatedCues,
     getAvailableCaptionTracks,
     startFullSubtitleTranslation,
     stopSubtitleTranslation,
@@ -688,6 +689,138 @@ test('isLiveOrPostLiveDvr detects active live, post-live DVR, and rollup caption
         stopSubtitleTranslation();
         globalThis.fetch = prevFetch;
         globalThis.MutationObserver = prevMO;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});
+
+test('mergeYouTubeAutoTranslatedCues and ASR startFullSubtitleTranslation reuse YouTube auto-translated cues and only translate missing tail', async () => {
+    // 1. Pure merge test: YouTube auto-translated hours 0..6, missed hour 7+
+    const raw = [
+        { startMs: 1000, endMs: 4000, origText: 'Welcome back to the stream everyone' },
+        { startMs: 5000, endMs: 8000, origText: 'Today we are exploring Tokyo together' },
+        { startMs: 25200000, endMs: 25204000, origText: 'Seven hours later and we are still live' }
+    ];
+    const ytVi = [
+        { startMs: 1000, endMs: 4000, origText: 'Chào mừng mọi người quay lại buổi phát trực tiếp' },
+        { startMs: 5000, endMs: 8000, origText: 'Hôm nay chúng ta cùng khám phá Tokyo' }
+    ];
+    const merged = mergeYouTubeAutoTranslatedCues(raw, ytVi);
+    assert.equal(merged.coveredCues.length, 2);
+    assert.equal(merged.coveredCues[0].origText, 'Welcome back to the stream everyone');
+    assert.equal(merged.coveredCues[0].transText, 'Chào mừng mọi người quay lại buổi phát trực tiếp');
+    assert.equal(merged.missingCues.length, 1);
+    assert.equal(merged.missingCues[0].startMs, 25200000);
+
+    // Sanity guard: if YouTube ignores tlang and returns identical English text, fall back to translating all cues
+    const untranslated = raw.slice(0, 3).map(c => ({ ...c }));
+    const fallback = mergeYouTubeAutoTranslatedCues(raw, untranslated);
+    assert.equal(fallback.coveredCues.length, 0);
+    assert.equal(fallback.missingCues.length, 3);
+
+    // 2. End-to-end ASR translation calls Google Translate ONLY for the missing hour-7 cue
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevLoc = globalThis.location;
+    const prevFetch = globalThis.fetch;
+
+    try {
+        const videoEl = { currentTime: 25201 };
+        const mockPlayer = {
+            classList: { add() {}, remove() {} },
+            getVideoData() { return { isLive: false, isPostLiveDvr: false }; },
+            getPlayerResponse() {
+                return {
+                    videoDetails: { videoId: 'speedVod999', isLiveContent: false },
+                    captions: {
+                        playerCaptionsTracklistRenderer: {
+                            captionTracks: [{
+                                languageCode: 'en',
+                                kind: 'asr',
+                                name: { simpleText: 'English (auto-generated)' },
+                                baseUrl: 'https://www.youtube.com/api/timedtext?v=speedVod999&lang=en&kind=asr'
+                            }]
+                        }
+                    }
+                };
+            },
+            querySelector(sel) {
+                if (sel.includes('video')) return videoEl;
+                return null;
+            },
+            appendChild() {}
+        };
+
+        globalThis.location = { href: 'https://www.youtube.com/watch?v=speedVod999', origin: 'https://www.youtube.com', pathname: '/watch', search: '?v=speedVod999' };
+        globalThis.window = {
+            location: globalThis.location,
+            getComputedStyle: () => ({ display: 'block', fontSize: '18px', fontFamily: 'Roboto', color: '#fff', backgroundColor: 'rgba(8,8,8,0.75)' })
+        };
+        globalThis.document = {
+            querySelector(sel) {
+                if (sel.includes('#movie_player')) return mockPlayer;
+                return null;
+            },
+            querySelectorAll() { return []; },
+            createElement() {
+                return {
+                    className: '',
+                    style: { setProperty() {} },
+                    children: [],
+                    setAttribute() {},
+                    getAttribute() { return ''; },
+                    replaceChildren() { this.children = []; },
+                    appendChild(c) { this.children.push(c); },
+                    querySelector() { return null; }
+                };
+            }
+        };
+
+        const translatedQueries = [];
+        let tlangRequested = false;
+        globalThis.fetch = async (url) => {
+            const s = String(url);
+            if (s.includes('/api/timedtext')) {
+                if (s.includes('tlang=vi')) {
+                    tlangRequested = true;
+                    return {
+                        ok: true,
+                        text: async () => JSON.stringify({
+                            events: [
+                                { tStartMs: 1000, dDurationMs: 3000, segs: [{ utf8: 'Chào mừng mọi người quay lại.' }] },
+                                { tStartMs: 5000, dDurationMs: 3000, segs: [{ utf8: 'Hôm nay chúng ta đi Tokyo.' }] }
+                            ]
+                        })
+                    };
+                }
+                return {
+                    ok: true,
+                    text: async () => JSON.stringify({
+                        events: [
+                            { tStartMs: 1000, dDurationMs: 3000, segs: [{ utf8: 'Welcome back everyone.' }] },
+                            { tStartMs: 5000, dDurationMs: 3000, segs: [{ utf8: 'Today we go to Tokyo.' }] },
+                            { tStartMs: 25200000, dDurationMs: 4000, segs: [{ utf8: 'Seven hours later still live.' }] }
+                        ]
+                    })
+                };
+            }
+            if (s.includes('translate.googleapis.com')) {
+                const q = new URL(s).searchParams.get('q') || '';
+                translatedQueries.push(q);
+                return { ok: true, json: async () => [[['Bảy tiếng sau vẫn đang phát trực tiếp.', q]]] };
+            }
+            return { ok: false, text: async () => '' };
+        };
+
+        const ok = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        assert.equal(ok, true);
+        assert.equal(tlangRequested, true);
+        assert.deepEqual(translatedQueries, ['Seven hours later still live.']);
+        assert.equal(getSubtitleStatus().cueCount, 3);
+    } finally {
+        stopSubtitleTranslation();
+        globalThis.fetch = prevFetch;
         globalThis.location = prevLoc;
         globalThis.document = prevDoc;
         globalThis.window = prevWin;

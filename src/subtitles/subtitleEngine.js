@@ -358,6 +358,80 @@ export function findCueAtTime(cues, timeMs) {
     return -1;
 }
 
+/**
+ * Tái sử dụng phần phụ đề YouTube đã dịch tự động (&tlang=...) cho track ASR
+ * và chỉ trả về các câu còn thiếu (ví dụ mấy tiếng cuối video dài) để dịch bổ sung.
+ */
+export function mergeYouTubeAutoTranslatedCues(rawCues = [], ytTransCues = []) {
+    if (!Array.isArray(rawCues) || rawCues.length === 0) {
+        return { coveredCues: [], missingCues: [] };
+    }
+    if (!Array.isArray(ytTransCues) || ytTransCues.length === 0) {
+        return { coveredCues: [], missingCues: rawCues };
+    }
+
+    const covered = new Uint8Array(rawCues.length);
+    const coveredCues = [];
+    let scanStart = 0;
+
+    for (let j = 0; j < ytTransCues.length; j++) {
+        const yt = ytTransCues[j];
+        const ytText = String(yt?.origText || '').trim();
+        if (!ytText) continue;
+
+        while (scanStart < rawCues.length && rawCues[scanStart].endMs < yt.startMs - 400) {
+            scanStart++;
+        }
+
+        const matchedOrig = [];
+        for (let i = scanStart; i < rawCues.length; i++) {
+            const raw = rawCues[i];
+            if (raw.startMs > yt.endMs + 400) break;
+
+            const overlapMs = Math.min(raw.endMs, yt.endMs) - Math.max(raw.startMs, yt.startMs);
+            const rawMid = (raw.startMs + raw.endMs) / 2;
+            const midInside = rawMid >= yt.startMs - 300 && rawMid <= yt.endMs + 300;
+            if (overlapMs > 150 || midInside) {
+                covered[i] = 1;
+                if (raw.origText) matchedOrig.push(raw.origText);
+            }
+        }
+
+        coveredCues.push({
+            startMs: yt.startMs,
+            endMs: yt.endMs,
+            origText: matchedOrig.length > 0 ? matchedOrig.join(' ') : ytText,
+            transText: ytText
+        });
+    }
+
+    if (coveredCues.length === 0) {
+        return { coveredCues: [], missingCues: rawCues };
+    }
+
+    // Kiểm tra an toàn: nếu YouTube bỏ qua tlang và trả nguyên bản gốc tiếng Anh -> dịch bình thường
+    let sampled = 0;
+    let identical = 0;
+    const step = Math.max(1, Math.floor(coveredCues.length / 12));
+    for (let k = 0; k < coveredCues.length && sampled < 12; k += step) {
+        const origNorm = coveredCues[k].origText.toLowerCase().replace(/\s+/g, ' ').trim();
+        const transNorm = coveredCues[k].transText.toLowerCase().replace(/\s+/g, ' ').trim();
+        if (origNorm.length >= 12) {
+            sampled++;
+            if (origNorm === transNorm) identical++;
+        }
+    }
+    if (sampled >= 3 && identical / sampled >= 0.85) {
+        return { coveredCues: [], missingCues: rawCues };
+    }
+
+    const missingCues = [];
+    for (let i = 0; i < rawCues.length; i++) {
+        if (!covered[i]) missingCues.push(rawCues[i]);
+    }
+    return { coveredCues, missingCues };
+}
+
 /** Chia danh sách cue thành các lô <= MAX_BATCH_CHARS ký tự để dịch hàng loạt nhanh. */
 export function buildTranslationBatches(cues, maxChars = MAX_BATCH_CHARS) {
     const batches = [];
@@ -492,10 +566,14 @@ function findTimedtextUrlFromPerformanceEntries(videoId) {
     return '';
 }
 
-function buildTimedtextFetchUrl(baseOrCapturedUrl, track, videoId) {
+function buildTimedtextFetchUrl(baseOrCapturedUrl, track, videoId, tlang = '') {
     const u = new URL(baseOrCapturedUrl, typeof location !== 'undefined' ? location.origin : 'https://www.youtube.com');
     u.searchParams.set('fmt', 'json3');
-    u.searchParams.delete('tlang');
+    if (tlang) {
+        u.searchParams.set('tlang', tlang);
+    } else {
+        u.searchParams.delete('tlang');
+    }
     // Xóa mọi tham số cắt đoạn theo mốc hiện tại để LUÔN tải trọn phụ đề từ 00:00 đến hết video
     u.searchParams.delete('sq');
     u.searchParams.delete('start');
@@ -845,6 +923,29 @@ async function tryFetchTimedtextCues(url, videoId, track, signal) {
     return [];
 }
 
+async function fetchYouTubeAutoTranslatedCues(videoId, track, targetLang, signal) {
+    if (!track || !track.isAsr || !targetLang) return [];
+    const candidates = [
+        capturedTimedtextUrlByVideo.get(videoId),
+        findTimedtextUrlFromPerformanceEntries(videoId),
+        track.baseUrl
+    ].filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx);
+
+    for (const baseUrl of candidates) {
+        try {
+            const url = buildTimedtextFetchUrl(baseUrl, track, videoId, targetLang);
+            const res = await fetch(url, { credentials: 'same-origin', signal });
+            if (!res.ok) continue;
+            const txt = await res.text();
+            const parsed = parseTimedtextPayload(txt);
+            if (parsed.length > 0) return parsed;
+        } catch (e) {
+            if (signal?.aborted) throw e;
+        }
+    }
+    return [];
+}
+
 async function acquireFullTrackCues(videoId, track, signal) {
     // 1. Đã bắt được trực tiếp từ response /api/timedtext của chính player YouTube
     const cached =
@@ -1179,7 +1280,15 @@ function renderCueInYouTubeStyle(origText, transText) {
         captionsText.appendChild(makeLine(origText, 'ytc-sub-orig-line'));
         captionsText.appendChild(makeLine(transText, 'ytc-sub-trans-line'));
     } else {
-        captionsText.appendChild(makeLine(transText || origText, 'ytc-sub-trans-line'));
+        const displayStr = String(transText || origText || '');
+        const visualLines = displayStr.split('\n').map(l => l.trim()).filter(Boolean).slice(-2);
+        if (visualLines.length === 0) {
+            captionsText.appendChild(makeLine(displayStr, 'ytc-sub-trans-line'));
+        } else {
+            for (const vl of visualLines) {
+                captionsText.appendChild(makeLine(vl, 'ytc-sub-trans-line'));
+            }
+        }
     }
 }
 
@@ -1613,8 +1722,31 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
     let committedLenByIdx = new Map();
     let lastTranslatedSource = '';
     let lastTranslateAt = 0;
+    let lastCommittedTrans = '';
+    let lastCommittedAt = 0;
     let isTranslatingSpeech = false;
     let pendingSpeechJob = null;
+
+    const countWords = (str) => (String(str || '').trim().match(/\S+/g) || []).length;
+
+    const renderSpeechRollup = (origClause, transClause, isComplete) => {
+        const now = Date.now();
+        if (lastCommittedTrans && (now - lastCommittedAt > 8000)) {
+            lastCommittedTrans = '';
+        }
+        const displayMode = currentConfig.subtitleDisplayMode || 'replace';
+        if (displayMode === 'dual') {
+            renderLiveCueWithAutoHide(origClause, transClause);
+        } else {
+            const topLine = (lastCommittedTrans && lastCommittedTrans !== transClause) ? lastCommittedTrans : '';
+            const combined = topLine ? `${topLine}\n${transClause}` : transClause;
+            renderLiveCueWithAutoHide(origClause, combined);
+        }
+        if (isComplete && transClause) {
+            lastCommittedTrans = transClause;
+            lastCommittedAt = now;
+        }
+    };
 
     const runTranslationLoop = async () => {
         if (isTranslatingSpeech) return;
@@ -1624,7 +1756,8 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
                 const job = pendingSpeechJob;
                 pendingSpeechJob = null;
                 const cleaned = cleanCaptionNoise(job.text);
-                if (!cleaned || cleaned === lastTranslatedSource) continue;
+                if (!cleaned) continue;
+                if (cleaned === lastTranslatedSource && !job.isComplete) continue;
                 lastTranslatedSource = cleaned;
 
                 const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
@@ -1659,7 +1792,7 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
                     }
                 }
                 if (trans && myGen === liveSpeechState.gen && activeStatus === 'live') {
-                    renderLiveCueWithAutoHide(cleaned, trans);
+                    renderSpeechRollup(cleaned, trans, job.isComplete);
                 }
             }
         } finally {
@@ -1678,13 +1811,33 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
         }
 
         const now = Date.now();
-        if (immediate || (now - lastTranslateAt >= 420)) {
+        if (immediate || isComplete) {
             lastTranslateAt = now;
             runTranslationLoop();
             return;
         }
 
-        const waitMs = Math.max(180, 420 - (now - lastTranslateAt));
+        // Chống nhấp nháy từng chữ: chỉ dịch giữa câu khi đã gom đủ cụm từ mới (>= 4 từ / >= 24 ký tự)
+        // và cách lần dịch trước >= 950ms; nếu người nói ngừng giữa chừng thì tự dịch sau 850ms
+        const curWords = countWords(cleaned);
+        const prevWords = countWords(lastTranslatedSource);
+        const addedWords = cleaned.startsWith(lastTranslatedSource)
+            ? Math.max(0, curWords - prevWords)
+            : curWords;
+        const addedChars = cleaned.startsWith(lastTranslatedSource)
+            ? Math.max(0, cleaned.length - lastTranslatedSource.length)
+            : cleaned.length;
+        const hasMeaningfulChunk = curWords >= 4 && (addedWords >= 4 || addedChars >= 24);
+
+        if (hasMeaningfulChunk && (now - lastTranslateAt >= 950)) {
+            lastTranslateAt = now;
+            runTranslationLoop();
+            return;
+        }
+
+        const waitMs = hasMeaningfulChunk
+            ? Math.max(250, 950 - (now - lastTranslateAt))
+            : 850;
         liveSpeechState.flushTimer = nativeSetTimeout(() => {
             liveSpeechState.flushTimer = null;
             if (myGen !== liveSpeechState.gen || !liveSpeechState.active) return;
@@ -1732,11 +1885,12 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
                 const isFinal = Boolean(res?.isFinal);
                 if (isFinal && prevLen >= transcript.length) continue;
 
-                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal });
+                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal, maxWords: 14, maxChars: 75 });
                 committedLenByIdx.set(i, clause.nextCommittedLen);
-                const toDisplay = clause.displayText || clause.text;
+                const rolledOver = clause.nextCommittedLen > prevLen && !isFinal;
+                const toDisplay = rolledOver ? (clause.text || clause.displayText) : (clause.displayText || clause.text);
                 if (toDisplay) {
-                    const endsSentence = isFinal || /[.!?。？！]$/.test(toDisplay);
+                    const endsSentence = isFinal || rolledOver || /[.!?。？！]$/.test(toDisplay);
                     scheduleLatestTranslation(toDisplay, {
                         immediate: endsSentence,
                         isComplete: Boolean(clause.isComplete || endsSentence)
@@ -1950,77 +2104,103 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
             return true;
         }
 
-        // Dịch toàn bộ: nếu có AI API Key -> ưu tiên dịch theo ngữ cảnh (kèm bối cảnh video + gối đầu 4 câu trước),
-        // lỗi bất kỳ lô nào tự fallback sang Google Translate miễn phí để không bao giờ gián đoạn
-        activeStatus = 'translating';
-        activeProgress = 1;
-        notifyStatus();
-
-        const translatedTexts = new Array(rawCues.length);
-        if (useAi) {
-            const videoContext = extractVideoContextPack(getWatchPlayer());
-            const aiBatches = buildTranslationBatches(rawCues, 2200);
-            let prevContextLines = [];
-            for (let bIdx = 0; bIdx < aiBatches.length; bIdx++) {
-                if (ctrl?.signal?.aborted) return false;
-                const batch = aiBatches[bIdx];
-                let results = null;
-                try {
-                    results = await translateBatchWithAI({
-                        batch,
-                        prevContextLines,
-                        videoContext,
-                        targetLang: tl,
-                        config: currentConfig,
-                        signal: ctrl?.signal
-                    });
-                } catch (e) {
-                    if (ctrl?.signal?.aborted) return false;
-                    // Fallback tự động sang Google Translate miễn phí cho lô bị lỗi
-                    results = await translateBatch(batch, chosenSource.languageCode, tl, ctrl?.signal);
-                }
-                for (const r of results) {
-                    translatedTexts[r.index] = r.transText;
-                }
-                prevContextLines = results.slice(-4).map(r => r.transText).filter(Boolean);
-                activeProgress = Math.min(99, Math.round(((bIdx + 1) / aiBatches.length) * 100));
-                notifyStatus();
+        // Nếu chọn track tự động của YouTube (ASR) -> tận dụng sẵn bản dịch tự động (&tlang=...) của YouTube
+        // và chỉ dịch bổ sung các đoạn còn thiếu (ví dụ mấy tiếng cuối trên video/VOD dài)
+        let coveredCues = [];
+        let cuesToTranslate = rawCues;
+        if (!chosenSource.isExternalFile && chosenSource.isAsr) {
+            const ytTransCues = await fetchYouTubeAutoTranslatedCues(vid, chosenSource, tl, ctrl?.signal);
+            if (ctrl?.signal?.aborted) return false;
+            if (ytTransCues.length > 0) {
+                const merged = mergeYouTubeAutoTranslatedCues(rawCues, ytTransCues);
+                coveredCues = merged.coveredCues;
+                cuesToTranslate = merged.missingCues;
             }
-        } else {
-            const batches = buildTranslationBatches(rawCues);
-            let completedBatches = 0;
-            let nextBatchIdx = 0;
+        }
 
-            const worker = async () => {
-                while (nextBatchIdx < batches.length) {
-                    if (ctrl?.signal?.aborted) return;
-                    const myIdx = nextBatchIdx++;
-                    const batch = batches[myIdx];
-                    const results = await translateBatch(batch, chosenSource.languageCode, tl, ctrl?.signal);
+        let translatedMissingCues = [];
+        if (cuesToTranslate.length > 0) {
+            // Dịch phần còn thiếu: nếu có AI API Key -> ưu tiên dịch theo ngữ cảnh (kèm bối cảnh video + gối đầu 4 câu trước),
+            // lỗi bất kỳ lô nào tự fallback sang Google Translate miễn phí để không bao giờ gián đoạn
+            activeStatus = 'translating';
+            activeProgress = coveredCues.length > 0
+                ? Math.min(95, Math.max(1, Math.round((coveredCues.length / rawCues.length) * 100)))
+                : 1;
+            notifyStatus();
+
+            const translatedTexts = new Array(cuesToTranslate.length);
+            const basePct = coveredCues.length > 0 ? Math.min(90, Math.round((coveredCues.length / rawCues.length) * 100)) : 0;
+            const remainPct = Math.max(1, 100 - basePct);
+
+            if (useAi) {
+                const videoContext = extractVideoContextPack(getWatchPlayer());
+                const aiBatches = buildTranslationBatches(cuesToTranslate, 2200);
+                let prevContextLines = coveredCues.slice(-4).map(c => c.transText).filter(Boolean);
+                for (let bIdx = 0; bIdx < aiBatches.length; bIdx++) {
+                    if (ctrl?.signal?.aborted) return false;
+                    const batch = aiBatches[bIdx];
+                    let results = null;
+                    try {
+                        results = await translateBatchWithAI({
+                            batch,
+                            prevContextLines,
+                            videoContext,
+                            targetLang: tl,
+                            config: currentConfig,
+                            signal: ctrl?.signal
+                        });
+                    } catch (e) {
+                        if (ctrl?.signal?.aborted) return false;
+                        // Fallback tự động sang Google Translate miễn phí cho lô bị lỗi
+                        results = await translateBatch(batch, chosenSource.languageCode, tl, ctrl?.signal);
+                    }
                     for (const r of results) {
                         translatedTexts[r.index] = r.transText;
                     }
-                    completedBatches++;
-                    activeProgress = Math.min(99, Math.round((completedBatches / batches.length) * 100));
+                    prevContextLines = results.slice(-4).map(r => r.transText).filter(Boolean);
+                    activeProgress = Math.min(99, basePct + Math.round(((bIdx + 1) / aiBatches.length) * remainPct));
                     notifyStatus();
                 }
-            };
+            } else {
+                const batches = buildTranslationBatches(cuesToTranslate);
+                let completedBatches = 0;
+                let nextBatchIdx = 0;
 
-            const workers = [];
-            for (let w = 0; w < Math.min(MAX_CONCURRENCY, batches.length); w++) {
-                workers.push(worker());
+                const worker = async () => {
+                    while (nextBatchIdx < batches.length) {
+                        if (ctrl?.signal?.aborted) return;
+                        const myIdx = nextBatchIdx++;
+                        const batch = batches[myIdx];
+                        const results = await translateBatch(batch, chosenSource.languageCode, tl, ctrl?.signal);
+                        for (const r of results) {
+                            translatedTexts[r.index] = r.transText;
+                        }
+                        completedBatches++;
+                        activeProgress = Math.min(99, basePct + Math.round((completedBatches / batches.length) * remainPct));
+                        notifyStatus();
+                    }
+                };
+
+                const workers = [];
+                for (let w = 0; w < Math.min(MAX_CONCURRENCY, batches.length); w++) {
+                    workers.push(worker());
+                }
+                await Promise.all(workers);
             }
-            await Promise.all(workers);
+
+            if (ctrl?.signal?.aborted) return false;
+
+            translatedMissingCues = cuesToTranslate.map((c, idx) => ({
+                startMs: c.startMs,
+                endMs: c.endMs,
+                origText: c.origText,
+                transText: translatedTexts[idx] || c.origText
+            }));
         }
 
-        if (ctrl?.signal?.aborted) return false;
-
-        const finalCues = rawCues.map((c, idx) => ({
-            startMs: c.startMs,
-            endMs: c.endMs,
-            origText: c.origText,
-            transText: translatedTexts[idx] || c.origText
-        }));
+        const finalCues = coveredCues.length > 0
+            ? coveredCues.concat(translatedMissingCues).sort((a, b) => a.startMs - b.startMs)
+            : translatedMissingCues;
 
         translatedTracksCache.set(cacheKey, finalCues);
         activeTranslatedCues = finalCues;
