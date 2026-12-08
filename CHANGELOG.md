@@ -1,3 +1,7 @@
+## v3.9.97 — 08/12/2026 23:14
+
+- **[3c3b7b4](https://github.com/huyvu2512/youtube-customizer/commit/3c3b7b4c09d4ef74f1ed92bcd2359f663c5696cb)** Bổ sung hiệu ứng chạy chữ từng từ khớp âm thanh cho sub tự động (ASR) và sub trực tiếp.
+
 ## v3.9.96 — 08/12/2026 22:56
 
 - **[47ba9d6](https://github.com/huyvu2512/youtube-customizer/commit/47ba9d6ae55e8628d1b6eb60b80acd8ad62dc78b)** Trượt êm từ dòng 1 sang dòng 2 rồi làm mới trang sau mỗi 2 dòng sub trực tiếp.
