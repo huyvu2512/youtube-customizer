@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     maskUserAlias,
     aggregateLogInsights,
+    deduplicateDailyLogDocs,
     getFullStatsSnapshot,
     clearStatsCacheForTest
 } from '../web/lib/statsService.js';
@@ -12,6 +13,10 @@ import versionHandler, { fetchLatestGitHubVersion, clearVersionCacheForTest } fr
 import downloadHandler from '../web/api/download.js';
 import statsHandler from '../web/api/stats.js';
 import syncHandler from '../web/api/sync.js';
+import reportHandler, { createReportIssue, clearReportRateLimitForTest } from '../web/api/report.js';
+import shadowrocketHandler from '../web/api/shadowrocket.js';
+import { formatCompactNumber, formatSettingsLogAction } from '../web/src/i18n.js';
+import { computeYAxisScale } from '../web/src/charts.js';
 
 function createMockRes() {
     const headers = {};
@@ -46,6 +51,7 @@ test('web statsService masks raw user IDs and aggregates feature & version insig
     assert.equal(insights.features[0].toggle_on, 1);
     assert.equal(insights.features[0].toggle_off, 1);
     assert.equal(insights.versions[0].version, '3.9.88');
+    assert.equal(insights.versions[0].count, 2);
     assert.equal(insights.platforms.length, 2);
 });
 
@@ -184,6 +190,17 @@ test('dedicated /api handlers validate HTTP methods and expose clean endpoints',
     assert.equal(resDownloadRedirect.statusCode, 302);
     assert.equal(resDownloadRedirect.headers.location, '/tampermonkey.user.js');
 
+    const resModule = createMockRes();
+    await shadowrocketHandler({ method: 'GET', url: '/shadowrocket.sgmodule', headers: { host: 'youtube.huyvu2512.io.vn' } }, resModule);
+    assert.equal(resModule.statusCode, 200);
+    assert.ok(resModule.body.includes('[MITM]'));
+    assert.ok(resModule.body.includes('/shadowrocket-inject.js'));
+
+    const resInject = createMockRes();
+    await shadowrocketHandler({ method: 'GET', url: '/shadowrocket-inject.js' }, resInject);
+    assert.equal(resInject.statusCode, 200);
+    assert.ok(resInject.body.includes('youtube_customizer.js'));
+
     const resTypoRedirect = createMockRes();
     await downloadHandler({ method: 'GET', url: '/dowload' }, resTypoRedirect);
     assert.equal(resTypoRedirect.statusCode, 302);
@@ -228,4 +245,109 @@ test('/api/version fetches latest version & commit metadata from GitHub cleanly'
         clearVersionCacheForTest();
         globalThis.fetch = prevFetch;
     }
+});
+
+test('formatCompactNumber abbreviates K/M/B with locale decimal separator', () => {
+    assert.equal(formatCompactNumber(8, 'vi'), '8');
+    assert.equal(formatCompactNumber(1000, 'vi'), '1K');
+    assert.equal(formatCompactNumber(1600, 'vi'), '1,6K');
+    assert.equal(formatCompactNumber(1600, 'en'), '1.6K');
+    assert.equal(formatCompactNumber(1500000, 'vi'), '1,5M');
+    assert.equal(formatCompactNumber(999999, 'vi'), '1M');
+    assert.equal(formatCompactNumber(2300000000, 'en'), '2.3B');
+});
+
+test('formatSettingsLogAction renders exact script UI feature names and actions', () => {
+    assert.deepEqual(
+        formatSettingsLogAction({ event_type: 'action', feature_key: 'chatOverlay', detail_value: 'danmaku' }, 'vi'),
+        { verb: 'vừa bật', feature: 'Live Chat', detail: 'Ngang' }
+    );
+    assert.deepEqual(
+        formatSettingsLogAction({ event_type: 'action', feature_key: 'chatOverlay', detail_value: 'streamer' }, 'vi'),
+        { verb: 'vừa bật', feature: 'Live Chat', detail: 'Nổi' }
+    );
+    assert.deepEqual(
+        formatSettingsLogAction({ event_type: 'toggle_on', feature_key: 'premiumLogo' }, 'vi'),
+        { verb: 'vừa bật', feature: 'Logo Premium', detail: '' }
+    );
+    assert.deepEqual(
+        formatSettingsLogAction({ event_type: 'toggle_off', feature_key: 'premiumLogo' }, 'vi'),
+        { verb: 'vừa tắt', feature: 'Logo Premium', detail: '' }
+    );
+    assert.deepEqual(
+        formatSettingsLogAction({ event_type: 'action', feature_key: 'language', detail_value: 'vi' }, 'vi'),
+        { verb: 'vừa đổi', feature: 'Tiếng Việt', detail: '' }
+    );
+});
+
+test('computeYAxisScale avoids duplicate integer ticks for small user counts', () => {
+    assert.deepEqual(computeYAxisScale(1), { yMax: 1, ticks: [0, 1] });
+    assert.deepEqual(computeYAxisScale(2), { yMax: 2, ticks: [0, 1, 2] });
+    assert.deepEqual(computeYAxisScale(3), { yMax: 3, ticks: [0, 1, 2, 3] });
+    assert.deepEqual(computeYAxisScale(1600), { yMax: 2000, ticks: [0, 1000, 2000] });
+});
+
+test('/api/report creates structured GitHub issues cleanly and retries without labels on 422', async () => {
+    clearReportRateLimitForTest();
+
+    const missingTok = await createReportIssue({ title: 'Bug', description: 'Details' }, { token: '' });
+    assert.equal(missingTok.status, 500);
+    assert.equal(missingTok.payload.ok, false);
+
+    const emptyRes = await createReportIssue({ title: '  ', description: '' }, { token: 'ghp_test_token' });
+    assert.equal(emptyRes.status, 400);
+
+    const requests = [];
+    const okRes = await createReportIssue(
+        {
+            title: 'Live Chat overlap',
+            description: 'Floating box clips header',
+            contact: '@huy',
+            appVersion: '3.9.90',
+            platform: 'Chrome 138',
+            pagePath: '/watch'
+        },
+        {
+            token: 'ghp_test_token',
+            fetchImpl: async (url, init) => {
+                requests.push({ url, init, parsed: JSON.parse(init.body) });
+                if (requests.length === 1) {
+                    return { ok: false, status: 422, json: async () => ({ message: 'Label not writable' }) };
+                }
+                return {
+                    ok: true,
+                    status: 201,
+                    json: async () => ({ number: 42, html_url: 'https://github.com/huyvu2512/youtube-customizer/issues/42' })
+                };
+            }
+        }
+    );
+
+    assert.equal(okRes.status, 201);
+    assert.equal(okRes.payload.ok, true);
+    assert.equal(okRes.payload.number, 42);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[0].parsed.labels, ['user-report']);
+    assert.equal('labels' in requests[1].parsed, false);
+    assert.match(requests[1].parsed.body, /\*\*Contact:\*\* @huy/);
+    assert.match(requests[1].parsed.body, /\*\*Version:\*\* v3\.9\.90/);
+
+    const methodRes = createMockRes();
+    await reportHandler({ method: 'GET', headers: {} }, methodRes);
+    assert.equal(methodRes.statusCode, 405);
+});
+
+test('deduplicateDailyLogDocs keeps only latest log per user, day, and feature even with legacy random IDs', () => {
+    const docs = [
+        { _id: 's_20261208_yt_abc', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'session_start', featureKey: 'youtube_session', createdAt: '2026-12-08T08:08:29.000Z' },
+        { _id: '20261208_yt_abc_mxeh3', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'session_start', featureKey: 'youtube_session', createdAt: '2026-12-08T09:04:20.000Z' },
+        { _id: '20261208_yt_abc_off', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'toggle_off', featureKey: 'premiumLogo', createdAt: '2026-12-08T08:17:10.000Z' },
+        { _id: '20261208_yt_abc_on', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'toggle_on', featureKey: 'premiumLogo', createdAt: '2026-12-08T08:17:19.000Z' },
+        { _id: 'a_20261208_yt_abc_chat', uid: 'yt_abc', logDate: '2026-12-08', eventType: 'action', featureKey: 'chatOverlay', createdAt: '2026-12-08T08:08:29.000Z' }
+    ];
+    const deduped = deduplicateDailyLogDocs(docs);
+    assert.equal(deduped.length, 3);
+    assert.equal(deduped[0]._id, '20261208_yt_abc_mxeh3');
+    assert.equal(deduped[1]._id, '20261208_yt_abc_on');
+    assert.equal(deduped[2]._id, 'a_20261208_yt_abc_chat');
 });

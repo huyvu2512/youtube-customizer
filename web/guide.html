@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hướng dẫn · YouTube Customizer</title>
+    <meta name="description" content="Hướng dẫn cài đặt YouTube Customizer trên Tampermonkey, Violentmonkey và Shadowrocket (iOS Safari).">
+    <link rel="canonical" href="https://youtube.huyvu2512.io.vn/guide">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="shortcut icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="YouTube Customizer">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="YouTube Customizer">
+    <meta property="og:locale" content="vi_VN">
+    <meta property="og:url" content="https://youtube.huyvu2512.io.vn/guide">
+    <meta property="og:title" content="Hướng dẫn · YouTube Customizer">
+    <meta property="og:description" content="Hướng dẫn cài đặt YouTube Customizer trên Tampermonkey, Violentmonkey và Shadowrocket (iOS Safari).">
+    <meta property="og:image" content="https://youtube.huyvu2512.io.vn/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="YouTube Customizer Logo">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Hướng dẫn · YouTube Customizer">
+    <meta name="twitter:description" content="Hướng dẫn cài đặt YouTube Customizer trên Tampermonkey, Violentmonkey và Shadowrocket (iOS Safari).">
+    <meta name="twitter:image" content="https://youtube.huyvu2512.io.vn/og-image.png">
+    <script>(function(){try{var t=localStorage.getItem('ytc_web_theme');if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);var l=localStorage.getItem('ytc_web_lang');if(l!=='en'&&l!=='vi')l=((navigator.languages&&navigator.languages[0])||navigator.language||'').toLowerCase().startsWith('vi')?'vi':'en';document.documentElement.lang=l;}catch(e){}})();</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
+    <link rel="stylesheet" href="./app.css">
+</head>
+<body data-page="guide">
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <div class="topbar-left">
+                <a class="brand" href="./">
+                    <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true">
+                        <defs>
+                            <clipPath id="ytc-brand-sq"><rect x="4" y="4" width="56" height="56" rx="15"/></clipPath>
+                            <mask id="ytc-brand-cut"><rect width="64" height="64" fill="#fff"/><path d="M26.5 21.8L43 32L26.5 42.2Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="round"/></mask>
+                        </defs>
+                        <g clip-path="url(#ytc-brand-sq)" mask="url(#ytc-brand-cut)">
+                            <rect x="4" y="4" width="56" height="56" fill="currentColor"/>
+                            <polygon points="15,60 60,60 60,15" fill="#ff2e4c"/>
+                        </g>
+                    </svg>
+                    <span>YouTube Customizer</span>
+                </a>
+                <span class="version-tag" id="nav-version-badge">v3.9.90</span>
+            </div>
+
+            <nav class="nav-tabs" aria-label="Main navigation">
+                <a class="nav-tab" href="./" data-i18n="nav_home">Trang chủ</a>
+                <a class="nav-tab" href="./stats" data-i18n="nav_stats">Thông số</a>
+                <a class="nav-tab active" href="./guide" data-i18n="nav_guide">Hướng dẫn</a>
+                <a class="nav-tab" href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub <svg class="ext-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
+            </nav>
+
+            <div class="topbar-actions">
+                <button type="button" class="btn-icon" id="btn-lang" aria-label="Switch language">VI</button>
+                <button type="button" class="btn-icon" id="btn-theme" aria-label="Toggle theme"></button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-main">
+        <div class="container">
+            <section class="guide-hero">
+                <div class="guide-hero-text">
+                    <h1 data-i18n="guide_heading">Hướng dẫn cài đặt</h1>
+                    <p class="lead" data-i18n="guide_subheading">Chọn nền tảng bên dưới để cài nhanh trong 1 phút.</p>
+                </div>
+                <div class="guide-quick-actions">
+                    <a class="btn btn-primary btn-lg" href="./download">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span data-i18n="guide_btn_install">Cài đặt ngay</span>
+                    </a>
+                    <button type="button" class="btn btn-secondary btn-lg copy-action-btn" data-copy-target="guide-raw-script-url">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                        </svg>
+                        <span data-i18n="cta_copy" data-default-label="cta_copy">Sao chép link</span>
+                    </button>
+                    <input type="hidden" id="guide-raw-script-url" value="https://youtube.huyvu2512.io.vn/tampermonkey.user.js">
+                </div>
+            </section>
+
+            <section class="guide-platforms">
+                <div class="platform-tabs" role="tablist" aria-label="Platform selector">
+                    <button type="button" class="platform-tab active" data-guide-tab="tampermonkey" role="tab" aria-selected="true">
+                        <span class="platform-tab-title">Tampermonkey</span>
+                        <span class="platform-tab-sub" data-i18n="plat_tm_sub">Chrome · Edge · Brave · Firefox</span>
+                    </button>
+                    <button type="button" class="platform-tab" data-guide-tab="violentmonkey" role="tab" aria-selected="false">
+                        <span class="platform-tab-title">Violentmonkey</span>
+                        <span class="platform-tab-sub" data-i18n="plat_vm_sub">Chrome · Edge · Firefox · Opera</span>
+                    </button>
+                    <button type="button" class="platform-tab" data-guide-tab="shadowrocket" role="tab" aria-selected="false">
+                        <span class="platform-tab-title">Shadowrocket</span>
+                        <span class="platform-tab-sub" data-i18n="plat_sr_sub">iPhone / iPad · Safari iOS</span>
+                    </button>
+                </div>
+
+                <!-- TAMPERMONKEY -->
+                <div class="guide-panel active" data-guide-panel="tampermonkey">
+                    <div class="guide-steps-grid">
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">01</span>
+                                <span class="step-tag" data-i18n="tm_s1_tag">Trình duyệt</span>
+                            </div>
+                            <h2 data-i18n="tm_s1_title">Cài Tampermonkey</h2>
+                            <p data-i18n="tm_s1_desc">Tải tiện ích chính chủ từ kho trình duyệt.</p>
+                            <div class="guide-ext-links">
+                                <a class="ext-pill" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener noreferrer">Chrome / Brave ↗</a>
+                                <a class="ext-pill" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener noreferrer">Edge ↗</a>
+                                <a class="ext-pill" href="https://addons.mozilla.org/firefox/addon/tampermonkey/" target="_blank" rel="noopener noreferrer">Firefox ↗</a>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">02</span>
+                                <span class="step-tag" data-i18n="tm_s2_tag">Chrome / Edge</span>
+                            </div>
+                            <h2 data-i18n="tm_s2_title">Bật "Cho phép tập lệnh của người dùng"</h2>
+                            <p data-i18n="tm_s2_desc">Dán đường dẫn dưới vào thanh địa chỉ → gạt bật Cho phép tập lệnh.</p>
+                            <div class="guide-copy-box">
+                                <code id="tm-ext-url">chrome://extensions/?id=dhdgffkkebhmkfjojejmpbldmpobfkfo</code>
+                                <button type="button" class="btn btn-secondary btn-sm copy-action-btn" data-copy-target="tm-ext-url" data-i18n="btn_copy_short" data-default-label="btn_copy_short">Sao chép</button>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">03</span>
+                                <span class="step-tag" data-i18n="tm_s3_tag">Cài script</span>
+                            </div>
+                            <h2 data-i18n="tm_s3_title">Cài YouTube Customizer</h2>
+                            <p data-i18n="tm_s3_desc">Bấm nút cài đặt rồi xác nhận Install trong tab vừa mở.</p>
+                            <div class="guide-ext-links">
+                                <a class="ext-pill ext-pill-primary" href="./download" data-i18n="guide_btn_install">Cài đặt ngay</a>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">04</span>
+                                <span class="step-tag" data-i18n="tm_s4_tag">Hoàn tất</span>
+                            </div>
+                            <h2 data-i18n="tm_s4_title">Mở YouTube &amp; dùng</h2>
+                            <p data-i18n="tm_s4_desc">Vào youtube.com (F5) → bấm icon ⚙️ cạnh ô tìm kiếm để bật/tắt.</p>
+                        </article>
+                    </div>
+                </div>
+
+                <!-- VIOLENTMONKEY -->
+                <div class="guide-panel" data-guide-panel="violentmonkey" hidden>
+                    <div class="guide-steps-grid">
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">01</span>
+                                <span class="step-tag" data-i18n="vm_s1_tag">Trình duyệt</span>
+                            </div>
+                            <h2 data-i18n="vm_s1_title">Cài Violentmonkey</h2>
+                            <p data-i18n="vm_s1_desc">Tải tiện ích nhẹ, mã nguồn mở từ kho trình duyệt.</p>
+                            <div class="guide-ext-links">
+                                <a class="ext-pill" href="https://chromewebstore.google.com/detail/violentmonkey/jinjaccalgkegednnccohejagnlnfdag" target="_blank" rel="noopener noreferrer">Chrome / Brave ↗</a>
+                                <a class="ext-pill" href="https://microsoftedge.microsoft.com/addons/detail/violentmonkey/eeagobfjdenkkddmbclomhiblgggliao" target="_blank" rel="noopener noreferrer">Edge ↗</a>
+                                <a class="ext-pill" href="https://addons.mozilla.org/firefox/addon/violentmonkey/" target="_blank" rel="noopener noreferrer">Firefox ↗</a>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">02</span>
+                                <span class="step-tag" data-i18n="vm_s2_tag">Chrome / Edge</span>
+                            </div>
+                            <h2 data-i18n="vm_s2_title">Bật quyền chạy Userscript</h2>
+                            <p data-i18n="vm_s2_desc">Mở Chi tiết của Violentmonkey → bật Cho phép tập lệnh của người dùng.</p>
+                            <div class="guide-copy-box">
+                                <code id="vm-ext-url">chrome://extensions/?id=jinjaccalgkegednnccohejagnlnfdag</code>
+                                <button type="button" class="btn btn-secondary btn-sm copy-action-btn" data-copy-target="vm-ext-url" data-i18n="btn_copy_short" data-default-label="btn_copy_short">Sao chép</button>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">03</span>
+                                <span class="step-tag" data-i18n="vm_s3_tag">Cài từ URL</span>
+                            </div>
+                            <h2 data-i18n="vm_s3_title">Dán link cài script</h2>
+                            <p data-i18n="vm_s3_desc">Mở Dashboard Violentmonkey → + → Cài đặt từ URL → dán link dưới.</p>
+                            <div class="guide-copy-box">
+                                <code id="vm-script-url">https://youtube.huyvu2512.io.vn/tampermonkey.user.js</code>
+                                <button type="button" class="btn btn-secondary btn-sm copy-action-btn" data-copy-target="vm-script-url" data-i18n="btn_copy_short" data-default-label="btn_copy_short">Sao chép</button>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">04</span>
+                                <span class="step-tag" data-i18n="vm_s4_tag">Hoàn tất</span>
+                            </div>
+                            <h2 data-i18n="vm_s4_title">Tải lại YouTube</h2>
+                            <p data-i18n="vm_s4_desc">Đảm bảo script đang Bật → F5 youtube.com → bấm icon ⚙️.</p>
+                        </article>
+                    </div>
+                </div>
+
+                <!-- SHADOWROCKET -->
+                <div class="guide-panel" data-guide-panel="shadowrocket" hidden>
+                    <div class="guide-notice">
+                        <strong data-i18n="sr_note_title">Lưu ý iOS:</strong>
+                        <span data-i18n="sr_note_body">Chỉ chạy trên trình duyệt Safari (bật Trang web cho máy tính), không áp dụng cho app YouTube.</span>
+                    </div>
+
+                    <div class="guide-steps-grid">
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">01</span>
+                                <span class="step-tag" data-i18n="sr_s1_tag">HTTPS Decryption</span>
+                            </div>
+                            <h2 data-i18n="sr_s1_title">Tạo chứng chỉ CA</h2>
+                            <p data-i18n="sr_s1_desc">Config → icon i → HTTPS Decryption → Bật → Generate &amp; Install Certificate.</p>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">02</span>
+                                <span class="step-tag" data-i18n="sr_s2_tag">Cài đặt iOS</span>
+                            </div>
+                            <h2 data-i18n="sr_s2_title">Tin cậy chứng chỉ</h2>
+                            <p data-i18n="sr_s2_desc">Cài hồ sơ đã tải → Cài đặt chung → Giới thiệu → Tin cậy chứng chỉ → Bật Shadowrocket.</p>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">03</span>
+                                <span class="step-tag" data-i18n="sr_s3_tag">Module 1 chạm</span>
+                            </div>
+                            <h2 data-i18n="sr_s3_title">Thêm Module vào Shadowrocket</h2>
+                            <p data-i18n="sr_s3_desc">Config → Modules → + → dán link dưới hoặc bấm Tải Module.</p>
+                            <div class="guide-copy-box">
+                                <code id="sr-module-url">https://youtube.huyvu2512.io.vn/shadowrocket.sgmodule</code>
+                                <button type="button" class="btn btn-secondary btn-sm copy-action-btn" data-copy-target="sr-module-url" data-i18n="btn_copy_short" data-default-label="btn_copy_short">Sao chép</button>
+                            </div>
+                            <div class="guide-ext-links">
+                                <a class="ext-pill ext-pill-primary" href="./shadowrocket.sgmodule" data-i18n="sr_btn_module">Tải Module (.sgmodule)</a>
+                            </div>
+                        </article>
+
+                        <article class="guide-step-card">
+                            <div class="guide-step-top">
+                                <span class="step-num">04</span>
+                                <span class="step-tag" data-i18n="sr_s4_tag">Safari Desktop</span>
+                            </div>
+                            <h2 data-i18n="sr_s4_title">Bật bản máy tính trên Safari</h2>
+                            <p data-i18n="sr_s4_desc">Bật VPN → mở www.youtube.com → bấm aA → Yêu cầu trang web cho máy tính → F5.</p>
+                        </article>
+                    </div>
+
+                    <details class="guide-manual-snippet">
+                        <summary data-i18n="sr_snippet_toggle">Cấu hình [MITM] &amp; [Script] thủ công</summary>
+                        <div class="guide-snippet-wrap">
+                            <pre><code id="sr-manual-conf">[MITM]
+hostname = %APPEND% www.youtube.com
+
+[Script]
+youtube-customizer = type=http-response,pattern=^https:\/\/www\.youtube\.com\/($|watch|shorts|@|channel|results|feed),requires-body=1,max-size=5242880,timeout=10,script-path=https://youtube.huyvu2512.io.vn/shadowrocket-inject.js</code></pre>
+                            <button type="button" class="btn btn-secondary btn-sm copy-action-btn" data-copy-target="sr-manual-conf" data-i18n="btn_copy_short" data-default-label="btn_copy_short">Sao chép</button>
+                        </div>
+                    </details>
+                </div>
+            </section>
+
+            <!-- SHORTCUTS & QUICK TIPS -->
+            <section class="home-section">
+                <div class="section-bar">
+                    <h2 data-i18n="keys_title">Phím tắt trình phát</h2>
+                    <span class="muted-note" data-i18n="keys_sub">Bật trong tab Tối ưu của bảng cài đặt</span>
+                </div>
+
+                <div class="shortcut-grid">
+                    <div class="shortcut-card">
+                        <kbd>A / D</kbd>
+                        <span data-i18n="key_ad">Tua lùi / tiến 10s</span>
+                    </div>
+                    <div class="shortcut-card">
+                        <kbd>S</kbd>
+                        <span data-i18n="key_s">Phát / Tạm dừng</span>
+                    </div>
+                    <div class="shortcut-card">
+                        <kbd>Numpad 4 / 6</kbd>
+                        <span data-i18n="key_num46">Tua 10s (toàn cục)</span>
+                    </div>
+                    <div class="shortcut-card">
+                        <kbd>Numpad 5 · 8 / 2</kbd>
+                        <span data-i18n="key_num582">Phát/dừng · Âm lượng ±5%</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SHORT FAQ -->
+            <section class="home-section">
+                <div class="section-bar">
+                    <h2 data-i18n="faq_title">Câu hỏi thường gặp</h2>
+                </div>
+
+                <div class="faq-list">
+                    <details class="faq-item">
+                        <summary data-i18n="faq1_q">Script có an toàn cho tài khoản YouTube không?</summary>
+                        <p data-i18n="faq1_a">Mã nguồn mở GPL-3.0, chạy @grant none; khóa API AI lưu cục bộ trong trình duyệt, không gửi đi đâu.</p>
+                    </details>
+                    <details class="faq-item">
+                        <summary data-i18n="faq_sr_q">Vì sao bật Shadowrocket nhưng mở app YouTube không thấy nút cài đặt?</summary>
+                        <p data-i18n="faq_sr_a">App YouTube là ứng dụng native nên không chạy Userscript; hãy mở www.youtube.com bằng Safari ở chế độ máy tính.</p>
+                    </details>
+                    <details class="faq-item">
+                        <summary data-i18n="faq_manual_q">Không mở được link tự động cài từ trình duyệt thì làm thế nào?</summary>
+                        <p data-i18n="faq_manual_a">Mở Dashboard Tampermonkey/Violentmonkey → Tạo script mới (+) → dán nội dung tampermonkey.user.js (bỏ dòng @require) + youtube_customizer.js rồi lưu (Ctrl+S).</p>
+                    </details>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <span>© 2026 YouTube Customizer · <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
+            <div class="footer-links">
+                <a href="./" data-i18n="nav_home">Trang chủ</a>
+                <a href="./stats" data-i18n="nav_stats">Thông số</a>
+                <a href="./guide" data-i18n="nav_guide">Hướng dẫn</a>
+                <a href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub <svg class="ext-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+</body>
+</html>

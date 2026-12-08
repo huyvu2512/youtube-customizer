@@ -47,7 +47,7 @@ async function buildWeb() {
         } catch (e) {}
     }
 
-    for (const htmlFile of ['index.html', 'stats.html']) {
+    for (const htmlFile of ['index.html', 'stats.html', 'guide.html']) {
         const srcHtmlPath = path.join(webDir, htmlFile);
         if (!fs.existsSync(srcHtmlPath)) continue;
         let html = fs.readFileSync(srcHtmlPath, 'utf8');
@@ -57,14 +57,27 @@ async function buildWeb() {
         fs.writeFileSync(path.join(distDir, htmlFile), html, 'utf8');
     }
 
+    const ROOT_PUBLIC_FILES = new Set([
+        'favicon.svg',
+        'favicon.ico',
+        'favicon-48x48.png',
+        'favicon-96x96.png',
+        'apple-touch-icon.png',
+        'icon-192.png',
+        'icon-512.png',
+        'og-image.png',
+        'site.webmanifest',
+        'sitemap.xml',
+        'robots.txt'
+    ]);
     const assetsSrcDir = path.join(webDir, 'assets');
     const assetsDistDir = path.join(distDir, 'assets');
     if (fs.existsSync(assetsSrcDir)) {
         fs.mkdirSync(assetsDistDir, { recursive: true });
         for (const file of fs.readdirSync(assetsSrcDir)) {
-            if (file === 'favicon.svg') {
-                fs.copyFileSync(path.join(assetsSrcDir, file), path.join(distDir, 'favicon.svg'));
-            } else if (/\.(png|jpg|jpeg|webp|svg)$/i.test(file)) {
+            if (ROOT_PUBLIC_FILES.has(file)) {
+                fs.copyFileSync(path.join(assetsSrcDir, file), path.join(distDir, file));
+            } else if (/\.(png|jpg|jpeg|webp|svg|ico)$/i.test(file)) {
                 fs.copyFileSync(path.join(assetsSrcDir, file), path.join(assetsDistDir, file));
             }
         }

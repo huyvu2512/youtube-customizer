@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://youtube.huyvu2512.io.vn/sitemap.xml

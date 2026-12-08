@@ -69,11 +69,13 @@ export function computeNextStreak(prev, todayYmd) {
     };
 }
 
-function createLogDocId(logDate, uid) {
-    const cleanDate = String(logDate).replace(/[^0-9]/g, '');
-    const shortUid = String(uid).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
-    const rand = Math.random().toString(36).slice(2, 8);
-    return `${cleanDate}_${shortUid}_${Date.now().toString(36)}${rand}`.slice(0, 90);
+function createLogDocId(logDate, uid, eventType = 'action', featureKey = 'item') {
+    const cleanDate = String(logDate || '').replace(/[^0-9]/g, '').slice(0, 8) || '00000000';
+    const shortUid = String(uid || 'guest').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+    const shortFeat = String(featureKey || 'item').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'item';
+    if (eventType === 'session_start') return `s_${cleanDate}_${shortUid}`;
+    if (eventType === 'toggle_on' || eventType === 'toggle_off') return `t_${cleanDate}_${shortUid}_${shortFeat}`;
+    return `a_${cleanDate}_${shortUid}_${shortFeat}`;
 }
 
 async function upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, sessionDelta = 1, eventDelta = 1 }, fetchImpl = fetch) {
@@ -460,7 +462,7 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
             }], fetchImpl);
         }
 
-        const logId = createLogDocId(todayParts.day, uid);
+        const logId = createLogDocId(todayParts.day, uid, 'session_start', 'youtube_session');
         const dailyRes = await upsertTrafficDaily(
             cfg,
             todayParts,
@@ -476,7 +478,6 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
                 fetchImpl
             ),
             commitWrites(cfg, [{
-                currentDocument: { exists: false },
                 update: {
                     name: getDocFullName(cfg, 'feature_logs', logId),
                     fields: toFirestoreFields({
@@ -588,7 +589,7 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         return { ok: true, status: 200, accepted: 0 };
     }
 
-    const writes = [];
+    const logWritesById = new Map();
     let toggleDelta = 0;
     const countsByDay = new Map();
     const countsByMonth = new Map();
@@ -609,10 +610,10 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         const logMonth = logDate.slice(0, 7);
         countsByMonth.set(logMonth, (countsByMonth.get(logMonth) || 0) + 1);
 
-        writes.push({
-            currentDocument: { exists: false },
+        const logId = createLogDocId(logDate, uid, evType, featKey);
+        logWritesById.set(logId, {
             update: {
-                name: getDocFullName(cfg, 'feature_logs', createLogDocId(logDate, uid)),
+                name: getDocFullName(cfg, 'feature_logs', logId),
                 fields: toFirestoreFields({
                     uid,
                     logDate,
@@ -626,6 +627,8 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
             updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }]
         });
     }
+
+    const writes = Array.from(logWritesById.values());
 
     const nextConfig = sanitizeConfigMap(user.lastConfig ?? user.last_config_json);
     const userTransforms = [{ fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }];
@@ -680,6 +683,22 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
     if (res && res.error) {
         const logOnlyWrites = writes.filter(w => w.update?.name?.includes('/feature_logs/'));
         if (logOnlyWrites.length > 0) await commitWrites(cfg, logOnlyWrites, fetchImpl);
+        const isGuest = uid.startsWith('guest_');
+        for (const [dayStr, count] of countsByDay.entries()) {
+            const parts = getVietnamDateMeta(Date.parse(`${dayStr}T12:00:00+07:00`) || nowMs);
+            await upsertTrafficDaily(
+                cfg,
+                { ...parts, day: dayStr },
+                { isNewDauToday: false, isGuest, sessionDelta: 0, eventDelta: count },
+                fetchImpl
+            );
+            await upsertTrafficMonthlyLive(
+                cfg,
+                { ...parts, day: dayStr },
+                { isNewMauThisMonth: false, isGuest, todayActiveUsers: 1, sessionDelta: 0, eventDelta: count },
+                fetchImpl
+            );
+        }
     }
 
     lastTelemetryWriteMs = nowMs;

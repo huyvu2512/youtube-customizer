@@ -223,18 +223,31 @@ export function showTipCard(btn, { badge, badgeBg, title, desc, btnText, onActio
     btn.addEventListener('click', dismissTip, { once: true });
 }
 
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 4500) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? nativeSetTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+        return await fetch(url, {
+            ...options,
+            ...(controller ? { signal: controller.signal } : {})
+        });
+    } finally {
+        if (timer !== null) nativeClearTimeout(timer);
+    }
+}
+
 /**
- * Tải file package.json từ GitHub với cơ chế 3 tầng:
- * 1. raw.githubusercontent.com (không kèm custom headers để tránh CORS preflight)
- * 2. api.github.com
+ * Kiểm tra phiên bản mới trực tiếp từ GitHub (miễn phí, không tốn quota Vercel):
+ * 1. api.github.com
+ * 2. raw.githubusercontent.com (fallback)
  * 3. cdn.jsdelivr.net (fallback)
  */
 export async function fetchRemotePackage() {
     const now = Date.now();
 
-    // 1. Ưu tiên 1: GitHub API (Không bị dính 5 phút cache của Fastly CDN trên raw.githubusercontent.com)
+    // 1. Ưu tiên: GitHub API (không bị cache 5 phút của Fastly CDN)
     try {
-        const apiRes = await fetch(`https://api.github.com/repos/huyvu2512/youtube-customizer/contents/package.json?ref=main&_t=${now}`, {
+        const apiRes = await fetchJsonWithTimeout(`https://api.github.com/repos/huyvu2512/youtube-customizer/contents/package.json?ref=main&_t=${now}`, {
             headers: { 'Accept': 'application/vnd.github.v3+json' },
             cache: 'no-store'
         });
@@ -253,7 +266,7 @@ export async function fetchRemotePackage() {
 
     // 2. Dự phòng: raw.githubusercontent.com trực tiếp
     try {
-        const rawRes = await fetch(`https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/package.json?_t=${now}`, {
+        const rawRes = await fetchJsonWithTimeout(`https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/package.json?_t=${now}`, {
             cache: 'no-store'
         });
         if (rawRes.ok) {
@@ -264,7 +277,7 @@ export async function fetchRemotePackage() {
 
     // 3. Dự phòng jsDelivr CDN
     try {
-        const jsdelivrRes = await fetch(`https://cdn.jsdelivr.net/gh/huyvu2512/youtube-customizer@main/package.json?_t=${now}`, {
+        const jsdelivrRes = await fetchJsonWithTimeout(`https://cdn.jsdelivr.net/gh/huyvu2512/youtube-customizer@main/package.json?_t=${now}`, {
             cache: 'no-store'
         });
         if (jsdelivrRes.ok) {
@@ -320,11 +333,9 @@ export function checkForUpdates(btn) {
         const cachedRaw = localStorage.getItem(CACHE_KEY);
         if (cachedRaw) {
             const cached = JSON.parse(cachedRaw);
-            if (cached && cached.version && isNewerVersion(cached.version, APP_VERSION)) {
-                if (now - cached.time < 15 * 60 * 1000) {
-                    renderUpdateNotification(cached.version);
-                    return;
-                }
+            if (cached && cached.version && (now - cached.time < 30 * 60 * 1000)) {
+                renderUpdateNotification(cached.version);
+                return;
             }
         }
     } catch (e) {}

@@ -32,6 +32,7 @@ import {
     collectTelemetryPayload,
     runCompactionIfNeeded
 } from '../web/lib/collectService.js';
+import { fetchRemotePackage } from '../src/ui/notifier.js';
 
 function createMemoryStorage() {
     const store = new Map();
@@ -716,4 +717,64 @@ test('Regression: concurrent syncSessionStart deduplicates, obsolete config keys
     assert.equal(monthlyDec.avgDau, 2);
     assert.equal(monthlyDec.daysRecorded, 2);
     assert.equal(monthlyDec.loggedUsers, 1);
+
+    // 4. Deterministic daily log upsert keeps 1 entry per day+user+feature and rolls over cleanly next day
+    await collectTelemetryPayload({
+        type: 'session_start',
+        user: { uid: 'yt_0123456789abcdef', isGuest: false, displayName: 'Huy', appVersion: '3.9.90' }
+    }, { projectId: 'test-proj' }, { nowMs: dec8Ms + 5000, fetchImpl: dbFetch });
+    assert.equal(mockDb.feature_logs.size, 1);
+    assert.equal(mockDb.feature_logs.has('s_20261208_yt_0123456789abcdef'), true);
+
+    await collectTelemetryPayload({
+        type: 'events_batch',
+        user: { uid: 'yt_0123456789abcdef', appVersion: '3.9.90' },
+        events: [
+            { eventType: 'toggle_on', featureKey: 'hideShorts', logDate: '2026-12-08', daySlot: 2 },
+            { eventType: 'toggle_off', featureKey: 'hideShorts', logDate: '2026-12-08', daySlot: 2 },
+            { eventType: 'toggle_on', featureKey: 'premiumLogo', logDate: '2026-12-08', daySlot: 2 }
+        ]
+    }, { projectId: 'test-proj' }, { nowMs: dec8Ms + 8000, fetchImpl: dbFetch });
+    assert.equal(mockDb.feature_logs.size, 3);
+    const hideShortsLog = decodeFirestoreDoc(mockDb.feature_logs.get('t_20261208_yt_0123456789abcdef_hideShorts'));
+    assert.equal(hideShortsLog.eventType, 'toggle_off');
+    assert.equal(mockDb.feature_logs.has('t_20261208_yt_0123456789abcdef_premiumLogo'), true);
+
+    // Next day creates a separate daily log entry while compaction continues cleaning >7d logs
+    const dec9Ms = Date.parse('2026-12-08T18:50:00.000Z');
+    await collectTelemetryPayload({
+        type: 'session_start',
+        user: { uid: 'yt_0123456789abcdef', isGuest: false, displayName: 'Huy', appVersion: '3.9.90' }
+    }, { projectId: 'test-proj' }, { nowMs: dec9Ms, fetchImpl: dbFetch });
+    assert.equal(mockDb.feature_logs.size, 4);
+    assert.equal(mockDb.feature_logs.has('s_20261209_yt_0123456789abcdef'), true);
+});
+
+test('fetchRemotePackage uses GitHub sources directly without hitting Vercel /api/version', async () => {
+    const prevFetch = globalThis.fetch;
+    const seenUrls = [];
+    try {
+        globalThis.fetch = async (url) => {
+            seenUrls.push(url);
+            if (url.startsWith('https://api.github.com/')) {
+                return { ok: false, status: 403 };
+            }
+            if (url.startsWith('https://raw.githubusercontent.com/')) {
+                return {
+                    ok: true,
+                    json: async () => ({ version: '3.9.91' })
+                };
+            }
+            return { ok: false };
+        };
+
+        const pkg = await fetchRemotePackage();
+        assert.equal(pkg.version, '3.9.91');
+        assert.equal(seenUrls.length, 2);
+        assert.equal(seenUrls.some(u => u.includes('youtube.huyvu2512.io.vn')), false);
+        assert.match(seenUrls[0], /^https:\/\/api\.github\.com\//);
+        assert.match(seenUrls[1], /^https:\/\/raw\.githubusercontent\.com\//);
+    } finally {
+        globalThis.fetch = prevFetch;
+    }
 });

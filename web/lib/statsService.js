@@ -54,12 +54,12 @@ export function sanitizeFeatureLogEntry(doc) {
     };
 }
 
-export function aggregateLogInsights(rawLogs, topUsers) {
+export function aggregateLogInsights(rawLogs, usersList = []) {
     const featureMap = new Map();
     const versionMap = new Map();
     const platformMap = new Map();
 
-    for (const log of rawLogs) {
+    for (const log of rawLogs || []) {
         const key = String(log.featureKey ?? log.feature_key ?? '').trim();
         const evType = log.eventType ?? log.event_type;
         if (key && key !== 'youtube_session') {
@@ -72,15 +72,26 @@ export function aggregateLogInsights(rawLogs, topUsers) {
             else entry.actions++;
             entry.total++;
         }
-        const ver = cleanNullableString(log.appVersion ?? log.app_version, 24);
-        if (ver) versionMap.set(ver, (versionMap.get(ver) || 0) + 1);
     }
 
-    for (const u of topUsers) {
+    for (const u of usersList || []) {
         const plat = cleanNullableString(u.platform, 64);
         if (plat) platformMap.set(plat, (platformMap.get(plat) || 0) + 1);
         const ver = cleanNullableString(u.appVersion ?? u.app_version, 24);
-        if (ver && !versionMap.has(ver)) versionMap.set(ver, 1);
+        if (ver) versionMap.set(ver, (versionMap.get(ver) || 0) + 1);
+    }
+
+    if (versionMap.size === 0) {
+        const seenUidVer = new Set();
+        for (const log of rawLogs || []) {
+            const ver = cleanNullableString(log.appVersion ?? log.app_version, 24);
+            const uidKey = String(log.uid || log.user_alias || '');
+            const pair = `${uidKey}:${ver}`;
+            if (ver && !seenUidVer.has(pair)) {
+                seenUidVer.add(pair);
+                versionMap.set(ver, (versionMap.get(ver) || 0) + 1);
+            }
+        }
     }
 
     return {
@@ -100,8 +111,21 @@ export async function getLeaderboardData(cfgInput = null, { limit = 5, fetchImpl
         limit: 200
     }, fetchImpl);
 
-    const normalized = rawDocs
-        .map(d => extractUserData(d, d._id))
+    const allUsers = rawDocs.map(d => extractUserData(d, d._id));
+    let totalLoggedUsers = 0;
+    let totalGuestUsers = 0;
+    let bestStreakRecord = 0;
+    let bestRecordHolder = null;
+    for (const u of allUsers) {
+        if (u.isGuest) totalGuestUsers++;
+        else totalLoggedUsers++;
+        if (u.bestStreak > bestStreakRecord) {
+            bestStreakRecord = u.bestStreak;
+            bestRecordHolder = u.displayName || u.username || null;
+        }
+    }
+
+    const normalized = allUsers
         .filter(u => !u.hideOnLeaderboard)
         .sort((a, b) => {
             if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
@@ -110,8 +134,37 @@ export async function getLeaderboardData(cfgInput = null, { limit = 5, fetchImpl
         })
         .slice(0, cappedLimit);
 
+    const recentMembers = allUsers
+        .slice()
+        .sort((a, b) => {
+            const ta = String(a.firstSeenAt || a.updatedAt || '');
+            const tb = String(b.firstSeenAt || b.updatedAt || '');
+            return tb.localeCompare(ta);
+        })
+        .slice(0, 20)
+        .map(u => ({
+            alias: maskUserAlias(u.uid),
+            display_name: u.displayName,
+            username: u.username,
+            is_guest: u.isGuest,
+            app_version: u.appVersion,
+            joined_at: u.firstSeenAt || u.updatedAt || null
+        }));
+
     return {
         configured: true,
+        summary: {
+            total_users: allUsers.length,
+            logged_users: totalLoggedUsers,
+            guest_users: totalGuestUsers,
+            best_streak: bestStreakRecord,
+            best_holder: bestRecordHolder
+        },
+        recentMembers,
+        envUsers: allUsers.map(u => ({
+            app_version: u.appVersion,
+            platform: u.platform
+        })),
         items: normalized.map((u, idx) => ({
             rank: idx + 1,
             alias: maskUserAlias(u.uid),
@@ -221,6 +274,33 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
     };
 }
 
+function getDailyLogDedupKey(doc) {
+    const uid = String(doc?.uid || doc?.user_id || doc?._id || 'anon').trim();
+    const logDate = cleanNullableString(doc?.logDate ?? doc?.log_date, 16) || 'unknown';
+    const evType = cleanNullableString(doc?.eventType ?? doc?.event_type, 24) || 'action';
+    const featKey = cleanNullableString(doc?.featureKey ?? doc?.feature_key, 64) || 'item';
+    if (evType === 'session_start') return `s:${logDate}:${uid}`;
+    if (evType === 'toggle_on' || evType === 'toggle_off') return `t:${logDate}:${uid}:${featKey}`;
+    return `a:${logDate}:${uid}:${featKey}`;
+}
+
+export function deduplicateDailyLogDocs(docs = []) {
+    const sorted = (docs || []).slice().sort((a, b) => {
+        const ta = String(a?.createdAt || a?.created_at || a?.logDate || a?.log_date || '');
+        const tb = String(b?.createdAt || b?.created_at || b?.logDate || b?.log_date || '');
+        return tb.localeCompare(ta);
+    });
+    const seen = new Set();
+    const unique = [];
+    for (const doc of sorted) {
+        const key = getDailyLogDedupKey(doc);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        unique.push(doc);
+    }
+    return unique;
+}
+
 export async function getRecentLogsData(cfgInput = null, { limit = 60, eventType = 'all', fetchImpl = fetch } = {}) {
     const cfg = resolveEnvFirebaseConfig(cfgInput);
     const rawDocs = await queryDocs(cfg, {
@@ -228,20 +308,16 @@ export async function getRecentLogsData(cfgInput = null, { limit = 60, eventType
         limit: 200
     }, fetchImpl);
 
-    const sorted = rawDocs.slice().sort((a, b) => {
-        const ta = String(a.createdAt || a.created_at || a.logDate || a.log_date || '');
-        const tb = String(b.createdAt || b.created_at || b.logDate || b.log_date || '');
-        return tb.localeCompare(ta);
-    });
+    const uniqueDocs = deduplicateDailyLogDocs(rawDocs);
     const filtered = eventType && eventType !== 'all'
-        ? sorted.filter(d => (d.eventType ?? d.event_type) === eventType)
-        : sorted;
+        ? uniqueDocs.filter(d => (d.eventType ?? d.event_type) === eventType)
+        : uniqueDocs;
     const capped = Math.max(1, Math.min(100, Number(limit) || 60));
 
     return {
         configured: true,
-        rawCount: rawDocs.length,
-        rawDocs,
+        rawCount: uniqueDocs.length,
+        rawDocs: uniqueDocs,
         items: filtered.slice(0, capped).map(sanitizeFeatureLogEntry)
     };
 }
@@ -295,9 +371,17 @@ export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now()
         configured: true,
         generatedAt: new Date(nowMs).toISOString(),
         vnDate: meta.day,
+        overview: lbRes.summary || {
+            total_users: (lbRes.items || []).length,
+            logged_users: 0,
+            guest_users: 0,
+            best_streak: 0,
+            best_holder: null
+        },
         traffic,
         leaderboard: (lbRes.items || []).slice(0, 5),
-        insights: aggregateLogInsights(logsRes.rawDocs || [], lbRes.items || []),
+        recentMembers: Array.isArray(lbRes.recentMembers) ? lbRes.recentMembers : [],
+        insights: aggregateLogInsights(logsRes.rawDocs || [], lbRes.envUsers || lbRes.items || []),
         recentLogs: enrichedLogs
     };
 

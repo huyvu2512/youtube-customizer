@@ -9,7 +9,9 @@
     { "source": "/api/collect", "destination": "/api/sync" },
     { "source": "/download", "destination": "/api/download" },
     { "source": "/dowload", "destination": "/api/download" },
-    { "source": "/tampermonkey.user.js", "destination": "/api/download?mode=raw" }
+    { "source": "/tampermonkey.user.js", "destination": "/api/download?mode=raw" },
+    { "source": "/shadowrocket.sgmodule", "destination": "/api/shadowrocket?mode=module" },
+    { "source": "/shadowrocket-inject.js", "destination": "/api/shadowrocket?mode=inject" }
   ],
   "headers": [
     {

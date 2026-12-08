@@ -370,16 +370,14 @@ html[dark] ytd-topbar-logo-renderer #country-code {
     background-color: rgba(255, 255, 255, 0.1);
 }
 #ytc-settings-btn svg {
-    width: 24px;
-    height: 24px;
-    stroke: currentColor;
+    width: 22px;
+    height: 22px;
     display: block;
 }
 html:not([dark]) #ytc-settings-btn {
     color: #0f0f0f !important;
 }
 html:not([dark]) #ytc-settings-btn svg {
-    stroke: #0f0f0f !important;
     color: #0f0f0f !important;
 }
 html:not([dark]) #ytc-settings-btn:hover {
@@ -389,7 +387,6 @@ html[dark] #ytc-settings-btn {
     color: #f1f1f1 !important;
 }
 html[dark] #ytc-settings-btn svg {
-    stroke: #f1f1f1 !important;
     color: #f1f1f1 !important;
 }
 
@@ -431,6 +428,17 @@ html[dark] #ytc-settings-btn svg {
     display: flex;
     align-items: center;
     justify-content: space-between;
+}
+.ytc-header-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.ytc-header-brand svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    display: block;
 }
 .ytc-header-badge {
     display: inline-flex;
@@ -688,6 +696,211 @@ html:not([dark]) .ytc-shortcut-hint {
 html:not([dark]) .ytc-shortcut-hint kbd {
     background: rgba(0, 0, 0, 0.1);
     color: #0f0f0f;
+}
+
+/* Report & Feedback modal */
+#ytc-report-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10002;
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+#ytc-report-backdrop[hidden] {
+    display: none !important;
+}
+#ytc-report-modal {
+    width: min(420px, 100%);
+    background: var(--yt-spec-brand-background-primary, #212121);
+    color: var(--yt-spec-text-primary, #f1f1f1);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    padding: 16px 18px;
+    font-family: "Roboto", "Arial", sans-serif;
+    font-size: 13.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.ytc-report-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: 600;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ytc-report-x {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #aaa;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.ytc-report-x:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+.ytc-report-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.ytc-report-field label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #ccc;
+}
+.ytc-report-field input,
+.ytc-report-field textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f1f1;
+    font-family: inherit;
+    font-size: 13px;
+    padding: 8px 10px;
+    outline: none;
+    transition: border-color 0.15s;
+}
+.ytc-report-field textarea {
+    resize: vertical;
+    min-height: 92px;
+    line-height: 1.45;
+}
+.ytc-report-field input:focus,
+.ytc-report-field textarea:focus {
+    border-color: #3ea6ff;
+}
+.ytc-report-status {
+    font-size: 12.5px;
+    line-height: 1.4;
+    padding: 7px 10px;
+    border-radius: 8px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.ytc-report-status.is-visible {
+    display: flex;
+}
+.ytc-report-status.is-error {
+    background: rgba(255, 78, 69, 0.14);
+    border: 1px solid rgba(255, 78, 69, 0.35);
+    color: #ff8983;
+}
+.ytc-report-status.is-ok {
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #86efac;
+}
+.ytc-report-fallback-link {
+    color: #3ea6ff;
+    text-decoration: none;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.ytc-report-fallback-link:hover {
+    text-decoration: underline;
+}
+.ytc-report-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+}
+.ytc-report-btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: opacity 0.15s, background-color 0.15s;
+}
+.ytc-report-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+.ytc-report-btn-primary {
+    background: #f1f1f1;
+    color: #0f0f0f;
+}
+.ytc-report-btn-primary:hover:not(:disabled) {
+    background: #d9d9d9;
+}
+.ytc-report-btn-ghost {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f1f1f1;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+.ytc-report-btn-ghost:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+}
+html:not([dark]) #ytc-report-modal {
+    background: #ffffff;
+    color: #0f0f0f;
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+}
+html:not([dark]) .ytc-report-head {
+    border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+html:not([dark]) .ytc-report-x {
+    color: #606060;
+}
+html:not([dark]) .ytc-report-x:hover {
+    background: rgba(0, 0, 0, 0.08);
+    color: #0f0f0f;
+}
+html:not([dark]) .ytc-report-field label {
+    color: #444444;
+}
+html:not([dark]) .ytc-report-field input,
+html:not([dark]) .ytc-report-field textarea {
+    background: #f5f5f5;
+    color: #0f0f0f;
+    border-color: rgba(0, 0, 0, 0.14);
+}
+html:not([dark]) .ytc-report-btn-primary {
+    background: #0f0f0f;
+    color: #ffffff;
+}
+html:not([dark]) .ytc-report-btn-primary:hover:not(:disabled) {
+    background: #2b2b2b;
+}
+html:not([dark]) .ytc-report-btn-ghost {
+    background: rgba(0, 0, 0, 0.05);
+    color: #0f0f0f;
+    border-color: rgba(0, 0, 0, 0.12);
+}
+html:not([dark]) .ytc-report-btn-ghost:hover:not(:disabled) {
+    background: rgba(0, 0, 0, 0.1);
+}
+html:not([dark]) .ytc-report-status.is-error {
+    color: #c91c1c;
+}
+html:not([dark]) .ytc-report-status.is-ok {
+    color: #15803d;
 }
 
 .ytc-divider {

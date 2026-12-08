@@ -6,6 +6,7 @@ import { safeHTML, setElementHTML, whenElement, rafThrottle, hasLiveOrChatSuppor
 import { nativeSetTimeout, nativeSetInterval, nativeClearInterval } from '../core/nativeTimers.js';
 import {
     APP_VERSION,
+    createBrandLogoSvg,
     GEAR_SVG,
     GRID_SVG,
     SHORTS_SVG,
@@ -41,7 +42,6 @@ import {
     INFO_TAB_SVG,
     REFRESH_SVG,
     UPDATE_SVG,
-    USER_SVG,
     BUG_SVG,
     GIFT_SVG,
     EXTERNAL_LINK_SVG,
@@ -74,7 +74,9 @@ import {
 } from '../subtitles/subtitleEngine.js';
 import { SUPPORTED_SUBTITLE_EXTENSIONS, decodeSubtitleBuffer } from '../subtitles/subtitleParser.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
-import { trackFeatureEvent } from '../analytics/firebaseClient.js';
+import { trackFeatureEvent, detectBrowserPlatform } from '../analytics/firebaseClient.js';
+
+const WEB_REPORT_API = 'https://youtube.huyvu2512.io.vn/api/report';
 
 export function updatePanelLanguage(targetPanel) {
     const panel = targetPanel || document.getElementById('ytc-settings-panel');
@@ -289,6 +291,7 @@ export function syncSubtitlesTabUI(targetPanel) {
             e.stopPropagation();
             currentConfig.subtitleTargetLang = lang.code;
             saveConfig(currentConfig);
+            trackFeatureEvent('action', 'subtitleTargetLang', lang.code);
             closeAllFloatingMenus();
             syncSubtitlesTabUI(panel);
         });
@@ -431,7 +434,7 @@ export function createSettingsPanel() {
         panel.id = 'ytc-settings-panel';
         setElementHTML(panel, `
             <div class="ytc-header">
-                <span>YouTube Customizer</span>
+                <span class="ytc-header-brand">${createBrandLogoSvg('ytc-hdr')}<span>YouTube Customizer</span></span>
                 <span class="ytc-header-badge">v${APP_VERSION}</span>
             </div>
 
@@ -886,13 +889,13 @@ export function createSettingsPanel() {
 
             <!-- TAB 5: THÔNG TIN & HỖ TRỢ -->
             <div class="ytc-tab-pane" id="ytc-pane-info">
-                <!-- Thông tin nhà phát triển -->
-                <div class="ytc-item ytc-item-link" id="ytc-btn-dev" title="Ghé thăm website cá nhân của Huy Vũ">
+                <!-- Trang web chính thức -->
+                <div class="ytc-item ytc-item-link" id="ytc-btn-dev" title="https://youtube.huyvu2512.io.vn">
                     <div class="ytc-item-left">
-                        ${USER_SVG}
+                        ${createBrandLogoSvg('ytc-info')}
                         <div class="ytc-item-text-group">
-                            <span class="ytc-item-main-text">Huy Vũ</span>
-                            <span class="ytc-item-sub-text">huyvu2512.io.vn • <span data-i18n="author">Tác giả</span></span>
+                            <span class="ytc-item-main-text">YouTube Customizer</span>
+                            <span class="ytc-item-sub-text">youtube.huyvu2512.io.vn</span>
                         </div>
                     </div>
                     <div class="ytc-link-badge">
@@ -912,7 +915,6 @@ export function createSettingsPanel() {
                     </div>
                     <div class="ytc-link-badge">
                         <span data-i18n="btn_report">Báo cáo</span>
-                        ${EXTERNAL_LINK_SVG}
                     </div>
                 </div>
 
@@ -1042,7 +1044,7 @@ export function createSettingsPanel() {
             subStopBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 closeAllFloatingMenus();
-                trackFeatureEvent('action', 'subtitle_stop');
+                trackFeatureEvent('action', 'subtitle_translate_full', 'off');
                 stopSubtitleTranslation();
             });
         }
@@ -1053,6 +1055,7 @@ export function createSettingsPanel() {
                 const mode = btn.getAttribute('data-sub-mode') || 'replace';
                 currentConfig.subtitleDisplayMode = mode;
                 saveConfig(currentConfig);
+                trackFeatureEvent('action', 'subtitleDisplayMode', mode);
                 panel.querySelectorAll('.ytc-sub-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
                 refreshSubtitleDisplay();
             });
@@ -1080,6 +1083,7 @@ export function createSettingsPanel() {
                     subFileDropError = '';
                     if (subFileErrTimer) { clearTimeout(subFileErrTimer); subFileErrTimer = null; }
                     selectedSubSourceKey = res.key;
+                    trackFeatureEvent('action', 'subtitleUpload', 'on');
                     syncSubtitlesTabUI(panel);
                 } else {
                     subFileDropError = file.name;
@@ -1144,6 +1148,7 @@ export function createSettingsPanel() {
             subFileOn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (replayExternalSubtitleFile()) {
+                    trackFeatureEvent('action', 'subtitleUpload', 'on');
                     syncSubtitlesTabUI(panel);
                 }
             });
@@ -1151,6 +1156,7 @@ export function createSettingsPanel() {
         if (subFileOff) {
             subFileOff.addEventListener('click', (e) => {
                 e.stopPropagation();
+                trackFeatureEvent('action', 'subtitleUpload', 'off');
                 stopSubtitleTranslation();
                 syncSubtitlesTabUI(panel);
             });
@@ -1214,6 +1220,7 @@ export function createSettingsPanel() {
                     e.stopPropagation();
                     currentConfig.aiProvider = p.id;
                     saveConfig(currentConfig);
+                    trackFeatureEvent('action', 'aiProvider', p.id);
                     closeAllFloatingMenus();
                     if (aiTestBtn) aiTestBtn.classList.remove('is-ok', 'is-err');
                     syncAiCardUI();
@@ -1623,21 +1630,23 @@ export function createSettingsPanel() {
             });
         }
 
-        // Tab 5: Thông tin nhà phát triển (Huy Vũ - huyvu2512.io.vn)
+        // Tab 5: Trang web chính thức YouTube Customizer
         const devBtn = panel.querySelector('#ytc-btn-dev');
         if (devBtn) {
             devBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                window.open('https://huyvu2512.io.vn', '_blank', 'noopener,noreferrer');
+                window.open('https://youtube.huyvu2512.io.vn', '_blank', 'noopener,noreferrer');
             });
         }
 
-        // Tab 5: Báo cáo & Góp ý
+        // Tab 5: Báo cáo & Góp ý (Mở form gửi trực tiếp qua /api/report -> GitHub Issue)
         const reportBtn = panel.querySelector('#ytc-btn-report');
         if (reportBtn) {
             reportBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                window.open('https://github.com/huyvu2512/youtube-customizer/issues', '_blank', 'noopener,noreferrer');
+                panel.classList.remove('open');
+                stopPerfMonitoring();
+                openReportModal();
             });
         }
 
@@ -1646,7 +1655,7 @@ export function createSettingsPanel() {
         if (donateBtn) {
             donateBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                window.open('https://vietqr.app/img?acc=0886308216&bank=MoMo&fullacc=true&holder=VU+QUANG+HUY&template=standee', '_blank', 'noopener,noreferrer');
+                window.open('https://buymeacoffee.com/huyvu2512', '_blank', 'noopener,noreferrer');
             });
         }
 
@@ -1674,7 +1683,7 @@ export function ensureSettingsElements() {
         btn = document.createElement('button');
         btn.id = 'ytc-settings-btn';
         btn.title = 'YouTube Customizer';
-        setElementHTML(btn, GEAR_SVG);
+        setElementHTML(btn, createBrandLogoSvg('ytc-btn'));
     }
 
     if (btn.parentElement !== endContainer || btn !== endContainer.firstElementChild) {
@@ -1714,6 +1723,180 @@ export function ensureSettingsElements() {
 let settingsMastheadObserver = null;
 let settingsMastheadTarget = null;
 let settingsRetryInterval = null;
+
+function buildGitHubIssueFallbackUrl(title, description, contact) {
+    const bodyLines = [
+        description || '(No details provided)',
+        '',
+        '---',
+        `- **Contact:** ${contact || 'Anonymous'}`,
+        `- **Version:** v${APP_VERSION}`
+    ];
+    const plat = detectBrowserPlatform();
+    if (plat) bodyLines.push(`- **Browser:** ${plat}`);
+    const params = new URLSearchParams({
+        title: title || 'User Feedback',
+        body: bodyLines.join('\n')
+    });
+    return `https://github.com/huyvu2512/youtube-customizer/issues/new?${params.toString()}`;
+}
+
+function openReportModal() {
+    let backdrop = document.getElementById('ytc-report-backdrop');
+    if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'ytc-report-backdrop';
+        backdrop.hidden = true;
+        setElementHTML(backdrop, `
+            <div id="ytc-report-modal" role="dialog" aria-modal="true" aria-labelledby="ytc-report-heading">
+                <div class="ytc-report-head">
+                    <span id="ytc-report-heading"></span>
+                    <button type="button" class="ytc-report-x" id="ytc-report-x" aria-label="Close">×</button>
+                </div>
+                <div class="ytc-report-field">
+                    <label for="ytc-report-title" id="ytc-lbl-report-title"></label>
+                    <input type="text" id="ytc-report-title" maxlength="120" autocomplete="off">
+                </div>
+                <div class="ytc-report-field">
+                    <label for="ytc-report-desc" id="ytc-lbl-report-desc"></label>
+                    <textarea id="ytc-report-desc" rows="4" maxlength="4000"></textarea>
+                </div>
+                <div class="ytc-report-field">
+                    <label for="ytc-report-contact" id="ytc-lbl-report-contact"></label>
+                    <input type="text" id="ytc-report-contact" maxlength="120" autocomplete="off">
+                </div>
+                <div class="ytc-report-status" id="ytc-report-status"></div>
+                <div class="ytc-report-actions">
+                    <button type="button" class="ytc-report-btn ytc-report-btn-primary" id="ytc-report-send"></button>
+                    <button type="button" class="ytc-report-btn ytc-report-btn-ghost" id="ytc-report-close"></button>
+                </div>
+            </div>
+        `);
+        document.body.appendChild(backdrop);
+
+        const modal = backdrop.querySelector('#ytc-report-modal');
+        const closeModal = () => {
+            backdrop.hidden = true;
+        };
+
+        ['keydown', 'keyup', 'keypress'].forEach((evtName) => {
+            modal.addEventListener(evtName, (ev) => {
+                if (evtName === 'keydown' && ev.key === 'Escape') {
+                    ev.stopPropagation();
+                    closeModal();
+                    return;
+                }
+                ev.stopPropagation();
+            });
+        });
+
+        backdrop.addEventListener('click', (ev) => {
+            if (ev.target === backdrop) closeModal();
+        });
+        backdrop.querySelector('#ytc-report-x')?.addEventListener('click', closeModal);
+        backdrop.querySelector('#ytc-report-close')?.addEventListener('click', closeModal);
+
+        const sendBtn = backdrop.querySelector('#ytc-report-send');
+        sendBtn?.addEventListener('click', async () => {
+            const titleEl = backdrop.querySelector('#ytc-report-title');
+            const descEl = backdrop.querySelector('#ytc-report-desc');
+            const contactEl = backdrop.querySelector('#ytc-report-contact');
+            const statusEl = backdrop.querySelector('#ytc-report-status');
+
+            const title = String(titleEl?.value || '').trim();
+            const description = String(descEl?.value || '').trim();
+            const contact = String(contactEl?.value || '').trim();
+
+            if (!title && !description) {
+                if (statusEl) {
+                    statusEl.className = 'ytc-report-status is-visible is-error';
+                    statusEl.textContent = t('report_err_empty');
+                }
+                return;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.textContent = t('report_btn_sending');
+            if (statusEl) {
+                statusEl.className = 'ytc-report-status';
+                statusEl.textContent = '';
+            }
+
+            try {
+                const res = await fetch(WEB_REPORT_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title,
+                        description,
+                        contact,
+                        appVersion: APP_VERSION,
+                        platform: detectBrowserPlatform() || '',
+                        pagePath: location.pathname || '/'
+                    })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json?.ok) {
+                    if (statusEl) {
+                        statusEl.className = 'ytc-report-status is-visible is-ok';
+                        const issueSuffix = json.number ? ` (#${json.number})` : '';
+                        statusEl.textContent = `${t('report_sent_ok')}${issueSuffix}`;
+                    }
+                    if (titleEl) titleEl.value = '';
+                    if (descEl) descEl.value = '';
+                    nativeSetTimeout(() => {
+                        if (!backdrop.hidden) closeModal();
+                    }, 1800);
+                } else {
+                    throw new Error(json?.error || `HTTP ${res.status}`);
+                }
+            } catch (err) {
+                if (statusEl) {
+                    statusEl.className = 'ytc-report-status is-visible is-error';
+                    statusEl.textContent = '';
+                    const msgSpan = document.createElement('span');
+                    msgSpan.textContent = t('report_err_fail');
+                    const fallbackLink = document.createElement('a');
+                    fallbackLink.className = 'ytc-report-fallback-link';
+                    fallbackLink.href = buildGitHubIssueFallbackUrl(title, description, contact);
+                    fallbackLink.target = '_blank';
+                    fallbackLink.rel = 'noopener noreferrer';
+                    fallbackLink.textContent = `${t('report_open_github')} ↗`;
+                    statusEl.append(msgSpan, fallbackLink);
+                }
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = t('report_btn_send');
+            }
+        });
+    }
+
+    const setTxt = (id, txt) => {
+        const el = backdrop.querySelector(id);
+        if (el) el.textContent = txt;
+    };
+    const setPh = (id, ph) => {
+        const el = backdrop.querySelector(id);
+        if (el) el.placeholder = ph;
+    };
+    setTxt('#ytc-report-heading', t('report_modal_title'));
+    setTxt('#ytc-lbl-report-title', t('report_field_title'));
+    setPh('#ytc-report-title', t('report_field_title_ph'));
+    setTxt('#ytc-lbl-report-desc', t('report_field_desc'));
+    setPh('#ytc-report-desc', t('report_field_desc_ph'));
+    setTxt('#ytc-lbl-report-contact', t('report_field_contact'));
+    setPh('#ytc-report-contact', t('report_field_contact_ph'));
+    setTxt('#ytc-report-send', t('report_btn_send'));
+    setTxt('#ytc-report-close', t('report_btn_close'));
+
+    const statusEl = backdrop.querySelector('#ytc-report-status');
+    if (statusEl) {
+        statusEl.className = 'ytc-report-status';
+        statusEl.textContent = '';
+    }
+    backdrop.hidden = false;
+    backdrop.querySelector('#ytc-report-title')?.focus();
+}
 
 export function setupSettingsObserver() {
     ensureSettingsElements();

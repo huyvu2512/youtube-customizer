@@ -5,11 +5,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>YouTube Customizer</title>
     <meta name="description" content="Userscript Tampermonkey tối ưu giao diện YouTube, dịch phụ đề AI, Live Chat Overlay và giảm tải CPU.">
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="canonical" href="https://youtube.huyvu2512.io.vn/">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="shortcut icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="YouTube Customizer">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="YouTube Customizer">
+    <meta property="og:locale" content="vi_VN">
+    <meta property="og:url" content="https://youtube.huyvu2512.io.vn/">
+    <meta property="og:title" content="YouTube Customizer · Tùy biến YouTube toàn diện">
+    <meta property="og:description" content="Userscript Tampermonkey tối ưu giao diện YouTube, dịch phụ đề AI, Live Chat Overlay và giảm tải CPU.">
+    <meta property="og:image" content="https://youtube.huyvu2512.io.vn/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="YouTube Customizer Logo">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="YouTube Customizer · Tùy biến YouTube toàn diện">
+    <meta name="twitter:description" content="Userscript Tampermonkey tối ưu giao diện YouTube, dịch phụ đề AI, Live Chat Overlay và giảm tải CPU.">
+    <meta name="twitter:image" content="https://youtube.huyvu2512.io.vn/og-image.png">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"YouTube Customizer","applicationCategory":"BrowserApplication","operatingSystem":"Windows, macOS, Linux, iOS, Android","url":"https://youtube.huyvu2512.io.vn/","image":"https://youtube.huyvu2512.io.vn/og-image.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"YouTube Customizer","logo":{"@type":"ImageObject","url":"https://youtube.huyvu2512.io.vn/icon-512.png","width":512,"height":512}}}</script>
     <script>(function(){try{var t=localStorage.getItem('ytc_web_theme');if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);var l=localStorage.getItem('ytc_web_lang');if(l!=='en'&&l!=='vi')l=((navigator.languages&&navigator.languages[0])||navigator.language||'').toLowerCase().startsWith('vi')?'vi':'en';document.documentElement.lang=l;}catch(e){}})();</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="./app.css">
 </head>
 <body data-page="home">
@@ -17,9 +44,15 @@
         <div class="container topbar-inner">
             <div class="topbar-left">
                 <a class="brand" href="./">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-                        <rect x="2.5" y="4.5" width="19" height="15" rx="4" stroke="currentColor" stroke-width="1.8"/>
-                        <path d="M10 9.2L15 12L10 14.8V9.2Z" fill="currentColor"/>
+                    <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true">
+                        <defs>
+                            <clipPath id="ytc-brand-sq"><rect x="4" y="4" width="56" height="56" rx="15"/></clipPath>
+                            <mask id="ytc-brand-cut"><rect width="64" height="64" fill="#fff"/><path d="M26.5 21.8L43 32L26.5 42.2Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="round"/></mask>
+                        </defs>
+                        <g clip-path="url(#ytc-brand-sq)" mask="url(#ytc-brand-cut)">
+                            <rect x="4" y="4" width="56" height="56" fill="currentColor"/>
+                            <polygon points="15,60 60,60 60,15" fill="#ff2e4c"/>
+                        </g>
                     </svg>
                     <span>YouTube Customizer</span>
                 </a>
@@ -29,7 +62,7 @@
             <nav class="nav-tabs" aria-label="Main navigation">
                 <a class="nav-tab active" href="./" data-i18n="nav_home">Trang chủ</a>
                 <a class="nav-tab" href="./stats" data-i18n="nav_stats">Thông số</a>
-                <a class="nav-tab" href="#setup" data-i18n="nav_guide">Hướng dẫn</a>
+                <a class="nav-tab" href="./guide" data-i18n="nav_guide">Hướng dẫn</a>
                 <a class="nav-tab" href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub <svg class="ext-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
             </nav>
 
@@ -82,8 +115,11 @@
                 </div>
 
                 <div class="preview-showcase" id="preview-showcase">
-                    <div class="preview-stage">
-                        <img id="showcase-img" src="./assets/preview.png" alt="YouTube Customizer Settings Preview">
+                    <div class="preview-stage" id="preview-stage">
+                        <img class="preview-slide is-active" data-shot="preview.png" src="./assets/preview.png" width="507" height="573" fetchpriority="high" decoding="sync" alt="YouTube Customizer Interface Tab">
+                        <img class="preview-slide" data-shot="preview1.png" src="./assets/preview1.png" width="507" height="573" decoding="async" alt="YouTube Customizer Filter Tab">
+                        <img class="preview-slide" data-shot="preview2.png" src="./assets/preview2.png" width="507" height="573" decoding="async" alt="YouTube Customizer Player Tab">
+                        <img class="preview-slide" data-shot="preview3.png" src="./assets/preview3.png" width="507" height="573" decoding="async" alt="YouTube Customizer Optimize Tab">
                     </div>
                     <div class="preview-tabs" role="tablist">
                         <button type="button" class="preview-tab active" data-shot="preview.png" data-i18n="shot_layout">Giao diện</button>
@@ -136,85 +172,14 @@
             </div>
         </section>
 
-        <section class="home-section" id="setup">
+        <section class="home-section">
             <div class="container">
-                <div class="section-bar">
-                    <h2 data-i18n="setup_title">Cài đặt nhanh trong 3 bước</h2>
-                    <span class="muted-note" data-i18n="setup_sub">Hoạt động trên Chrome, Edge, Firefox &amp; Brave</span>
-                </div>
-
-                <div class="steps-row">
-                    <div class="step-item">
-                        <span class="step-num">01</span>
-                        <h3 data-i18n="step1_title">Cài trình quản lý Userscript</h3>
-                        <p data-i18n="step1_desc">Cài tiện ích Tampermonkey hoặc Violentmonkey trên trình duyệt máy tính của bạn.</p>
+                <div class="home-guide-banner">
+                    <div>
+                        <h2 data-i18n="home_guide_title">Cài đặt &amp; Hướng dẫn chi tiết</h2>
+                        <p class="muted-note" data-i18n="home_guide_sub">Xem từng bước cài đặt trên Tampermonkey, Violentmonkey và Shadowrocket (iPhone / iPad), bảng phím tắt và giải đáp thắc mắc.</p>
                     </div>
-                    <div class="step-item">
-                        <span class="step-num">02</span>
-                        <h3 data-i18n="step2_title">Nhấn Cài đặt</h3>
-                        <p data-i18n="step2_desc">Bấm nút Cài đặt phía trên (hoặc dán link /download) rồi xác nhận Install trong hộp thoại hiện ra.</p>
-                    </div>
-                    <div class="step-item">
-                        <span class="step-num">03</span>
-                        <h3 data-i18n="step3_title">Mở bảng điều khiển</h3>
-                        <p data-i18n="step3_desc">Truy cập YouTube và bấm biểu tượng bánh răng trên thanh tìm kiếm để bật/tắt 6 nhóm tính năng.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="home-section" id="setup">
-            <div class="container">
-                <div class="section-bar">
-                    <h2 data-i18n="specs_title">Chi tiết chế độ &amp; Phím tắt</h2>
-                    <span class="muted-note" data-i18n="specs_sub">Toàn bộ cấu hình tùy biến trên youtube.com</span>
-                </div>
-
-                <div class="specs-list">
-                    <div class="spec-row">
-                        <div class="spec-key" data-i18n="spec_sub_k">Phụ đề &amp; AI</div>
-                        <div class="spec-val" data-i18n="spec_sub_v">Hỗ trợ Chrome Translator API cục bộ, Gemini, OpenAI, Custom API; chế độ Song ngữ / Thay thế và nạp file .srt, .vtt, .ass, .ssa, .sbv, .sub, .lrc, .ttml, .smi, .json3, .txt.</div>
-                    </div>
-                    <div class="spec-row">
-                        <div class="spec-key" data-i18n="spec_chat_k">Live Chat Overlay</div>
-                        <div class="spec-val" data-i18n="spec_chat_v">Hai chế độ hiển thị Danmaku chạy ngang và khung nổi kéo thả; tự động ẩn bot Nightbot / chatbot và đồng bộ tin nhắn theo mốc tua video Replay.</div>
-                    </div>
-                    <div class="spec-row">
-                        <div class="spec-key" data-i18n="spec_key_k">Phím tắt trình phát</div>
-                        <div class="spec-val" data-i18n="spec_key_v">Phím A / D tua lùi hoặc tiến, S phát/tạm dừng khi rê chuột trên video hoặc toàn màn hình; cụm Numpad 4 / 6 tua nhanh 10s, Numpad 5 phát/dừng và Numpad 8 / 2 chỉnh âm lượng.</div>
-                    </div>
-                    <div class="spec-row">
-                        <div class="spec-key" data-i18n="spec_perf_k">Hiệu năng &amp; Video</div>
-                        <div class="spec-val" data-i18n="spec_perf_v">Tự đặt độ phân giải (Auto, Max, 1440p, 1080p, 720p), chặn AV1 về H.264, chế độ Radio chỉ phát âm thanh, CPU Tamer giảm nhịp timer và đo trực tiếp FPS, Buffer, HTTP Latency, tốc độ tải.</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="home-section" id="setup">
-            <div class="container">
-                <div class="section-bar">
-                    <h2 data-i18n="faq_title">Câu hỏi thường gặp</h2>
-                    <span class="muted-note" data-i18n="faq_sub">Giải đáp nhanh về bảo mật &amp; cách hoạt động</span>
-                </div>
-
-                <div class="faq-list">
-                    <details class="faq-item">
-                        <summary data-i18n="faq1_q">Userscript này có miễn phí và an toàn cho tài khoản YouTube không?</summary>
-                        <p data-i18n="faq1_a">Hoàn toàn miễn phí, mã nguồn mở theo giấy phép GPL-3.0 và chạy với quyền @grant none. Mọi khóa API AI cá nhân (Gemini/OpenAI/Custom) chỉ lưu cục bộ trong trình duyệt của bạn, không bao giờ gửi ra ngoài.</p>
-                    </details>
-                    <details class="faq-item">
-                        <summary data-i18n="faq2_q">Bật nhiều bộ lọc và Live Chat có làm giật lag trình duyệt không?</summary>
-                        <p data-i18n="faq2_a">Không. Script được tối ưu tiêu thụ 0% CPU khi đóng bảng cài đặt, tự dọn bộ nhớ DOM của khung chat định kỳ và đi kèm tùy chọn CPU Tamer + chặn codec AV1 để giảm tải cho máy cấu hình thấp.</p>
-                    </details>
-                    <details class="faq-item">
-                        <summary data-i18n="faq3_q">Làm sao dịch phụ đề video dài trên 6 tiếng hoặc nạp phụ đề ngoài?</summary>
-                        <p data-i18n="faq3_a">Mở tab Phụ đề trong bảng cài đặt để chọn ngôn ngữ đích và nguồn dịch (Chrome AI miễn phí hoặc API key cá nhân), hoặc chọn/kéo thả file phụ đề ngoài trực tiếp vào khung nạp file.</p>
-                    </details>
-                    <details class="faq-item">
-                        <summary data-i18n="faq4_q">Trang Thông số (/stats) có thu thập lịch sử xem video hay dữ liệu nhạy cảm không?</summary>
-                        <p data-i18n="faq4_a">Tuyệt đối không. Hệ thống chỉ thống kê lượt phiên, tính năng bật/tắt và tên hiển thị/@handle YouTube công khai (hoặc mã khách ẩn danh); không ghi nhận lịch sử xem, cookie hay khóa API cá nhân.</p>
-                    </details>
+                    <a class="btn btn-primary btn-lg" href="./guide" data-i18n="home_guide_cta">Mở trang Hướng dẫn</a>
                 </div>
             </div>
         </section>
@@ -222,11 +187,11 @@
 
     <footer class="footer">
         <div class="container footer-inner">
-            <span>YouTube Customizer · <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
+            <span>© 2026 YouTube Customizer · <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
             <div class="footer-links">
                 <a href="./" data-i18n="nav_home">Trang chủ</a>
                 <a href="./stats" data-i18n="nav_stats">Thông số</a>
-                <a href="#setup" data-i18n="nav_guide">Hướng dẫn</a>
+                <a href="./guide" data-i18n="nav_guide">Hướng dẫn</a>
                 <a href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub <svg class="ext-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
             </div>
         </div>

@@ -32,79 +32,125 @@ export const WEB_DICT = {
         feat_opt_desc: 'Ép độ phân giải (Auto/Max/1440p), CPU Tamer, chặn AV1, chế độ Radio, chống tự tạm dừng và đo FPS, Buffer, Ping.',
         feat_player_title: 'Live DVR & Điều khiển',
         feat_player_desc: 'Mở khóa tua livestream, Auto Live Sync, khóa thời gian đã phát, phím tắt A-S-D / Numpad và tự đóng popup.',
-        setup_title: 'Cài đặt nhanh trong 3 bước',
-        setup_sub: 'Hoạt động trên Chrome, Edge, Firefox & Brave',
-        step1_title: 'Cài trình quản lý Userscript',
-        step1_desc: 'Cài tiện ích Tampermonkey hoặc Violentmonkey trên trình duyệt máy tính của bạn.',
-        step2_title: 'Nhấn Cài đặt',
-        step2_desc: 'Bấm nút Cài đặt phía trên (hoặc dán link /download) rồi xác nhận Install trong hộp thoại hiện ra.',
-        step3_title: 'Mở bảng điều khiển',
-        step3_desc: 'Truy cập YouTube và bấm biểu tượng bánh răng trên thanh tìm kiếm để bật/tắt 6 nhóm tính năng.',
-        specs_title: 'Chi tiết chế độ & Phím tắt',
-        specs_sub: 'Toàn bộ cấu hình tùy biến trên youtube.com',
-        spec_sub_k: 'Phụ đề & AI',
-        spec_sub_v: 'Hỗ trợ Chrome Translator API cục bộ, Gemini, OpenAI, Custom API; chế độ Song ngữ / Thay thế và nạp file .srt, .vtt, .ass, .ssa, .sbv, .sub, .lrc, .ttml, .smi, .json3, .txt.',
-        spec_chat_k: 'Live Chat Overlay',
-        spec_chat_v: 'Hai chế độ hiển thị Danmaku chạy ngang và khung nổi kéo thả; tự động ẩn bot Nightbot / chatbot và đồng bộ tin nhắn theo mốc tua video Replay.',
-        spec_key_k: 'Phím tắt trình phát',
-        spec_key_v: 'Phím A / D tua lùi hoặc tiến, S phát/tạm dừng khi rê chuột trên video hoặc toàn màn hình; cụm Numpad 4 / 6 tua nhanh 10s, Numpad 5 phát/dừng và Numpad 8 / 2 chỉnh âm lượng.',
-        spec_perf_k: 'Hiệu năng & Video',
-        spec_perf_v: 'Tự đặt độ phân giải (Auto, Max, 1440p, 1080p, 720p), chặn AV1 về H.264, chế độ Radio chỉ phát âm thanh, CPU Tamer giảm nhịp timer và đo trực tiếp FPS, Buffer, HTTP Latency, tốc độ tải.',
+        home_guide_title: 'Cài đặt & Hướng dẫn chi tiết',
+        home_guide_sub: 'Xem từng bước cài đặt trên Tampermonkey, Violentmonkey và Shadowrocket (iPhone / iPad), bảng phím tắt và giải đáp thắc mắc.',
+        home_guide_cta: 'Mở trang Hướng dẫn',
+        guide_heading: 'Hướng dẫn cài đặt',
+        guide_subheading: 'Chọn nền tảng bên dưới để cài nhanh trong 1 phút.',
+        guide_btn_install: 'Cài đặt ngay',
+        btn_copy_short: 'Sao chép',
+        plat_tm_sub: 'Chrome · Edge · Brave · Firefox',
+        plat_vm_sub: 'Chrome · Edge · Firefox · Opera',
+        plat_sr_sub: 'iPhone / iPad · Safari iOS',
+        tm_s1_tag: 'Trình duyệt',
+        tm_s1_title: 'Cài Tampermonkey',
+        tm_s1_desc: 'Tải tiện ích chính chủ từ kho trình duyệt.',
+        tm_s2_tag: 'Chrome / Edge',
+        tm_s2_title: 'Bật "Cho phép tập lệnh của người dùng"',
+        tm_s2_desc: 'Dán đường dẫn dưới vào thanh địa chỉ → gạt bật Cho phép tập lệnh.',
+        tm_s3_tag: 'Cài script',
+        tm_s3_title: 'Cài YouTube Customizer',
+        tm_s3_desc: 'Bấm nút cài đặt rồi xác nhận Install trong tab vừa mở.',
+        tm_s4_tag: 'Hoàn tất',
+        tm_s4_title: 'Mở YouTube & dùng',
+        tm_s4_desc: 'Vào youtube.com (F5) → bấm icon ⚙️ cạnh ô tìm kiếm để bật/tắt.',
+        vm_s1_tag: 'Trình duyệt',
+        vm_s1_title: 'Cài Violentmonkey',
+        vm_s1_desc: 'Tải tiện ích nhẹ, mã nguồn mở từ kho trình duyệt.',
+        vm_s2_tag: 'Chrome / Edge',
+        vm_s2_title: 'Bật quyền chạy Userscript',
+        vm_s2_desc: 'Mở Chi tiết của Violentmonkey → bật Cho phép tập lệnh của người dùng.',
+        vm_s3_tag: 'Cài từ URL',
+        vm_s3_title: 'Dán link cài script',
+        vm_s3_desc: 'Mở Dashboard Violentmonkey → + → Cài đặt từ URL → dán link dưới.',
+        vm_s4_tag: 'Hoàn tất',
+        vm_s4_title: 'Tải lại YouTube',
+        vm_s4_desc: 'Đảm bảo script đang Bật → F5 youtube.com → bấm icon ⚙️.',
+        sr_note_title: 'Lưu ý iOS:',
+        sr_note_body: 'Chỉ chạy trên trình duyệt Safari (bật Trang web cho máy tính), không áp dụng cho app YouTube.',
+        sr_s1_tag: 'HTTPS Decryption',
+        sr_s1_title: 'Tạo chứng chỉ CA',
+        sr_s1_desc: 'Config → icon i → HTTPS Decryption → Bật → Generate & Install Certificate.',
+        sr_s2_tag: 'Cài đặt iOS',
+        sr_s2_title: 'Tin cậy chứng chỉ',
+        sr_s2_desc: 'Cài hồ sơ đã tải → Cài đặt chung → Giới thiệu → Tin cậy chứng chỉ → Bật Shadowrocket.',
+        sr_s3_tag: 'Module 1 chạm',
+        sr_s3_title: 'Thêm Module vào Shadowrocket',
+        sr_s3_desc: 'Config → Modules → + → dán link dưới hoặc bấm Tải Module.',
+        sr_btn_module: 'Tải Module (.sgmodule)',
+        sr_s4_tag: 'Safari Desktop',
+        sr_s4_title: 'Bật bản máy tính trên Safari',
+        sr_s4_desc: 'Bật VPN → mở www.youtube.com → bấm aA → Yêu cầu trang web cho máy tính → F5.',
+        sr_snippet_toggle: 'Cấu hình [MITM] & [Script] thủ công',
+        keys_title: 'Phím tắt trình phát',
+        keys_sub: 'Bật trong tab Tối ưu của bảng cài đặt',
+        key_ad: 'Tua lùi / tiến 10s',
+        key_s: 'Phát / Tạm dừng',
+        key_num46: 'Tua 10s (toàn cục)',
+        key_num582: 'Phát/dừng · Âm lượng ±5%',
         faq_title: 'Câu hỏi thường gặp',
-        faq_sub: 'Giải đáp nhanh về bảo mật & cách hoạt động',
-        faq1_q: 'Userscript này có miễn phí và an toàn cho tài khoản YouTube không?',
-        faq1_a: 'Hoàn toàn miễn phí, mã nguồn mở theo giấy phép GPL-3.0 và chạy với quyền @grant none. Mọi khóa API AI cá nhân (Gemini/OpenAI/Custom) chỉ lưu cục bộ trong trình duyệt của bạn, không bao giờ gửi ra ngoài.',
-        faq2_q: 'Bật nhiều bộ lọc và Live Chat có làm giật lag trình duyệt không?',
-        faq2_a: 'Không. Script được tối ưu tiêu thụ 0% CPU khi đóng bảng cài đặt, tự dọn bộ nhớ DOM của khung chat định kỳ và đi kèm tùy chọn CPU Tamer + chặn codec AV1 để giảm tải cho máy cấu hình thấp.',
-        faq3_q: 'Làm sao dịch phụ đề video dài trên 6 tiếng hoặc nạp phụ đề ngoài?',
-        faq3_a: 'Mở tab Phụ đề trong bảng cài đặt để chọn ngôn ngữ đích và nguồn dịch (Chrome AI miễn phí hoặc API key cá nhân), hoặc chọn/kéo thả file phụ đề ngoài trực tiếp vào khung nạp file.',
-        faq4_q: 'Trang Thông số (/stats) có thu thập lịch sử xem video hay dữ liệu nhạy cảm không?',
-        faq4_a: 'Tuyệt đối không. Hệ thống chỉ thống kê lượt phiên, tính năng bật/tắt và tên hiển thị/@handle YouTube công khai (hoặc mã khách ẩn danh); không ghi nhận lịch sử xem, cookie hay khóa API cá nhân.',
-        stats_heading: 'Thống kê hệ thống',
-        stats_subheading: 'Dữ liệu tổng hợp theo múi giờ Việt Nam (UTC+7)',
-        btn_refresh: 'Làm mới',
-        kpi_dau_title: 'Hôm nay (DAU)',
-        kpi_mau_title: 'Tháng này (MAU)',
-        kpi_year_title: 'Tổng phiên trong năm',
-        kpi_events_title: 'Sự kiện hôm nay',
-        chart_title: 'Lưu lượng theo chu kỳ',
-        chart_sub: 'Ngày trong tháng hiện tại và tổng hợp từng tháng',
-        tab_daily: 'Ngày',
-        tab_monthly: 'Tháng / Năm',
-        features_rank_title: 'Tính năng dùng nhiều',
+        faq1_q: 'Script có an toàn cho tài khoản YouTube không?',
+        faq1_a: 'Mã nguồn mở GPL-3.0, chạy @grant none; khóa API AI lưu cục bộ trong trình duyệt, không gửi đi đâu.',
+        faq_sr_q: 'Vì sao bật Shadowrocket nhưng mở app YouTube không thấy nút cài đặt?',
+        faq_sr_a: 'App YouTube là ứng dụng native nên không chạy Userscript; hãy mở www.youtube.com bằng Safari ở chế độ máy tính.',
+        faq_manual_q: 'Không mở được link tự động cài từ trình duyệt thì làm thế nào?',
+        faq_manual_a: 'Mở Dashboard Tampermonkey/Violentmonkey → Tạo script mới (+) → dán nội dung tampermonkey.user.js (bỏ dòng @require) + youtube_customizer.js rồi lưu (Ctrl+S).',
+        stats_heading: 'Thống kê sử dụng',
+        stats_subheading: 'Số liệu tính theo giờ Việt Nam (UTC+7)',
+        kpi_total_users: 'Tổng người dùng',
+        kpi_dau_title: 'Người dùng hôm nay',
+        kpi_events_title: 'Hoạt động hôm nay',
+        kpi_record_title: 'Kỷ lục hoạt động',
+        kpi_month_prefix: 'Tháng này',
+        kpi_open_prefix: 'Mở YouTube',
+        kpi_settings_prefix: 'Cài đặt',
+        kpi_streak_record: 'Chuỗi liên tiếp dài nhất',
+        kpi_avg_label: 'Trung bình',
+        kpi_peak_label: 'Cao nhất',
+        kpi_per_day: '/ngày',
+        chart_title: 'Người dùng theo thời gian',
+        chart_sub: 'Số người dùng theo ngày hoặc theo tháng',
+        tab_daily: 'Theo ngày',
+        tab_monthly: 'Theo tháng',
+        chart_users_label: 'Người dùng',
+        features_rank_title: 'Tính năng nổi bật',
         features_rank_sub: 'Tổng hợp trong 7 ngày gần nhất',
         versions_title: 'Phiên bản & Trình duyệt',
-        lb_heading: 'Top 5 Chuỗi ngày sử dụng',
-        lb_subheading: 'Tính theo ngày liên tiếp (UTC+7)',
-        logs_heading: 'Nhật ký 7 ngày',
-        logs_subheading: 'Tự động xoay vòng xóa log cũ quá 7 ngày',
-        term_sessions_title: 'Nhật ký phiên truy cập',
-        term_toggles_title: 'Nhật ký bật / tắt tính năng',
-        term_actions_title: 'Nhật ký thao tác & cấu hình',
-        sys_heading: 'Trạng thái hệ thống',
-        sys_sub: 'Đồng bộ thời gian thực qua API máy chủ',
-        sys_api: 'API Sync (/api/sync)',
-        sys_db: 'Cơ sở dữ liệu Firestore',
-        sys_retention: 'Xoay vòng log',
-        sys_updated: 'Cập nhật lúc',
+        versions_sub: 'Các phiên bản script và trình duyệt đang được sử dụng',
+        lb_heading: 'BXH Top 5 hoạt động',
+        lb_subheading: 'Ghi nhận những người dùng hoạt động nhiều nhất',
+        logs_heading: 'Hoạt động gần đây',
+        logs_subheading: 'Ghi lại 7 ngày gần nhất, dữ liệu cũ tự động được dọn',
+        term_sessions_title: 'Nhật ký hoạt động',
+        term_sessions_badge: 'Hoạt động',
+        term_settings_title: 'Thay đổi cài đặt',
+        term_settings_badge: 'Cài đặt',
+        term_members_title: 'Thành viên mới tham gia',
+        term_members_badge: 'Thành viên',
+        log_prefix_open: 'ACTIVE',
+        log_prefix_edit: 'CONFIG',
+        log_prefix_join: 'JOIN',
+        log_msg_open: 'vừa hoạt động trên YouTube',
+        log_msg_on: 'vừa bật',
+        log_msg_off: 'vừa tắt',
+        log_msg_edit: 'vừa đổi',
+        log_msg_join_pre: 'Chào mừng',
+        log_msg_join_post: 'vừa tham gia hệ thống',
+        log_guest_actor: 'Khách ẩn danh',
         lb_empty_slot: 'Vị trí còn trống',
-        lb_empty_sub: 'Đang chờ người dùng...',
-        no_sessions_log: 'Chưa ghi nhận phiên truy cập nào gần đây.',
-        no_toggles_log: 'Chưa có thao tác bật / tắt nào gần đây.',
-        no_actions_log: 'Chưa có thay đổi cấu hình nào gần đây.',
-        filter_all: 'Tất cả',
-        filter_on: 'Bật',
-        filter_off: 'Tắt',
-        filter_action: 'Thao tác',
+        no_sessions_log: 'Chưa có hoạt động nào gần đây.',
+        no_toggles_log: 'Chưa có thay đổi cài đặt nào gần đây.',
+        no_members_log: 'Chưa có thành viên mới nào gần đây.',
         loading: 'Đang tải...',
         no_data: 'Chưa có dữ liệu',
         days_unit: 'ngày',
         best_prefix: 'Kỷ lục',
-        sessions_word: 'phiên',
-        events_word: 'sự kiện',
+        sessions_word: 'lượt mở YouTube',
+        events_word: 'hoạt động',
         months_word: 'tháng',
         guest_label: 'Khách',
-        yt_label: 'YouTube'
+        yt_label: 'Tài khoản',
+        cols_unit: 'cột'
     },
     en: {
         nav_home: 'Home',
@@ -135,78 +181,330 @@ export const WEB_DICT = {
         feat_opt_desc: 'Preferred resolution (up to Max/1440p), CPU Tamer, block AV1, audio-only Radio, anti-pause, and live FPS, Buffer & Ping.',
         feat_player_title: 'Live DVR & Controls',
         feat_player_desc: 'Unlock stream rewind, Auto Live Sync, elapsed-time lock, A-S-D / Numpad shortcuts, and auto-dismiss popups.',
-        setup_title: 'Quick 3-Step Setup',
-        setup_sub: 'Works on Chrome, Edge, Firefox & Brave',
-        step1_title: 'Install a Userscript Manager',
-        step1_desc: 'Add Tampermonkey or Violentmonkey to your desktop browser.',
-        step2_title: 'Click Install',
-        step2_desc: 'Click Install above (or open /download) and confirm Install in the extension prompt.',
-        step3_title: 'Open Settings',
-        step3_desc: 'Visit YouTube and click the gear icon on the search bar to configure all 6 tabs.',
-        specs_title: 'Modes & Shortcuts Reference',
-        specs_sub: 'Everything configurable directly on youtube.com',
-        spec_sub_k: 'Subtitles & AI',
-        spec_sub_v: 'Supports local Chrome Translator API, Gemini, OpenAI, Custom API; Dual or Replace mode plus .srt, .vtt, .ass, .ssa, .sbv, .sub, .lrc, .ttml, .smi, .json3, and .txt files.',
-        spec_chat_k: 'Live Chat Overlay',
-        spec_chat_v: 'Choose horizontal Danmaku or draggable Float chat box; automatically filters Nightbot/chatbots and syncs messages when seeking VOD Replays.',
-        spec_key_k: 'Player Shortcuts',
-        spec_key_v: 'A / D to seek back/forward, S to play/pause while hovering or fullscreen; Numpad 4 / 6 for 10s seek, Numpad 5 play/pause, and Numpad 8 / 2 for volume.',
-        spec_perf_k: 'Performance & Video',
-        spec_perf_v: 'Set preferred resolution (Auto, Max, 1440p, 1080p, 720p), force H.264 by blocking AV1, audio-only Radio mode, CPU Tamer, and live FPS, Buffer, Latency & download speed.',
+        home_guide_title: 'Installation & Full Setup Guide',
+        home_guide_sub: 'Step-by-step instructions for Tampermonkey, Violentmonkey, and Shadowrocket (iPhone / iPad), shortcuts reference, and FAQ.',
+        home_guide_cta: 'Open Guide',
+        guide_heading: 'Installation Guide',
+        guide_subheading: 'Pick your platform below for a quick 1-minute setup.',
+        guide_btn_install: 'Install Now',
+        btn_copy_short: 'Copy',
+        plat_tm_sub: 'Chrome · Edge · Brave · Firefox',
+        plat_vm_sub: 'Chrome · Edge · Firefox · Opera',
+        plat_sr_sub: 'iPhone / iPad · iOS Safari',
+        tm_s1_tag: 'Browser',
+        tm_s1_title: 'Install Tampermonkey',
+        tm_s1_desc: 'Install the official extension from your browser store.',
+        tm_s2_tag: 'Chrome / Edge',
+        tm_s2_title: 'Enable "Allow user scripts"',
+        tm_s2_desc: 'Paste this URL in the address bar → toggle Allow user scripts on.',
+        tm_s3_tag: 'Install Script',
+        tm_s3_title: 'Install YouTube Customizer',
+        tm_s3_desc: 'Click Install Now, then confirm Install in the opened tab.',
+        tm_s4_tag: 'Ready',
+        tm_s4_title: 'Open YouTube & enjoy',
+        tm_s4_desc: 'Go to youtube.com (F5) → click ⚙️ next to the search bar.',
+        vm_s1_tag: 'Browser',
+        vm_s1_title: 'Install Violentmonkey',
+        vm_s1_desc: 'Lightweight, open-source Userscript manager for desktop browsers.',
+        vm_s2_tag: 'Chrome / Edge',
+        vm_s2_title: 'Allow user scripts',
+        vm_s2_desc: 'Open Violentmonkey Details → enable Allow user scripts.',
+        vm_s3_tag: 'Install via URL',
+        vm_s3_title: 'Paste script URL',
+        vm_s3_desc: 'Violentmonkey Dashboard → + → Install from URL → paste link below.',
+        vm_s4_tag: 'Ready',
+        vm_s4_title: 'Reload YouTube',
+        vm_s4_desc: 'Ensure the script is enabled → F5 youtube.com → click ⚙️.',
+        sr_note_title: 'iOS Note:',
+        sr_note_body: 'Runs in Safari (with Request Desktop Website enabled), not the App Store YouTube app.',
+        sr_s1_tag: 'HTTPS Decryption',
+        sr_s1_title: 'Generate CA Certificate',
+        sr_s1_desc: 'Config → i icon → HTTPS Decryption → Enable → Generate & Install Certificate.',
+        sr_s2_tag: 'iOS Settings',
+        sr_s2_title: 'Trust Certificate',
+        sr_s2_desc: 'Install downloaded profile → General → About → Certificate Trust Settings → Enable Shadowrocket.',
+        sr_s3_tag: '1-Tap Module',
+        sr_s3_title: 'Add Shadowrocket Module',
+        sr_s3_desc: 'Config → Modules → + → paste link below or tap Download Module.',
+        sr_btn_module: 'Download Module (.sgmodule)',
+        sr_s4_tag: 'Safari Desktop',
+        sr_s4_title: 'Use Desktop YouTube in Safari',
+        sr_s4_desc: 'Turn on VPN → open www.youtube.com → tap aA → Request Desktop Website → F5.',
+        sr_snippet_toggle: 'Manual [MITM] & [Script] snippet',
+        keys_title: 'Player Shortcuts',
+        keys_sub: 'Enable inside the Optimize tab',
+        key_ad: 'Seek -10s / +10s',
+        key_s: 'Play / Pause',
+        key_num46: 'Seek 10s (global)',
+        key_num582: 'Play/Pause · Volume ±5%',
         faq_title: 'Frequently Asked Questions',
-        faq_sub: 'Quick answers on privacy and behavior',
-        faq1_q: 'Is this userscript free and safe for my YouTube account?',
-        faq1_a: 'Yes. It is free, open-source under GPL-3.0, and runs with @grant none. Your AI API keys stay strictly inside local browser storage and are never sent anywhere else.',
-        faq2_q: 'Do filters or Live Chat slow down the browser?',
-        faq2_a: 'No. The script uses 0% CPU whenever the settings panel is closed, periodically clears old Live Chat DOM nodes, and offers CPU Tamer plus AV1 blocking for lighter playback.',
-        faq3_q: 'How do I translate videos over 6 hours or load external subtitles?',
-        faq3_a: 'Open the Subtitles tab in settings, pick your target language and translator (local Chrome AI or your API key), or drop an external subtitle file directly into the upload row.',
-        faq4_q: 'Does the /stats page track watch history or private data?',
-        faq4_a: 'No. Telemetry only aggregates session counts, feature toggles, and public YouTube channel name/@handle (or an anonymous guest ID) — never watch history, cookies, or API keys.',
-        stats_heading: 'System Telemetry',
-        stats_subheading: 'Aggregated in Vietnam timezone (UTC+7)',
-        btn_refresh: 'Refresh',
-        kpi_dau_title: 'Today (DAU)',
-        kpi_mau_title: 'This Month (MAU)',
-        kpi_year_title: 'Yearly Sessions',
-        kpi_events_title: 'Events Today',
-        chart_title: 'Traffic Over Time',
-        chart_sub: 'Current month daily breakdown and permanent monthly totals',
+        faq1_q: 'Is this userscript safe for my YouTube account?',
+        faq1_a: 'Open-source under GPL-3.0 with @grant none; AI API keys stay strictly in local browser storage.',
+        faq_sr_q: 'Why does Shadowrocket not appear inside the YouTube app?',
+        faq_sr_a: 'The App Store YouTube app is native code and does not run Userscripts; use www.youtube.com in Safari (Desktop mode).',
+        faq_manual_q: 'What if the browser does not open the auto-install link?',
+        faq_manual_a: 'Open Tampermonkey/Violentmonkey Dashboard → New Script (+) → paste tampermonkey.user.js (without @require) + youtube_customizer.js and save (Ctrl+S).',
+        stats_heading: 'Usage Stats',
+        stats_subheading: 'All figures calculated in Vietnam time (UTC+7)',
+        kpi_total_users: 'Total Users',
+        kpi_dau_title: 'Users Today',
+        kpi_events_title: 'Activity Today',
+        kpi_record_title: 'Activity Record',
+        kpi_month_prefix: 'This month',
+        kpi_open_prefix: 'Visits',
+        kpi_settings_prefix: 'Settings',
+        kpi_streak_record: 'Longest daily streak',
+        kpi_avg_label: 'Daily avg',
+        kpi_peak_label: 'Peak day',
+        kpi_per_day: '',
+        chart_title: 'Users Over Time',
+        chart_sub: 'Unique users by day or by month',
         tab_daily: 'Daily',
-        tab_monthly: 'Monthly / Year',
+        tab_monthly: 'Monthly',
+        chart_users_label: 'Users',
         features_rank_title: 'Top Features',
         features_rank_sub: 'Aggregated over the last 7 days',
         versions_title: 'Versions & Browsers',
-        lb_heading: 'Top 5 Usage Streaks',
-        lb_subheading: 'Consecutive days (UTC+7)',
-        logs_heading: '7-Day Activity Logs',
-        logs_subheading: 'Entries older than 7 days rotate out automatically',
-        term_sessions_title: 'Session Access Logs',
-        term_toggles_title: 'Feature Toggle Logs',
-        term_actions_title: 'Config & Action Logs',
-        sys_heading: 'System Status',
-        sys_sub: 'Synchronized via serverless API',
-        sys_api: 'API Sync (/api/sync)',
-        sys_db: 'Cloud Firestore',
-        sys_retention: 'Log Retention',
-        sys_updated: 'Last Synced',
+        versions_sub: 'Active script versions and desktop browsers',
+        lb_heading: 'Top 5 Active Users',
+        lb_subheading: 'Recognizing the most active users',
+        logs_heading: 'Recent Activity',
+        logs_subheading: 'Keeps the last 7 days; older entries are cleared automatically',
+        term_sessions_title: 'Activity Log',
+        term_sessions_badge: 'Activity',
+        term_settings_title: 'Settings Changes',
+        term_settings_badge: 'Settings',
+        term_members_title: 'New Members',
+        term_members_badge: 'Members',
+        log_prefix_open: 'ACTIVE',
+        log_prefix_edit: 'CONFIG',
+        log_prefix_join: 'JOIN',
+        log_msg_open: 'active on YouTube',
+        log_msg_on: 'enabled',
+        log_msg_off: 'disabled',
+        log_msg_edit: 'changed',
+        log_msg_join_pre: 'Welcome',
+        log_msg_join_post: 'to the system',
+        log_guest_actor: 'Guest user',
         lb_empty_slot: 'Open slot',
-        lb_empty_sub: 'Waiting for activity...',
-        no_sessions_log: 'No recent session events recorded.',
-        no_toggles_log: 'No recent feature toggles recorded.',
-        no_actions_log: 'No recent configuration actions recorded.',
-        filter_all: 'All',
-        filter_on: 'On',
-        filter_off: 'Off',
-        filter_action: 'Action',
+        no_sessions_log: 'No recent activity recorded.',
+        no_toggles_log: 'No recent settings changes recorded.',
+        no_members_log: 'No new members recorded recently.',
         loading: 'Loading...',
         no_data: 'No data yet',
         days_unit: 'days',
         best_prefix: 'Best',
-        sessions_word: 'sessions',
-        events_word: 'events',
+        sessions_word: 'YouTube visits',
+        events_word: 'activities',
         months_word: 'months',
         guest_label: 'Guest',
-        yt_label: 'YouTube'
+        yt_label: 'Account',
+        cols_unit: 'cols'
     }
 };
+
+export const FEATURE_NAMES = {
+    vi: {
+        youtube_session: 'Mở YouTube',
+        columns: 'Số cột trang chủ',
+        hideShorts: 'Ẩn mục Shorts',
+        hidePlayables: 'Ẩn mục Chơi game',
+        hideMembersOnly: 'Ẩn video Hội viên',
+        hideMixes: 'Ẩn Danh sách phát & Mix',
+        hideExploreTopics: 'Ẩn Khám phá chủ đề',
+        hideCommunity: 'Ẩn bài đăng cộng đồng',
+        hideEndscreen: 'Ẩn thẻ kết thúc/chú thích',
+        hideWatermark: 'Ẩn logo góc video',
+        unlockLiveDvr: 'Mở khóa tua Live Stream',
+        chatOverlay: 'Live Chat',
+        chatOverlayHideOnRewind: 'Ẩn chat nổi khi tua lại',
+        autoDismissPromos: 'Tự đóng banner & thông báo',
+        autoLiveSync: 'Tự động trực tiếp (Auto Live)',
+        hideShopping: 'Ẩn sản phẩm gắn thẻ',
+        premiumLogo: 'Logo Premium',
+        cleanSearch: 'Lọc tìm kiếm sạch',
+        keyboardControls: 'Phím tắt (A-S-D, Numpad)',
+        hideNativeLiveChat: 'Tắt trò chuyện trực tiếp',
+        hideChatEmojis: 'Ẩn biểu tượng trong Live Chat',
+        blockAv1: 'Chặn AV1 / Ép Codec H.264',
+        chatMemoryGc: 'Dọn rác bộ nhớ Live Chat',
+        audioOnlyMode: 'Chỉ phát âm thanh (Radio)',
+        preventAutoPause: 'Chặn tự dừng video',
+        disableChapters: 'Tắt chia đoạn video',
+        sponsorBlock: 'Bỏ qua tài trợ (SponsorBlock)',
+        cpuTamer: 'Giảm tải Timer YouTube (CPU Tamer)',
+        preferredQuality: 'Độ phân giải video',
+        lockElapsedTime: 'Cố định hiển thị thời gian đã phát',
+        ambientLighting: 'Ánh sáng phòng (Ambilight)',
+        subtitleTargetLang: 'Dịch sang ngôn ngữ',
+        subtitleDisplayMode: 'Kiểu hiển thị',
+        aiProvider: 'Cấu hình API',
+        language: 'Ngôn ngữ',
+        autoUpdate: 'Tự động cập nhật',
+        subtitleUpload: 'Chọn / thả file sub',
+        aiTranslate: 'Dịch toàn bộ',
+        subtitle_translate_full: 'Dịch toàn bộ',
+        subtitle_stop: 'Dịch toàn bộ'
+    },
+    en: {
+        youtube_session: 'Open YouTube',
+        columns: 'Home Grid Columns',
+        hideShorts: 'Hide Shorts',
+        hidePlayables: 'Hide Playables',
+        hideMembersOnly: 'Hide Members-Only',
+        hideMixes: 'Hide Mixes & Playlists',
+        hideExploreTopics: 'Hide Explore Shelves',
+        hideCommunity: 'Hide Community Posts',
+        hideEndscreen: 'Hide Endscreen Cards',
+        hideWatermark: 'Hide Channel Watermark',
+        unlockLiveDvr: 'Unlock Live DVR',
+        chatOverlay: 'Live Chat',
+        chatOverlayHideOnRewind: 'Hide Chat When Rewinding',
+        autoDismissPromos: 'Dismiss Promo Banners',
+        autoLiveSync: 'Auto Live Sync',
+        hideShopping: 'Hide YouTube Shopping',
+        premiumLogo: 'Premium Logo',
+        cleanSearch: 'Clean Search Ads',
+        keyboardControls: 'Shortcuts (A-S-D, Numpad)',
+        hideNativeLiveChat: 'Auto-collapse Live Chat',
+        hideChatEmojis: 'Hide Emojis in Live Chat',
+        blockAv1: 'Block AV1 / Force H.264 & VP9',
+        chatMemoryGc: 'Live Chat Memory GC',
+        audioOnlyMode: 'Audio-Only Mode (Radio)',
+        preventAutoPause: 'Prevent Auto-Pause',
+        disableChapters: 'Disable Video Chapters',
+        sponsorBlock: 'SponsorBlock (Skip Sponsors)',
+        cpuTamer: 'Background CPU Tamer',
+        preferredQuality: 'Preferred Video Quality',
+        lockElapsedTime: 'Lock Elapsed Time Display',
+        ambientLighting: 'Ambient Light (Cinema)',
+        subtitleTargetLang: 'Translate To',
+        subtitleDisplayMode: 'Display Mode',
+        aiProvider: 'API Settings',
+        language: 'Language',
+        autoUpdate: 'Auto Update',
+        subtitleUpload: 'Pick / drop sub file',
+        aiTranslate: 'Translate Full',
+        subtitle_translate_full: 'Translate Full',
+        subtitle_stop: 'Translate Full'
+    }
+};
+
+export const SCRIPT_LANG_NAMES = {
+    auto: { vi: 'Tự động', en: 'Auto' },
+    vi: 'Tiếng Việt',
+    en: 'English',
+    ja: '日本語',
+    ko: '한국어',
+    'zh-CN': '简体中文',
+    'zh-TW': '繁體中文',
+    es: 'Español',
+    fr: 'Français',
+    de: 'Deutsch',
+    ru: 'Русский',
+    pt: 'Português',
+    it: 'Italiano',
+    id: 'Bahasa Indonesia',
+    th: 'ไทย',
+    hi: 'हिन्दी',
+    ar: 'العربية',
+    tr: 'Türkçe',
+    pl: 'Polski',
+    nl: 'Nederlands',
+    fil: 'Filipino'
+};
+
+export function formatScriptLanguageName(code, lang = 'vi') {
+    const c = String(code ?? '').trim();
+    if (!c) return '';
+    const entry = SCRIPT_LANG_NAMES[c];
+    if (entry && typeof entry === 'object') return entry[lang] || entry.en;
+    return entry || c;
+}
+
+export function formatFeatureName(key, lang = 'vi') {
+    const k = String(key || '').trim();
+    if (!k) return '—';
+    const dict = FEATURE_NAMES[lang] || FEATURE_NAMES.en;
+    if (dict[k]) return dict[k];
+    return k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+}
+
+export function formatLogDetail(featureKey, detailValue, lang = 'vi') {
+    const val = String(detailValue ?? '').trim();
+    if (!val) return '';
+    const d = WEB_DICT[lang] || WEB_DICT.en;
+    if (val === 'youtube_account') return lang === 'vi' ? 'Tài khoản' : 'Account';
+    if (val === 'guest') return lang === 'vi' ? 'Ẩn danh' : 'Guest';
+    if (featureKey === 'columns' && /^\d+$/.test(val)) return `${val} ${d.cols_unit}`;
+    if (featureKey === 'language' || featureKey === 'subtitleTargetLang' || featureKey === 'subtitle_translate_full') {
+        return formatScriptLanguageName(val, lang);
+    }
+    if (val === 'max') return lang === 'vi' ? 'Cao nhất' : 'Max Quality';
+    if (val === '1440p') return '2K';
+    if (val === 'dual') return lang === 'vi' ? 'Song ngữ' : 'Dual';
+    if (val === 'replace') return lang === 'vi' ? 'Đè bản gốc' : 'Replace';
+    if (val === 'danmaku') return lang === 'vi' ? 'Ngang' : 'Danmaku';
+    if (val === 'streamer') return lang === 'vi' ? 'Nổi' : 'Float';
+    if (val === 'gemini') return 'Gemini API';
+    if (val === 'openai') return 'OpenAI API';
+    if (val === 'custom') return 'Custom API';
+    if (val === 'on') return lang === 'vi' ? 'Bật' : 'On';
+    if (val === 'off') return lang === 'vi' ? 'Tắt' : 'Off';
+    if (val === 'auto') return lang === 'vi' ? 'Tự động' : 'Auto';
+    return val;
+}
+
+export function formatSettingsLogAction(item, lang = 'vi') {
+    const d = WEB_DICT[lang] || WEB_DICT.en;
+    const key = String(item?.feature_key || '').trim();
+    const val = String(item?.detail_value ?? '').trim();
+    const evType = item?.event_type;
+    const featName = formatFeatureName(key, lang);
+
+    if (evType === 'toggle_on') {
+        return { verb: d.log_msg_on, feature: featName, detail: '' };
+    }
+    if (evType === 'toggle_off') {
+        return { verb: d.log_msg_off, feature: featName, detail: '' };
+    }
+    if (key === 'chatOverlay' || key === 'subtitle_translate_full' || key === 'subtitleUpload' || key === 'aiProvider') {
+        if (val === 'off') {
+            return { verb: d.log_msg_off, feature: featName, detail: '' };
+        }
+        if (val === 'on') {
+            return { verb: d.log_msg_on, feature: featName, detail: '' };
+        }
+        if (key === 'aiProvider') {
+            return { verb: d.log_msg_edit, feature: featName, detail: formatLogDetail(key, val, lang) };
+        }
+        return { verb: d.log_msg_on, feature: featName, detail: formatLogDetail(key, val, lang) };
+    }
+    if (key === 'language') {
+        const langLabel = formatScriptLanguageName(val, lang) || featName;
+        return { verb: d.log_msg_edit, feature: langLabel, detail: '' };
+    }
+    if (key === 'subtitle_stop') {
+        return { verb: d.log_msg_off, feature: featName, detail: '' };
+    }
+    return { verb: d.log_msg_edit, feature: featName, detail: formatLogDetail(key, val, lang) };
+}
+
+export function formatCompactNumber(val, lang = 'vi') {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return '0';
+    const abs = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    const sep = lang === 'vi' ? ',' : '.';
+    const fmt = (divisor, suffix) => {
+        const scaled = Math.round((abs / divisor) * 10) / 10;
+        if (divisor === 1e3 && scaled >= 1000) return `${sign}1M`;
+        if (divisor === 1e6 && scaled >= 1000) return `${sign}1B`;
+        const str = Number.isInteger(scaled) ? String(scaled) : String(scaled).replace('.', sep);
+        return `${sign}${str}${suffix}`;
+    };
+    if (abs >= 1e9) return fmt(1e9, 'B');
+    if (abs >= 1e6) return fmt(1e6, 'M');
+    if (abs >= 1e3) return fmt(1e3, 'K');
+    return `${sign}${Math.round(abs)}`;
+}

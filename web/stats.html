@@ -3,13 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Thông số — YouTube Customizer</title>
+    <title>Thông số · YouTube Customizer</title>
     <meta name="description" content="Thống kê lưu lượng Ngày/Tháng/Năm, BXH Top 5 chuỗi sử dụng và nhật ký hoạt động 7 ngày từ Firebase Firestore.">
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="canonical" href="https://youtube.huyvu2512.io.vn/stats">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="shortcut icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="YouTube Customizer">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="YouTube Customizer">
+    <meta property="og:locale" content="vi_VN">
+    <meta property="og:url" content="https://youtube.huyvu2512.io.vn/stats">
+    <meta property="og:title" content="Thông số · YouTube Customizer">
+    <meta property="og:description" content="Thống kê lưu lượng Ngày/Tháng/Năm, BXH Top 5 chuỗi sử dụng và nhật ký hoạt động 7 ngày từ Firebase Firestore.">
+    <meta property="og:image" content="https://youtube.huyvu2512.io.vn/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="YouTube Customizer Logo">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Thông số · YouTube Customizer">
+    <meta name="twitter:description" content="Thống kê lưu lượng Ngày/Tháng/Năm, BXH Top 5 chuỗi sử dụng và nhật ký hoạt động 7 ngày từ Firebase Firestore.">
+    <meta name="twitter:image" content="https://youtube.huyvu2512.io.vn/og-image.png">
     <script>(function(){try{var t=localStorage.getItem('ytc_web_theme');if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);var l=localStorage.getItem('ytc_web_lang');if(l!=='en'&&l!=='vi')l=((navigator.languages&&navigator.languages[0])||navigator.language||'').toLowerCase().startsWith('vi')?'vi':'en';document.documentElement.lang=l;}catch(e){}})();</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="./app.css">
 </head>
 <body data-page="stats">
@@ -17,9 +43,15 @@
         <div class="container topbar-inner">
             <div class="topbar-left">
                 <a class="brand" href="./">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-                        <rect x="2.5" y="4.5" width="19" height="15" rx="4" stroke="currentColor" stroke-width="1.8"/>
-                        <path d="M10 9.2L15 12L10 14.8V9.2Z" fill="currentColor"/>
+                    <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true">
+                        <defs>
+                            <clipPath id="ytc-brand-sq"><rect x="4" y="4" width="56" height="56" rx="15"/></clipPath>
+                            <mask id="ytc-brand-cut"><rect width="64" height="64" fill="#fff"/><path d="M26.5 21.8L43 32L26.5 42.2Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="round"/></mask>
+                        </defs>
+                        <g clip-path="url(#ytc-brand-sq)" mask="url(#ytc-brand-cut)">
+                            <rect x="4" y="4" width="56" height="56" fill="currentColor"/>
+                            <polygon points="15,60 60,60 60,15" fill="#ff2e4c"/>
+                        </g>
                     </svg>
                     <span>YouTube Customizer</span>
                 </a>
@@ -29,7 +61,7 @@
             <nav class="nav-tabs" aria-label="Main navigation">
                 <a class="nav-tab" href="./" data-i18n="nav_home">Trang chủ</a>
                 <a class="nav-tab active" href="./stats" data-i18n="nav_stats">Thông số</a>
-                <a class="nav-tab" href="./#setup" data-i18n="nav_guide">Hướng dẫn</a>
+                <a class="nav-tab" href="./guide" data-i18n="nav_guide">Hướng dẫn</a>
                 <a class="nav-tab" href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub <svg class="ext-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
             </nav>
 
@@ -40,104 +72,56 @@
         </div>
     </header>
 
-    <main class="stats-main">
+    <main class="stats-main is-loading" id="stats-main">
         <div class="container">
             <div class="stats-header">
                 <div>
-                    <h1 data-i18n="stats_heading">Thống kê hệ thống</h1>
-                    <p class="muted-note" id="stats-meta-line" data-i18n="stats_subheading">Dữ liệu tổng hợp theo múi giờ Việt Nam (UTC+7)</p>
-                </div>
-                <div class="stats-toolbar">
-                    <span class="status-pill" id="data-source-pill"><span class="live-dot"></span><span>API /api/stats</span></span>
-                    <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-stats" data-i18n="btn_refresh">Làm mới</button>
+                    <h1 data-i18n="stats_heading">Thống kê sử dụng</h1>
+                    <p class="muted-note" id="stats-meta-line" data-i18n="stats_subheading">Số liệu tính theo giờ Việt Nam (UTC+7)</p>
                 </div>
             </div>
 
-            <!-- 4 KPI STRIP (MINIMAL HAIRLINE + METER BAR) -->
+            <!-- 4 KPI STRIP (PLAIN-LANGUAGE METRICS) -->
             <section class="kpi-grid">
                 <div class="kpi-tile">
-                    <div class="kpi-label" data-i18n="kpi_dau_title">Hôm nay (DAU)</div>
+                    <div class="kpi-label" data-i18n="kpi_total_users">Tổng người dùng</div>
+                    <div class="kpi-val tabular-nums" id="kpi-total-users">0</div>
+                    <div class="kpi-sub tabular-nums" id="kpi-total-meta">—</div>
+                    <div class="kpi-meter" id="meter-total"><span></span><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label" data-i18n="kpi_dau_title">Người dùng hôm nay</div>
                     <div class="kpi-val tabular-nums" id="kpi-dau">0</div>
                     <div class="kpi-sub tabular-nums" id="kpi-dau-split">—</div>
                     <div class="kpi-meter" id="meter-dau"><span></span><span></span><span></span><span></span><span></span></div>
                 </div>
                 <div class="kpi-tile">
-                    <div class="kpi-label" data-i18n="kpi_mau_title">Tháng này (MAU)</div>
-                    <div class="kpi-val tabular-nums" id="kpi-mau">0</div>
-                    <div class="kpi-sub tabular-nums" id="kpi-mau-meta">—</div>
-                    <div class="kpi-meter" id="meter-mau"><span></span><span></span><span></span><span></span><span></span></div>
-                </div>
-                <div class="kpi-tile">
-                    <div class="kpi-label" data-i18n="kpi_year_title">Tổng phiên trong năm</div>
-                    <div class="kpi-val tabular-nums" id="kpi-year-sessions">0</div>
-                    <div class="kpi-sub tabular-nums" id="kpi-year-meta">—</div>
-                    <div class="kpi-meter" id="meter-year"><span></span><span></span><span></span><span></span><span></span></div>
-                </div>
-                <div class="kpi-tile">
-                    <div class="kpi-label" data-i18n="kpi_events_title">Sự kiện hôm nay</div>
+                    <div class="kpi-label" data-i18n="kpi_events_title">Hoạt động hôm nay</div>
                     <div class="kpi-val tabular-nums" id="kpi-today-events">0</div>
                     <div class="kpi-sub tabular-nums" id="kpi-today-sessions">—</div>
                     <div class="kpi-meter" id="meter-events"><span></span><span></span><span></span><span></span><span></span></div>
                 </div>
-            </section>
-
-            <!-- CHART + FEATURE ADOPTION -->
-            <section class="split-main">
-                <div class="stats-block">
-                    <div class="card-head">
-                        <div>
-                            <h2 data-i18n="chart_title">Lưu lượng theo chu kỳ</h2>
-                            <p class="muted-note" data-i18n="chart_sub">Ngày trong tháng hiện tại và tổng hợp từng tháng</p>
-                        </div>
-                        <div class="segmented" role="tablist">
-                            <button type="button" class="seg-btn active" data-chart-mode="daily" data-i18n="tab_daily">Ngày</button>
-                            <button type="button" class="seg-btn" data-chart-mode="monthly" data-i18n="tab_monthly">Tháng / Năm</button>
-                        </div>
-                    </div>
-                    <div class="chart-stage" id="traffic-chart-stage">
-                        <div class="empty-note" data-i18n="loading">Đang tải...</div>
-                    </div>
-                </div>
-
-                <div class="stats-block">
-                    <div class="card-head">
-                        <div>
-                            <h2 data-i18n="features_rank_title">Tính năng dùng nhiều</h2>
-                            <p class="muted-note" data-i18n="features_rank_sub">Tổng hợp trong 7 ngày gần nhất</p>
-                        </div>
-                    </div>
-                    <div class="feature-bars" id="feature-bars"></div>
-                    <div class="env-section">
-                        <div class="env-label" data-i18n="versions_title">Phiên bản &amp; Trình duyệt</div>
-                        <div class="chips-row" id="env-chips"></div>
-                    </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label" data-i18n="kpi_record_title">Kỷ lục hoạt động</div>
+                    <div class="kpi-val tabular-nums"><span id="kpi-record">0</span> <span class="kpi-unit" data-i18n="days_unit">ngày</span></div>
+                    <div class="kpi-sub tabular-nums" id="kpi-record-meta">—</div>
+                    <div class="kpi-meter" id="meter-record"><span></span><span></span><span></span><span></span><span></span></div>
                 </div>
             </section>
 
-            <!-- 2 COLUMNS: TERMINAL LOGS (LEFT) + LEADERBOARD & SYSTEM STATUS (RIGHT) -->
+            <!-- MAIN 2-COLUMN BODY: 3 LOG BOXES (LEFT) + CHARTS, LEADERBOARD, FEATURES & STATUS (RIGHT) -->
             <section class="stats-columns">
                 <div class="logs-stack">
-                    <div class="terminal-block">
-                        <div class="block-heading">
-                            <h2 data-i18n="term_sessions_title">Nhật ký phiên truy cập</h2>
-                            <span class="muted-note" data-i18n="logs_subheading">Xoay vòng tự động 7 ngày</span>
-                        </div>
-                        <div class="terminal-window">
-                            <div class="terminal-header">
-                                <div class="terminal-dots">
-                                    <span class="terminal-dot dot-red"></span>
-                                    <span class="terminal-dot dot-yellow"></span>
-                                    <span class="terminal-dot dot-green"></span>
-                                </div>
-                                <span class="terminal-title">sessions.log</span>
-                            </div>
-                            <div class="terminal-body" id="terminal-sessions-feed"></div>
+                    <div class="card-head logs-head">
+                        <div>
+                            <h2 data-i18n="logs_heading">Hoạt động gần đây</h2>
+                            <p class="muted-note" data-i18n="logs_subheading">Ghi lại 7 ngày gần nhất, dữ liệu cũ tự động được dọn</p>
                         </div>
                     </div>
 
                     <div class="terminal-block">
                         <div class="block-heading">
-                            <h2 data-i18n="term_toggles_title">Nhật ký bật / tắt tính năng</h2>
+                            <h3 data-i18n="term_sessions_title">Nhật ký hoạt động</h3>
                         </div>
                         <div class="terminal-window">
                             <div class="terminal-header">
@@ -146,15 +130,19 @@
                                     <span class="terminal-dot dot-yellow"></span>
                                     <span class="terminal-dot dot-green"></span>
                                 </div>
-                                <span class="terminal-title">toggles.log</span>
+                                <span class="terminal-title" data-i18n="term_sessions_badge">Hoạt động</span>
                             </div>
-                            <div class="terminal-body" id="terminal-toggles-feed"></div>
+                            <div class="terminal-body" id="terminal-sessions-feed">
+                                <div class="skel-term-line skel-dark" style="width:76%"></div>
+                                <div class="skel-term-line skel-dark" style="width:62%"></div>
+                                <div class="skel-term-line skel-dark" style="width:84%"></div>
+                            </div>
                         </div>
                     </div>
 
                     <div class="terminal-block">
                         <div class="block-heading">
-                            <h2 data-i18n="term_actions_title">Nhật ký thao tác &amp; cấu hình</h2>
+                            <h3 data-i18n="term_settings_title">Thay đổi cài đặt</h3>
                         </div>
                         <div class="terminal-window">
                             <div class="terminal-header">
@@ -163,9 +151,48 @@
                                     <span class="terminal-dot dot-yellow"></span>
                                     <span class="terminal-dot dot-green"></span>
                                 </div>
-                                <span class="terminal-title">actions.log</span>
+                                <span class="terminal-title" data-i18n="term_settings_badge">Cài đặt</span>
                             </div>
-                            <div class="terminal-body" id="terminal-actions-feed"></div>
+                            <div class="terminal-body" id="terminal-toggles-feed">
+                                <div class="skel-term-line skel-dark" style="width:80%"></div>
+                                <div class="skel-term-line skel-dark" style="width:58%"></div>
+                                <div class="skel-term-line skel-dark" style="width:72%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="terminal-block">
+                        <div class="block-heading">
+                            <h3 data-i18n="term_members_title">Thành viên mới tham gia</h3>
+                        </div>
+                        <div class="terminal-window">
+                            <div class="terminal-header">
+                                <div class="terminal-dots">
+                                    <span class="terminal-dot dot-red"></span>
+                                    <span class="terminal-dot dot-yellow"></span>
+                                    <span class="terminal-dot dot-green"></span>
+                                </div>
+                                <span class="terminal-title" data-i18n="term_members_badge">Thành viên</span>
+                            </div>
+                            <div class="terminal-body" id="terminal-members-feed">
+                                <div class="skel-term-line skel-dark" style="width:74%"></div>
+                                <div class="skel-term-line skel-dark" style="width:68%"></div>
+                                <div class="skel-term-line skel-dark" style="width:82%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="stats-block">
+                        <div class="card-head">
+                            <div>
+                                <h2 data-i18n="versions_title">Phiên bản &amp; Trình duyệt</h2>
+                                <p class="muted-note" data-i18n="versions_sub">Các phiên bản script và trình duyệt đang được sử dụng</p>
+                            </div>
+                        </div>
+                        <div class="chips-row" id="env-chips">
+                            <span class="skel skel-chip" style="width:76px"></span>
+                            <span class="skel skel-chip" style="width:94px"></span>
+                            <span class="skel skel-chip" style="width:68px"></span>
                         </div>
                     </div>
                 </div>
@@ -174,37 +201,54 @@
                     <div class="stats-block">
                         <div class="card-head">
                             <div>
-                                <h2 data-i18n="lb_heading">Top 5 Chuỗi ngày sử dụng</h2>
-                                <p class="muted-note" data-i18n="lb_subheading">Tính theo ngày liên tiếp (UTC+7)</p>
+                                <h2 data-i18n="lb_heading">BXH Top 5 hoạt động</h2>
+                                <p class="muted-note" data-i18n="lb_subheading">Ghi nhận những người dùng hoạt động nhiều nhất</p>
                             </div>
                         </div>
-                        <div class="rank-list" id="leaderboard-list"></div>
+                        <div class="rank-list" id="leaderboard-list">
+                            <div class="rank-row"><span class="skel skel-rank-badge"></span><span class="skel skel-rank-av"></span><div class="rank-user"><div class="skel skel-rank-name" style="width:68%"></div></div><div class="rank-bar-track"><div class="skel skel-bar-full"></div></div><div class="rank-right"><div class="skel skel-rank-stat"></div></div></div>
+                            <div class="rank-row"><span class="skel skel-rank-badge"></span><span class="skel skel-rank-av"></span><div class="rank-user"><div class="skel skel-rank-name" style="width:56%"></div></div><div class="rank-bar-track"><div class="skel skel-bar-full"></div></div><div class="rank-right"><div class="skel skel-rank-stat"></div></div></div>
+                            <div class="rank-row"><span class="skel skel-rank-badge"></span><span class="skel skel-rank-av"></span><div class="rank-user"><div class="skel skel-rank-name" style="width:62%"></div></div><div class="rank-bar-track"><div class="skel skel-bar-full"></div></div><div class="rank-right"><div class="skel skel-rank-stat"></div></div></div>
+                            <div class="rank-row"><span class="skel skel-rank-badge"></span><span class="skel skel-rank-av"></span><div class="rank-user"><div class="skel skel-rank-name" style="width:48%"></div></div><div class="rank-bar-track"><div class="skel skel-bar-full"></div></div><div class="rank-right"><div class="skel skel-rank-stat"></div></div></div>
+                            <div class="rank-row"><span class="skel skel-rank-badge"></span><span class="skel skel-rank-av"></span><div class="rank-user"><div class="skel skel-rank-name" style="width:52%"></div></div><div class="rank-bar-track"><div class="skel skel-bar-full"></div></div><div class="rank-right"><div class="skel skel-rank-stat"></div></div></div>
+                        </div>
                     </div>
 
                     <div class="stats-block">
                         <div class="card-head">
                             <div>
-                                <h2 data-i18n="sys_heading">Trạng thái hệ thống</h2>
-                                <p class="muted-note" data-i18n="sys_sub">Đồng bộ thời gian thực qua API máy chủ</p>
+                                <h2 data-i18n="chart_title">Người dùng theo thời gian</h2>
+                                <p class="muted-note" data-i18n="chart_sub">Số người dùng theo ngày hoặc theo tháng</p>
+                            </div>
+                            <div class="segmented" role="tablist">
+                                <button type="button" class="seg-btn active" data-chart-mode="daily" data-i18n="tab_daily">Theo ngày</button>
+                                <button type="button" class="seg-btn" data-chart-mode="monthly" data-i18n="tab_monthly">Theo tháng</button>
                             </div>
                         </div>
-                        <div class="health-list" id="system-health-list">
-                            <div class="health-row">
-                                <span data-i18n="sys_api">API Sync (/api/sync)</span>
-                                <span class="health-ok" id="health-api-state">Online</span>
+                        <div class="chart-stage" id="traffic-chart-stage">
+                            <div class="skel-chart" aria-hidden="true">
+                                <span class="skel skel-chart-bar" style="height:42%"></span>
+                                <span class="skel skel-chart-bar" style="height:68%"></span>
+                                <span class="skel skel-chart-bar" style="height:54%"></span>
+                                <span class="skel skel-chart-bar" style="height:86%"></span>
+                                <span class="skel skel-chart-bar" style="height:62%"></span>
+                                <span class="skel skel-chart-bar" style="height:94%"></span>
                             </div>
-                            <div class="health-row">
-                                <span data-i18n="sys_db">Cơ sở dữ liệu Firestore</span>
-                                <span class="health-ok" id="health-db-state">Online</span>
+                        </div>
+                    </div>
+
+                    <div class="stats-block">
+                        <div class="card-head">
+                            <div>
+                                <h2 data-i18n="features_rank_title">Tính năng nổi bật</h2>
+                                <p class="muted-note" data-i18n="features_rank_sub">Tổng hợp trong 7 ngày gần nhất</p>
                             </div>
-                            <div class="health-row">
-                                <span data-i18n="sys_retention">Xoay vòng log 7 ngày</span>
-                                <span class="health-meta tabular-nums" id="health-retention-state">7d</span>
-                            </div>
-                            <div class="health-row">
-                                <span data-i18n="sys_updated">Cập nhật gần nhất</span>
-                                <span class="health-meta tabular-nums" id="health-updated-at">—</span>
-                            </div>
+                        </div>
+                        <div class="feature-bars" id="feature-bars">
+                            <div class="fbar-row"><div class="fbar-top"><span class="skel skel-fbar-lbl" style="width:44%"></span><span class="skel skel-fbar-num"></span></div><div class="fbar-track"><div class="skel skel-bar-full"></div></div></div>
+                            <div class="fbar-row"><div class="fbar-top"><span class="skel skel-fbar-lbl" style="width:58%"></span><span class="skel skel-fbar-num"></span></div><div class="fbar-track"><div class="skel skel-bar-full"></div></div></div>
+                            <div class="fbar-row"><div class="fbar-top"><span class="skel skel-fbar-lbl" style="width:38%"></span><span class="skel skel-fbar-num"></span></div><div class="fbar-track"><div class="skel skel-bar-full"></div></div></div>
+                            <div class="fbar-row"><div class="fbar-top"><span class="skel skel-fbar-lbl" style="width:50%"></span><span class="skel skel-fbar-num"></span></div><div class="fbar-track"><div class="skel skel-bar-full"></div></div></div>
                         </div>
                     </div>
                 </div>
@@ -214,11 +258,11 @@
 
     <footer class="footer">
         <div class="container footer-inner">
-            <span>YouTube Customizer · <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
+            <span>© 2026 YouTube Customizer · <a href="https://huyvu2512.io.vn" target="_blank" rel="noopener noreferrer">Huy Vũ</a></span>
             <div class="footer-links">
                 <a href="./" data-i18n="nav_home">Trang chủ</a>
                 <a href="./stats" data-i18n="nav_stats">Thông số</a>
-                <a href="./#setup" data-i18n="nav_guide">Hướng dẫn</a>
+                <a href="./guide" data-i18n="nav_guide">Hướng dẫn</a>
                 <a href="https://github.com/huyvu2512/youtube-customizer" target="_blank" rel="noopener noreferrer">GitHub <svg class="ext-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
             </div>
         </div>
