@@ -73,7 +73,7 @@ export async function createReportIssue(payload = {}, { token = '', fetchImpl = 
     });
 
     let ghRes = await postIssue(true);
-    if (ghRes.status === 422) {
+    if (ghRes.status === 403 || ghRes.status === 422) {
         ghRes = await postIssue(false);
     }
 
@@ -115,13 +115,16 @@ export default async function handler(req, res) {
     }
 
     const dedupKey = `${String(body?.title || '').trim().toLowerCase().slice(0, 120)}::${String(body?.description || body?.body || '').trim().toLowerCase().slice(0, 200)}`;
-    if (dedupKey !== '::' && isRecentDuplicate('report_dedup', dedupKey, { ttlMs: 10 * 60 * 1000 })) {
+    if (dedupKey !== '::' && isRecentDuplicate('report_dedup', dedupKey, { ttlMs: 10 * 60 * 1000, record: false })) {
         sendJson(res, 429, { ok: false, error: 'Duplicate report recently submitted.' }, { retryAfterSec: 60 });
         return;
     }
 
     try {
         const result = await createReportIssue(body, { token: process.env.GITHUB_TOKEN || '' });
+        if (dedupKey !== '::' && result.status >= 200 && result.status < 300) {
+            isRecentDuplicate('report_dedup', dedupKey, { ttlMs: 10 * 60 * 1000, record: true });
+        }
         sendJson(res, result.status, result.payload);
     } catch (err) {
         sendJson(res, 500, { ok: false, error: 'Failed to submit report' });
