@@ -1,3 +1,7 @@
+## v3.9.99 — 08/12/2026 23:43
+
+- **[4d51979](https://github.com/huyvu2512/youtube-customizer/commit/4d5197950cd9d450b073c29ead29a2a220f17a1a)** Tự đo bề rộng thực tế từng câu để căn khung ra giữa rồi mới chạy chữ từ trái sang phải.
+
 ## v3.9.98 — 08/12/2026 23:31
 
 - **[47ca691](https://github.com/huyvu2512/youtube-customizer/commit/47ca6917db0a4ec1bb02946d7d2fbc056bfb1374)** Khóa mép trái khung chạy chữ (width 68%, canh trái) chuẩn YouTube, hết giật ngang.
