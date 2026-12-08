@@ -1589,29 +1589,26 @@ html:not([dark]) .ytc-sub-stop-btn {
     margin-left: auto !important;
     margin-right: auto !important;
     width: fit-content !important;
-    max-width: min(82%, 72ch) !important;
+    max-width: 88% !important;
     text-align: center !important;
-    text-wrap: balance !important;
-    line-height: 1.38 !important;
+    line-height: normal !important;
     pointer-events: none !important;
-    overflow: visible !important;
+    overflow: hidden !important;
     cursor: default !important;
 }
-@keyframes ytcSubFadeIn {
-    from { opacity: 0.72; }
-    to { opacity: 1; }
+.ytc-sub-overlay .ytc-sub-window .captions-text {
+    will-change: transform;
 }
 .ytc-sub-overlay .ytc-sub-seg {
-    border-radius: 2px !important;
-    padding: 0 4px !important;
-    animation: ytcSubFadeIn 0.12s ease-out;
+    border-radius: 0 !important;
+    padding: 0 0.25em !important;
 }
 @supports (container-type: size) {
     .ytc-sub-overlay .ytc-sub-seg {
-        font-size: calc(max(13px, min(3.6cqh, 2.6cqw)) * var(--ytc-sub-font-scale, 1)) !important;
+        font-size: calc(max(14px, min(4.2cqh, 2.5cqw)) * var(--ytc-sub-font-scale, 1)) !important;
     }
     .ytc-sub-overlay .ytc-sub-orig-line .ytc-sub-seg {
-        font-size: calc(max(11px, min(2.95cqh, 2.13cqw)) * var(--ytc-sub-font-scale, 1)) !important;
+        font-size: calc(max(12px, min(3.4cqh, 2.05cqw)) * var(--ytc-sub-font-scale, 1)) !important;
     }
 }
 .ytc-sub-overlay .ytc-sub-orig-line {

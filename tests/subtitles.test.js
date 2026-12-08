@@ -18,6 +18,7 @@ import {
     getSubtitleCapabilityState,
     extractSpeechClauseToCommit,
     computeLiveCueDwellMs,
+    splitTextIntoBalancedLines,
     parseSubtitleFile,
     loadExternalSubtitleFile,
     replayExternalSubtitleFile,
@@ -837,4 +838,9 @@ test('computeLiveCueDwellMs paces normal reading comfortably and catches up when
     assert.equal(longNormal >= 2500 && longNormal <= 2800, true);
     assert.equal(catchUp >= 950 && catchUp <= 1350, true);
     assert.equal(catchUp < longNormal, true);
+
+    assert.deepEqual(splitTextIntoBalancedLines('Xin chào các bạn', 68), ['Xin chào các bạn']);
+    const twoLines = splitTextIntoBalancedLines('Hôm nay chúng ta sẽ cùng nhau đi khám phá khắp thành phố Hàng Châu và gặp rất nhiều người bạn mới nhé mọi người.', 68);
+    assert.equal(twoLines.length, 2);
+    assert.equal(twoLines.every(l => l.length > 0), true);
 });

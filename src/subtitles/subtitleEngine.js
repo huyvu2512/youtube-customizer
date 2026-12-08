@@ -77,6 +77,8 @@ let activeAbortController = null;
 let liveDomObserver = null;
 let liveDebounceTimer = null;
 let liveAutoHideTimer = null;
+let rollupAnimTimer = null;
+let liveRollupLines = [];
 let lastLiveRawText = '';
 let livePendingSince = 0;
 let liveRequestSeq = 0;
@@ -1184,7 +1186,42 @@ function resolveYouTubeCaptionStyles(player) {
     };
 }
 
+/**
+ * Chia 1 câu phụ đề thành tối đa 2 dòng cân đối (không bao giờ tràn xuống 3 dòng).
+ */
+export function splitTextIntoBalancedLines(text = '', maxCharsPerLine = 68) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    if (clean.length <= maxCharsPerLine) return [clean];
+
+    const mid = Math.floor(clean.length / 2);
+    let splitIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 1; i < clean.length - 1; i++) {
+        if (clean[i] === ' ') {
+            const dist = Math.abs(i - mid);
+            if (dist < bestDist) {
+                bestDist = dist;
+                splitIdx = i;
+            }
+        }
+    }
+    if (splitIdx <= 0) return [clean];
+    const first = clean.slice(0, splitIdx).trim();
+    const second = clean.slice(splitIdx + 1).trim();
+    return second ? [first, second] : [first];
+}
+
+function clearRollupAnimationState() {
+    if (rollupAnimTimer) {
+        nativeClearTimeout(rollupAnimTimer);
+        rollupAnimTimer = null;
+    }
+    liveRollupLines = [];
+}
+
 function removeCustomCaptionWindow() {
+    clearRollupAnimationState();
     if (typeof document === 'undefined') return;
     document.querySelectorAll('#movie_player .ytc-sub-overlay, #movie_player .ytc-sub-window').forEach(el => el.remove());
     document.querySelectorAll('#movie_player .ytc-sub-dual-line').forEach(el => el.remove());
@@ -1194,7 +1231,7 @@ function removeCustomCaptionWindow() {
     if (container) container.classList.remove('ytc-sub-override-native');
 }
 
-function renderCueInYouTubeStyle(origText, transText) {
+function renderCueInYouTubeStyle(origText, transText, { rollup = false } = {}) {
     if (typeof document === 'undefined') return;
     const player = getWatchPlayer();
     const nativeContainer = document.querySelector('#movie_player .ytp-caption-window-container');
@@ -1211,6 +1248,7 @@ function renderCueInYouTubeStyle(origText, transText) {
 
     let overlay = host.querySelector?.('.ytc-sub-overlay');
     if (!transText && !origText) {
+        clearRollupAnimationState();
         if (overlay) overlay.style.display = 'none';
         return;
     }
@@ -1228,7 +1266,7 @@ function renderCueInYouTubeStyle(origText, transText) {
     let customWin = overlay.querySelector?.('.ytc-sub-window');
     if (!customWin) {
         customWin = document.createElement('div');
-        customWin.className = 'caption-window ytp-caption-window-bottom ytc-sub-window';
+        customWin.className = 'caption-window ytp-caption-window-bottom ytp-caption-window-rollup ytc-sub-window';
         customWin.setAttribute('dir', 'ltr');
         customWin.style.bottom = '2%';
         overlay.appendChild(customWin);
@@ -1253,8 +1291,6 @@ function renderCueInYouTubeStyle(origText, transText) {
         customWin.appendChild(captionsText);
     }
 
-    captionsText.replaceChildren();
-
     const scaleFontSize = (styleStr, factor) => {
         return styleStr.replace(/font-size\s*:\s*([\d.]+)(px|em|rem|%)/i, (_, num, unit) => {
             const scaled = (parseFloat(num) * factor).toFixed(2).replace(/\.00$/, '');
@@ -1277,12 +1313,85 @@ function renderCueInYouTubeStyle(origText, transText) {
         return line;
     };
 
+    // Chế độ cuộn 2 dòng chuẩn YouTube (transition transform .433s cubic-bezier(0,0,.2,1)) cho sub trực tiếp
+    if (rollup && displayMode !== 'dual') {
+        const cleanLine = String(transText || origText || '').replace(/\s+/g, ' ').trim();
+        if (!cleanLine) return;
+        if (liveRollupLines.length > 0 && liveRollupLines[liveRollupLines.length - 1] === cleanLine) return;
+
+        if (rollupAnimTimer) {
+            nativeClearTimeout(rollupAnimTimer);
+            rollupAnimTimer = null;
+            if (liveRollupLines.length > 2) liveRollupLines = liveRollupLines.slice(-2);
+        }
+
+        const prevCount = liveRollupLines.length;
+        liveRollupLines.push(cleanLine);
+
+        captionsText.style.transition = 'none';
+        captionsText.style.transform = 'translateY(0)';
+        customWin.style.height = '';
+
+        if (prevCount < 2) {
+            captionsText.replaceChildren();
+            for (const lineTxt of liveRollupLines) {
+                captionsText.appendChild(makeLine(lineTxt, 'ytc-sub-trans-line'));
+            }
+            return;
+        }
+
+        // Đang có 2 dòng + thêm dòng thứ 3 -> dựng 3 dòng trong khung khóa cao 2 dòng, trượt lên đúng 1 dòng như YouTube
+        const threeLines = liveRollupLines.slice(-3);
+        captionsText.replaceChildren();
+        const lineNodes = threeLines.map(txt => {
+            const node = makeLine(txt, 'ytc-sub-trans-line');
+            captionsText.appendChild(node);
+            return node;
+        });
+
+        const line1H = lineNodes[0]?.offsetHeight || 26;
+        const line2H = lineNodes[1]?.offsetHeight || line1H;
+        if (line1H > 0 && line2H > 0) {
+            customWin.style.height = `${line1H + line2H}px`;
+            void captionsText.offsetHeight;
+            captionsText.style.transition = 'transform 0.433s cubic-bezier(0, 0, 0.2, 1)';
+            captionsText.style.transform = `translateY(-${line1H}px)`;
+            rollupAnimTimer = nativeSetTimeout(() => {
+                rollupAnimTimer = null;
+                liveRollupLines = liveRollupLines.slice(-2);
+                captionsText.style.transition = 'none';
+                captionsText.style.transform = 'none';
+                customWin.style.height = '';
+                if (lineNodes[0]?.parentNode === captionsText) {
+                    lineNodes[0].remove();
+                }
+            }, 440);
+        } else {
+            liveRollupLines = liveRollupLines.slice(-2);
+            captionsText.replaceChildren();
+            for (const txt of liveRollupLines) {
+                captionsText.appendChild(makeLine(txt, 'ytc-sub-trans-line'));
+            }
+        }
+        return;
+    }
+
+    // Chế độ tiêu chuẩn (VOD / file sub / song ngữ): luôn giới hạn gọn tối đa 2 dòng cân đối
+    clearRollupAnimationState();
+    captionsText.style.transition = 'none';
+    captionsText.style.transform = 'none';
+    customWin.style.height = '';
+    captionsText.replaceChildren();
+
     if (displayMode === 'dual' && origText && transText && origText !== transText) {
         captionsText.appendChild(makeLine(origText, 'ytc-sub-orig-line'));
         captionsText.appendChild(makeLine(transText, 'ytc-sub-trans-line'));
     } else {
         const displayStr = String(transText || origText || '');
-        const visualLines = displayStr.split('\n').map(l => l.trim()).filter(Boolean).slice(-2);
+        const explicitLines = displayStr.split('\n').map(l => l.trim()).filter(Boolean);
+        const visualLines = explicitLines.length > 1
+            ? explicitLines.slice(-2)
+            : splitTextIntoBalancedLines(displayStr, 68);
         if (visualLines.length === 0) {
             captionsText.appendChild(makeLine(displayStr, 'ytc-sub-trans-line'));
         } else {
@@ -1330,8 +1439,8 @@ function clearLiveAutoHide() {
     }
 }
 
-function renderLiveCueWithAutoHide(origText, transText) {
-    renderCueInYouTubeStyle(origText, transText);
+function renderLiveCueWithAutoHide(origText, transText, { rollup = false } = {}) {
+    renderCueInYouTubeStyle(origText, transText, { rollup });
     clearLiveAutoHide();
     if (!transText && !origText) return;
     const contentLen = String(transText || origText).length;
@@ -1774,7 +1883,7 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
 
         currentDisplayedAt = Date.now();
         currentMinDwellMs = computeLiveCueDwellMs(nextItem.transText, displayQueue.length);
-        renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText);
+        renderLiveCueWithAutoHide(nextItem.origText, nextItem.transText, { rollup: true });
 
         if (displayQueue.length > 0) {
             if (liveSpeechState.displayTimer) nativeClearTimeout(liveSpeechState.displayTimer);
@@ -1916,7 +2025,7 @@ async function startLiveSpeechTranslation(speechLang, targetLang) {
                 const isFinal = Boolean(res?.isFinal);
                 if (isFinal && prevLen >= transcript.length) continue;
 
-                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal, maxWords: 16, maxChars: 92 });
+                const clause = extractSpeechClauseToCommit(transcript, prevLen, { isFinal, maxWords: 13, maxChars: 68 });
                 committedLenByIdx.set(i, clause.nextCommittedLen);
                 const rolledOver = clause.nextCommittedLen > prevLen && !isFinal;
                 const toDisplay = rolledOver ? (clause.text || clause.displayText) : (clause.displayText || clause.text);
