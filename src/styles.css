@@ -370,8 +370,8 @@ html[dark] ytd-topbar-logo-renderer #country-code {
     background-color: rgba(255, 255, 255, 0.1);
 }
 #ytc-settings-btn svg {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     display: block;
 }
 html:not([dark]) #ytc-settings-btn {

@@ -78,6 +78,8 @@ let liveDomObserver = null;
 let liveDebounceTimer = null;
 let liveAutoHideTimer = null;
 let lastLiveRawText = '';
+let livePendingSince = 0;
+let liveRequestSeq = 0;
 
 let errorResetTimer = null;
 let externalSubtitleFile = null;
@@ -542,6 +544,30 @@ export function isActiveLiveStream() {
     return false;
 }
 
+export function isLiveOrPostLiveDvr() {
+    if (isActiveLiveStream()) return true;
+    const player = getWatchPlayer();
+    if (player && typeof player.getVideoData === 'function') {
+        try {
+            const vd = player.getVideoData();
+            if (vd && (vd.isLive || vd.isPostLiveDvr)) return true;
+        } catch (e) {}
+    }
+    if (player && typeof player.getPlayerResponse === 'function') {
+        try {
+            const resp = player.getPlayerResponse();
+            const vid = getCurrentWatchVideoId();
+            if (resp?.videoDetails && (!vid || resp.videoDetails.videoId === vid)) {
+                if (resp.videoDetails.isLive || resp.videoDetails.isLiveContent) return true;
+            }
+        } catch (e) {}
+    }
+    if (typeof document !== 'undefined' && document.querySelector('#movie_player .ytp-caption-window-rollup')) {
+        return true;
+    }
+    return false;
+}
+
 export function getChromiumMajorVersion(
     ua = typeof navigator !== 'undefined' ? navigator.userAgent : '',
     uaData = typeof navigator !== 'undefined' ? navigator.userAgentData : null
@@ -843,7 +869,8 @@ async function acquireFullTrackCues(videoId, track, signal) {
     // 4. Kích hoạt YouTube player nạp track gốc (kèm PO Token chuẩn) và bắt qua interceptor / Performance API
     const player = getWatchPlayer();
     if (player) {
-        const waitPromise = waitForInterceptedTimedtext(videoId, track.languageCode, 4500);
+        const waitMs = isLiveOrPostLiveDvr() ? 1400 : 4500;
+        const waitPromise = waitForInterceptedTimedtext(videoId, track.languageCode, waitMs);
         try {
             if (typeof player.loadModule === 'function') player.loadModule('captions');
             const ccBtn = player.querySelector?.('.ytp-subtitles-button');
@@ -1208,19 +1235,84 @@ function renderLiveCueWithAutoHide(origText, transText) {
 }
 
 // --------------------------------------------------------------------------
-// CHẾ ĐỘ PHỤ ĐỀ LIVE TRỰC TIẾP (KHI XEM LIVESTREAM ĐANG PHÁT CÓ CC)
+// CHẾ ĐỘ PHỤ ĐỀ LIVE TRỰC TIẾP (KHI XEM LIVESTREAM HOẶC POST-LIVE CÓ CC)
 // --------------------------------------------------------------------------
-function startLiveDomTranslation(targetLang) {
+function ensureNativeCaptionsActive(chosenTrack = null) {
+    const player = getWatchPlayer();
+    if (!player) return;
+    try {
+        if (typeof player.loadModule === 'function') player.loadModule('captions');
+        const ccBtn = player.querySelector?.('.ytp-subtitles-button');
+        if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
+            ccBtn.click();
+        }
+        if (chosenTrack?.languageCode && typeof player.setOption === 'function') {
+            player.setOption('captions', 'track', {
+                languageCode: chosenTrack.languageCode,
+                kind: chosenTrack.kind || undefined
+            });
+        }
+    } catch (e) {}
+}
+
+function startLiveDomTranslation(targetLang, chosenTrack = null) {
     stopLiveDomTranslation();
+    ensureNativeCaptionsActive(chosenTrack);
     const container = document.querySelector('#movie_player .ytp-caption-window-container:not(.ytc-sub-overlay)');
     if (!container) return false;
 
     activeStatus = 'live';
     activeTargetLang = targetLang;
+    if (chosenTrack?.key) activeSourceKey = chosenTrack.key;
     notifyStatus();
 
     const liveVideoContext = extractVideoContextPack(getWatchPlayer());
     const recentLiveTranslated = [];
+    const MAX_WAIT_MS = 650;
+    const TRAILING_MS = 220;
+
+    const dispatchLiveTranslation = async (rawText) => {
+        livePendingSince = 0;
+        const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
+        const cacheKey = `${targetLang}:${aiTag}:${rawText}`;
+        if (livePhraseCache.has(cacheKey)) {
+            if (activeStatus === 'live') {
+                renderLiveCueWithAutoHide(rawText, livePhraseCache.get(cacheKey));
+            }
+            return;
+        }
+        const seq = ++liveRequestSeq;
+        try {
+            let trans = '';
+            if (isAiConfigured(currentConfig)) {
+                try {
+                    const res = await translateBatchWithAI({
+                        batch: [{ index: 0, text: rawText }],
+                        prevContextLines: recentLiveTranslated,
+                        videoContext: liveVideoContext,
+                        targetLang,
+                        config: currentConfig
+                    });
+                    trans = res?.[0]?.transText || '';
+                } catch (e) {}
+            }
+            if (!trans) {
+                trans = await fetchTextFromGoogleTranslate(rawText, 'auto', targetLang);
+            }
+            if (trans) {
+                recentLiveTranslated.push(trans);
+                if (recentLiveTranslated.length > 6) recentLiveTranslated.shift();
+                if (livePhraseCache.size > 300) {
+                    const firstKey = livePhraseCache.keys().next().value;
+                    livePhraseCache.delete(firstKey);
+                }
+                livePhraseCache.set(cacheKey, trans);
+                if (activeStatus === 'live' && seq === liveRequestSeq) {
+                    renderLiveCueWithAutoHide(rawText, trans);
+                }
+            }
+        } catch (e) {}
+    };
 
     const handleLiveCaptionChange = () => {
         const segs = Array.from(container.querySelectorAll('.caption-window:not(.ytc-sub-window) .ytp-caption-segment'));
@@ -1235,44 +1327,31 @@ function startLiveDomTranslation(targetLang) {
         const aiTag = isAiConfigured(currentConfig) ? currentConfig.aiProvider : 'free';
         const cacheKey = `${targetLang}:${aiTag}:${rawText}`;
         if (livePhraseCache.has(cacheKey)) {
-            const trans = livePhraseCache.get(cacheKey);
-            renderLiveCueWithAutoHide(rawText, trans);
+            livePendingSince = 0;
+            renderLiveCueWithAutoHide(rawText, livePhraseCache.get(cacheKey));
             return;
         }
 
-        if (liveDebounceTimer) nativeClearTimeout(liveDebounceTimer);
-        liveDebounceTimer = nativeSetTimeout(async () => {
-            try {
-                let trans = '';
-                if (isAiConfigured(currentConfig)) {
-                    try {
-                        const res = await translateBatchWithAI({
-                            batch: [{ index: 0, text: rawText }],
-                            prevContextLines: recentLiveTranslated,
-                            videoContext: liveVideoContext,
-                            targetLang,
-                            config: currentConfig
-                        });
-                        trans = res?.[0]?.transText || '';
-                    } catch (e) {}
-                }
-                if (!trans) {
-                    trans = await fetchTextFromGoogleTranslate(rawText, 'auto', targetLang);
-                }
-                if (trans) {
-                    recentLiveTranslated.push(trans);
-                    if (recentLiveTranslated.length > 6) recentLiveTranslated.shift();
-                    if (livePhraseCache.size > 300) {
-                        const firstKey = livePhraseCache.keys().next().value;
-                        livePhraseCache.delete(firstKey);
-                    }
-                    livePhraseCache.set(cacheKey, trans);
-                    if (activeStatus === 'live') {
-                        renderLiveCueWithAutoHide(rawText, trans);
-                    }
-                }
-            } catch (e) {}
-        }, 280);
+        const now = Date.now();
+        if (!livePendingSince) livePendingSince = now;
+        const elapsed = now - livePendingSince;
+        const endsSentence = /[.!?。！？…]$/.test(rawText);
+
+        if (liveDebounceTimer) {
+            nativeClearTimeout(liveDebounceTimer);
+            liveDebounceTimer = null;
+        }
+
+        if (endsSentence || elapsed >= MAX_WAIT_MS) {
+            dispatchLiveTranslation(rawText);
+            return;
+        }
+
+        const delayMs = Math.max(60, Math.min(TRAILING_MS, MAX_WAIT_MS - elapsed));
+        liveDebounceTimer = nativeSetTimeout(() => {
+            liveDebounceTimer = null;
+            dispatchLiveTranslation(lastLiveRawText || rawText);
+        }, delayMs);
     };
 
     liveDomObserver = new MutationObserver(handleLiveCaptionChange);
@@ -1292,6 +1371,8 @@ function stopLiveDomTranslation() {
         liveDebounceTimer = null;
     }
     lastLiveRawText = '';
+    livePendingSince = 0;
+    liveRequestSeq++;
 }
 
 /**
@@ -1784,19 +1865,11 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
     );
 
     if (!useExternalFile) {
-        // Nếu đang có phụ đề gốc trên Livestream -> dùng dịch cuốn chiếu DOM
-        const nativeCc = hasNativeCaptions();
-        if (isActiveLiveStream() && nativeCc) {
-            const player = getWatchPlayer();
-            const ccBtn = player?.querySelector?.('.ytp-subtitles-button');
-            if (ccBtn && ccBtn.getAttribute('aria-pressed') === 'false') {
-                try { ccBtn.click(); } catch (e) {}
-            }
-            return startLiveDomTranslation(tl);
-        }
-
         const tracks = getAvailableCaptionTracks();
+        const nativeCc = hasNativeCaptions();
         const isExplicitSpeech = typeof sourceKey === 'string' && sourceKey.startsWith('speech:');
+
+        // Ưu tiên tuyệt đối khi người dùng chủ động chọn Nghe trực tiếp (Google/Chrome Speech)
         if (isExplicitSpeech || (tracks.length === 0 && !nativeCc)) {
             const chosenSpeech = getLiveSpeechLanguageChoices().find(c => c.key === sourceKey)
                 || getLiveSpeechLanguageChoices()[0];
@@ -1804,6 +1877,12 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
         }
 
         const chosenTrack = tracks.find(t => t.key === sourceKey) || tracks[0];
+
+        // Nếu đang xem Livestream có phụ đề gốc -> dịch cuốn chiếu DOM trực tiếp
+        if (isActiveLiveStream() && nativeCc) {
+            return startLiveDomTranslation(tl, chosenTrack || null);
+        }
+
         if (!chosenTrack) {
             activeStatus = 'error';
             activeError = 'no_tracks';
@@ -1850,7 +1929,7 @@ export async function startFullSubtitleTranslation({ sourceKey, targetLang } = {
 
         if (!rawCues || rawCues.length === 0) {
             if (!chosenSource.isExternalFile) {
-                const liveStarted = startLiveDomTranslation(tl);
+                const liveStarted = startLiveDomTranslation(tl, chosenSource);
                 if (liveStarted) return true;
             }
             activeStatus = 'error';

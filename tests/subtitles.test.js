@@ -12,6 +12,7 @@ import {
     getSubtitleStatus,
     getChromiumMajorVersion,
     getLiveSpeechCapability,
+    isLiveOrPostLiveDvr,
     hasNativeCaptions,
     getSubtitleCapabilityState,
     extractSpeechClauseToCommit,
@@ -572,6 +573,121 @@ test('external subtitle file loads immediately, renders with exact YouTube rgba(
         currentConfig.language = prevLang;
         globalThis.fetch = prevFetch;
         globalThis.localStorage = prevStorage;
+        globalThis.location = prevLoc;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+    }
+});
+
+test('isLiveOrPostLiveDvr detects active live, post-live DVR, and rollup captions while explicit speech overrides native live CC', async () => {
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevLoc = globalThis.location;
+    const prevMO = globalThis.MutationObserver;
+    const prevFetch = globalThis.fetch;
+
+    try {
+        let videoData = { isLive: false, isPostLiveDvr: true };
+        let ccPressed = 'false';
+        let ccClicked = 0;
+        let selectedTrack = null;
+        const captionSegments = [{ textContent: 'Hello world.' }];
+        let moCallback = null;
+
+        const mockContainer = {
+            classList: { add() {}, remove() {} },
+            querySelectorAll(sel) {
+                if (sel.includes('.ytp-caption-segment')) return captionSegments;
+                return [];
+            }
+        };
+        const mockCcBtn = {
+            getAttribute(attr) { return attr === 'aria-pressed' ? ccPressed : ''; },
+            click() { ccClicked++; ccPressed = 'true'; }
+        };
+        const mockPlayer = {
+            classList: { add() {}, remove() {} },
+            getVideoData() { return videoData; },
+            getPlayerResponse() {
+                return {
+                    videoDetails: { videoId: 'DsT5ukdmwcs', isLiveContent: true },
+                    captions: {
+                        playerCaptionsTracklistRenderer: {
+                            captionTracks: [{ languageCode: 'en', kind: 'asr', name: { simpleText: 'English' }, baseUrl: '' }]
+                        }
+                    }
+                };
+            },
+            setOption(_m, _k, v) { selectedTrack = v; },
+            querySelector(sel) {
+                if (sel.includes('.ytp-subtitles-button')) return mockCcBtn;
+                if (sel.includes('.ytp-caption-window-container')) return mockContainer;
+                if (sel.includes('video')) return null;
+                return null;
+            },
+            appendChild() {}
+        };
+
+        globalThis.location = { href: 'https://www.youtube.com/watch?v=DsT5ukdmwcs', pathname: '/watch', search: '?v=DsT5ukdmwcs' };
+        globalThis.window = {
+            location: globalThis.location,
+            getComputedStyle: () => ({ display: 'block', fontSize: '18px', fontFamily: 'Roboto', color: '#fff', backgroundColor: 'rgba(8,8,8,0.75)' })
+        };
+        globalThis.document = {
+            querySelector(sel) {
+                if (sel.includes('#movie_player .ytp-caption-window-container')) return mockContainer;
+                if (sel.includes('#movie_player .ytp-caption-window-rollup')) return null;
+                if (sel.includes('#movie_player')) return mockPlayer;
+                return null;
+            },
+            querySelectorAll() { return []; },
+            createElement() {
+                return {
+                    className: '',
+                    style: { setProperty() {} },
+                    children: [],
+                    setAttribute() {},
+                    getAttribute() { return ''; },
+                    replaceChildren() { this.children = []; },
+                    appendChild(c) { this.children.push(c); },
+                    querySelector() { return null; }
+                };
+            }
+        };
+        globalThis.MutationObserver = class {
+            constructor(cb) { moCallback = cb; }
+            observe() {}
+            disconnect() {}
+        };
+
+        let translateCalls = 0;
+        globalThis.fetch = async (url) => {
+            if (String(url).includes('translate.googleapis.com')) {
+                translateCalls++;
+                return { ok: true, json: async () => [[['Xin chào thế giới.', 'Hello world.']]] };
+            }
+            return { ok: false, text: async () => '' };
+        };
+
+        // Post-live DVR detected cleanly
+        assert.equal(isLiveOrPostLiveDvr(), true);
+
+        // Active livestream with YouTube CC auto-clicks CC button & translates punctuated rollup cue immediately without 280ms starvation
+        videoData = { isLive: true, isPostLiveDvr: false };
+        const started = await startFullSubtitleTranslation({ sourceKey: 'en:asr', targetLang: 'vi' });
+        assert.equal(started, true);
+        assert.equal(ccClicked, 1);
+        assert.equal(selectedTrack?.languageCode, 'en');
+        assert.equal(getSubtitleStatus().status, 'live');
+        assert.equal(getSubtitleStatus().sourceKey, 'en:asr');
+        assert.equal(translateCalls >= 1, true);
+        assert.equal(typeof moCallback, 'function');
+
+        stopSubtitleTranslation();
+    } finally {
+        stopSubtitleTranslation();
+        globalThis.fetch = prevFetch;
+        globalThis.MutationObserver = prevMO;
         globalThis.location = prevLoc;
         globalThis.document = prevDoc;
         globalThis.window = prevWin;

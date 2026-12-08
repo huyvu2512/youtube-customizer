@@ -61,6 +61,8 @@ import {
     resolveDefaultTargetLang,
     hasSubtitleSupport,
     getSubtitleCapabilityState,
+    getLiveSpeechCapability,
+    isLiveOrPostLiveDvr,
     getAvailableCaptionTracks,
     getLiveSpeechLanguageChoices,
     getSubtitleStatus,
@@ -74,7 +76,7 @@ import {
 } from '../subtitles/subtitleEngine.js';
 import { SUPPORTED_SUBTITLE_EXTENSIONS, decodeSubtitleBuffer } from '../subtitles/subtitleParser.js';
 import { isAiConfigured, testAiConnection } from '../subtitles/aiClient.js';
-import { trackFeatureEvent, detectBrowserPlatform } from '../analytics/firebaseClient.js';
+import { trackFeatureEvent, detectBrowserPlatform, resolveUserIdentity } from '../analytics/firebaseClient.js';
 
 const WEB_REPORT_API = 'https://youtube.huyvu2512.io.vn/api/report';
 
@@ -211,19 +213,30 @@ export function syncSubtitlesTabUI(targetPanel) {
         });
     }
 
-    // 1. Nạp danh sách phụ đề gốc (file phụ đề ngoài, track YouTube, hoặc danh sách Ngôn ngữ nói trực tiếp Chrome 135+)
+    // 1. Nạp danh sách phụ đề gốc (file ngoài, track YouTube, và trên Live/Post-Live cho phép chọn thêm Google Live Speech)
     const tracks = getAvailableCaptionTracks();
+    const isLiveContent = isLiveOrPostLiveDvr();
+    const canLiveSpeech = getLiveSpeechCapability().supported;
+    const showDualLiveSources = tracks.length > 0 && isLiveContent && canLiveSpeech;
     const sourceOptions = [];
     if (extFile) {
         sourceOptions.push({ key: extFile.key, label: `📄 ${extFile.name}` });
     }
     if (tracks.length > 0) {
         for (const tr of tracks) {
-            sourceOptions.push({ key: tr.key, label: tr.name });
+            sourceOptions.push({
+                key: tr.key,
+                label: showDualLiveSources ? `YouTube · ${tr.name}` : tr.name
+            });
+        }
+        if (showDualLiveSources) {
+            for (const sc of getLiveSpeechLanguageChoices()) {
+                sourceOptions.push({ key: sc.key, label: `Google · ${sc.label}` });
+            }
         }
     } else if (capState === 'speech') {
         for (const sc of getLiveSpeechLanguageChoices()) {
-            sourceOptions.push({ key: sc.key, label: `🎙️ ${sc.label}` });
+            sourceOptions.push({ key: sc.key, label: `Google · ${sc.label}` });
         }
     }
 
@@ -331,7 +344,10 @@ export function syncSubtitlesTabUI(targetPanel) {
             translateBtn.classList.add('is-error');
             translateBtn.textContent = t('sub_status_error');
         } else {
-            const baseBtnText = (capState === 'speech' && !isExtSelected) ? t('sub_btn_live_listen') : t('sub_btn_translate');
+            const isSpeechSelected = typeof selectedSubSourceKey === 'string' && selectedSubSourceKey.startsWith('speech:');
+            const baseBtnText = ((capState === 'speech' || isSpeechSelected) && !isExtSelected)
+                ? t('sub_btn_live_listen')
+                : t('sub_btn_translate');
             translateBtn.textContent = isAiConfigured(currentConfig)
                 ? `${baseBtnText} (AI)`
                 : baseBtnText;
@@ -1724,6 +1740,20 @@ let settingsMastheadObserver = null;
 let settingsMastheadTarget = null;
 let settingsRetryInterval = null;
 
+async function resolveSilentReportContact() {
+    try {
+        const identity = await resolveUserIdentity({ skipActiveFetch: false });
+        if (identity && !identity.is_guest) {
+            const name = String(identity.display_name || '').trim();
+            const handle = String(identity.username || '').trim();
+            if (name && handle) return `${name} (${handle})`;
+            if (name) return name;
+            if (handle) return handle;
+        }
+    } catch (e) {}
+    return t('report_guest_contact');
+}
+
 function buildGitHubIssueFallbackUrl(title, description, contact) {
     const bodyLines = [
         description || '(No details provided)',
@@ -1761,10 +1791,6 @@ function openReportModal() {
                     <label for="ytc-report-desc" id="ytc-lbl-report-desc"></label>
                     <textarea id="ytc-report-desc" rows="4" maxlength="4000"></textarea>
                 </div>
-                <div class="ytc-report-field">
-                    <label for="ytc-report-contact" id="ytc-lbl-report-contact"></label>
-                    <input type="text" id="ytc-report-contact" maxlength="120" autocomplete="off">
-                </div>
                 <div class="ytc-report-status" id="ytc-report-status"></div>
                 <div class="ytc-report-actions">
                     <button type="button" class="ytc-report-btn ytc-report-btn-primary" id="ytc-report-send"></button>
@@ -1800,12 +1826,10 @@ function openReportModal() {
         sendBtn?.addEventListener('click', async () => {
             const titleEl = backdrop.querySelector('#ytc-report-title');
             const descEl = backdrop.querySelector('#ytc-report-desc');
-            const contactEl = backdrop.querySelector('#ytc-report-contact');
             const statusEl = backdrop.querySelector('#ytc-report-status');
 
             const title = String(titleEl?.value || '').trim();
             const description = String(descEl?.value || '').trim();
-            const contact = String(contactEl?.value || '').trim();
 
             if (!title && !description) {
                 if (statusEl) {
@@ -1821,6 +1845,8 @@ function openReportModal() {
                 statusEl.className = 'ytc-report-status';
                 statusEl.textContent = '';
             }
+
+            const contact = await resolveSilentReportContact();
 
             try {
                 const res = await fetch(WEB_REPORT_API, {
@@ -1884,8 +1910,6 @@ function openReportModal() {
     setPh('#ytc-report-title', t('report_field_title_ph'));
     setTxt('#ytc-lbl-report-desc', t('report_field_desc'));
     setPh('#ytc-report-desc', t('report_field_desc_ph'));
-    setTxt('#ytc-lbl-report-contact', t('report_field_contact'));
-    setPh('#ytc-report-contact', t('report_field_contact_ph'));
     setTxt('#ytc-report-send', t('report_btn_send'));
     setTxt('#ytc-report-close', t('report_btn_close'));
 
