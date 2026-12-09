@@ -5,9 +5,9 @@
     </clipPath>
   </defs>
   <g clip-path="url(#ytc-sq)">
-    <rect x="2" y="2" width="60" height="60" fill="#f4f4f5"/>
+    <rect x="2" y="2" width="60" height="60" fill="#0f0f12"/>
     <polygon points="14,62 62,62 62,14" fill="#ff2e4c"/>
-    <path d="M26.5 21L43.5 32L26.5 43Z" fill="#09090b" stroke="#09090b" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M26.5 21L43.5 32L26.5 43Z" fill="#ffffff" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
   </g>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="16" fill="none" stroke="#09090b" stroke-opacity="0.16" stroke-width="1"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="16" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
 </svg>
