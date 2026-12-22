@@ -704,20 +704,40 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         userMaskPaths.push('config.appVersion', 'config.lastConfig');
     }
 
-    // Nếu người dùng mở cùng 1 tab YouTube qua mốc 00:00 rồi thao tác cài đặt -> tự cập nhật streak & DAU ngày mới
+    // Nếu người dùng mở cùng 1 tab YouTube qua mốc 00:00 rồi thao tác cài đặt -> cập nhật streak TRƯỚC khi tăng DAU
+    // để tránh cộng trùng 2 lần nếu commit batch bị lỗi hoặc có request song song.
     let crossedMidnightDau = false;
+    let streakPreCommitted = false;
+    const isGuest = uid.startsWith('guest_');
     try {
         const remoteRaw = await fetchDoc(cfg, 'users', uid, fetchImpl);
         const remoteUser = remoteRaw ? extractUserData(remoteRaw, uid) : null;
         if (remoteUser && remoteUser.lastActiveDate !== todayParts.day) {
-            crossedMidnightDau = true;
             const nextStreak = computeNextStreak(remoteUser, todayParts.day);
-            userPatch.streak = {
-                current: nextStreak.currentStreak,
-                best: nextStreak.bestStreak,
-                lastActiveDate: nextStreak.lastActiveDate
+            const preStreakPatch = {
+                streak: {
+                    current: nextStreak.currentStreak,
+                    best: nextStreak.bestStreak,
+                    lastActiveDate: nextStreak.lastActiveDate
+                },
+                profile: { lastActiveAt: vnTimeStr },
+                updatedAt: nowIso
             };
-            userMaskPaths.push('streak.current', 'streak.best', 'streak.lastActiveDate');
+            const preRes = await commitWrites(cfg, [{
+                currentDocument: { exists: true },
+                update: {
+                    name: getDocFullName(cfg, 'users', uid),
+                    fields: toFirestoreFields(preStreakPatch)
+                },
+                updateMask: {
+                    fieldPaths: ['streak.current', 'streak.best', 'streak.lastActiveDate', 'profile.lastActiveAt', 'updatedAt']
+                },
+                updateTransforms: [{ fieldPath: 'profile.lastSeenAt', setToServerValue: 'REQUEST_TIME' }]
+            }], fetchImpl);
+            if (preRes && !preRes.error) {
+                crossedMidnightDau = true;
+                streakPreCommitted = true;
+            }
         }
     } catch (e) {}
 
@@ -731,12 +751,18 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         updateTransforms: userTransforms
     });
 
-    const isGuest = uid.startsWith('guest_');
-    if (crossedMidnightDau) {
-        await upsertTrafficDaily(
+    if (crossedMidnightDau && streakPreCommitted) {
+        const dailyRollRes = await upsertTrafficDaily(
             cfg,
             todayParts,
             { isNewDauToday: true, isGuest, sessionDelta: 0, eventDelta: 0 },
+            fetchImpl
+        );
+        const todayActiveUsers = Number(dailyRollRes?.todayActiveUsers) || 1;
+        await upsertTrafficMonthlyLive(
+            cfg,
+            todayParts,
+            { isNewMauThisMonth: false, isGuest, todayActiveUsers, sessionDelta: 0, eventDelta: 0 },
             fetchImpl
         );
     }

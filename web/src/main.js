@@ -201,7 +201,8 @@ function renderStatsPage(snap) {
 
     const lbEl = document.getElementById('leaderboard-list');
     if (lbEl) {
-        const maxStreak = Math.max(1, ...leaderboard.map(r => Number(r.current_streak) || 0));
+        const getLbDays = (row) => Math.max(Number(row?.best_streak) || 0, Number(row?.current_streak) || 0);
+        const maxStreak = Math.max(1, ...leaderboard.map(getLbDays));
 
         const rowsHtml = [];
         for (let i = 0; i < 5; i++) {
@@ -215,7 +216,8 @@ function renderStatsPage(snap) {
                 const avatarHtml = row.avatar_url
                     ? `<img class="lb-avatar" src="${escapeHtml(row.avatar_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
                     : `<span class="rank-avatar-spacer" aria-hidden="true"></span>`;
-                const barPct = Math.max(10, Math.round(((Number(row.current_streak) || 1) / maxStreak) * 100));
+                const rowDays = getLbDays(row);
+                const barPct = Math.max(10, Math.round(((rowDays || 1) / maxStreak) * 100));
                 rowsHtml.push(`
                     <div class="rank-row">
                         <span class="rank-badge ${rank === 1 ? 'top1' : ''}">#${rank}</span>
@@ -225,7 +227,7 @@ function renderStatsPage(snap) {
                         </div>
                         <div class="rank-bar-track"><div class="rank-bar-fill" style="width:${barPct}%"></div></div>
                         <div class="rank-right">
-                            <div class="rank-streak tabular-nums">${escapeHtml(fmtNum(row.current_streak))} ${escapeHtml(t('days_unit'))}</div>
+                            <div class="rank-streak tabular-nums">${escapeHtml(fmtNum(rowDays))} ${escapeHtml(t('days_unit'))}</div>
                         </div>
                     </div>
                 `);

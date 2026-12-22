@@ -129,8 +129,8 @@ export async function getLeaderboardData(cfgInput = null, { limit = 5, fetchImpl
     const normalized = allUsers
         .filter(u => !u.hideOnLeaderboard)
         .sort((a, b) => {
-            if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
             if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
+            if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
             return b.totalSessions - a.totalSessions;
         })
         .slice(0, cappedLimit);
