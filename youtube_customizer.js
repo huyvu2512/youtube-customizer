@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         YouTube Customizer
+// @name:vi      YouTube Customizer
 // @namespace    http://tampermonkey.net/
 // @version      3.10.0
-// @description  YouTube Customizer v3.10.0 — Tự động ghi nhận phiên & chuỗi ngày hoạt động (Streak/DAU) khi mở YouTube xuyên qua 00:00.
+// @description  YouTube Customizer v3.10.0 — Customize YouTube UI, filter Shorts/ads, optimize playback, translate subtitles with AI, and control videos effortlessly.
+// @description:vi YouTube Customizer v3.10.0 — Tùy biến giao diện YouTube, lọc sạch nội dung, tối ưu hiệu năng, dịch phụ đề AI và điều khiển video thông minh.
 // @author       Huy Vũ
 // @license      GPL-3.0-only
 // @match        https://www.youtube.com/*

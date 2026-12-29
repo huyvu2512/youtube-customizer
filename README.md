@@ -4,9 +4,9 @@
 
 <h1>YouTube Customizer</h1>
 
-<p><b>Tùy biến giao diện YouTube, lọc sạch nội dung, tối ưu hiệu năng, dịch phụ đề AI và điều khiển video thông minh trong một Userscript gọn nhẹ.</b></p>
+<p><b>Customize the YouTube interface, clean up your feed, optimize playback performance, translate subtitles with AI, and control videos intelligently in one lightweight Userscript.</b></p>
 
-<p><a href="https://github.com/huyvu2512/youtube-customizer/blob/main/README.md">Tiếng Việt</a> · <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/README_EN.md">English</a></p>
+<p><a href="https://github.com/huyvu2512/youtube-customizer/blob/main/README.md">English</a> · <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/README_VI.md">Tiếng Việt</a></p>
 
 <p>
   <a href="https://www.tampermonkey.net/"><img src="https://img.shields.io/badge/Tampermonkey-Userscript-black" alt="Tampermonkey"></a>
@@ -24,7 +24,7 @@
   <img src="https://visitor-badge.laobi.icu/badge?page_id=huyvu2512.youtube-customizer&left_text=Visitors&left_color=6e7681&right_color=FF0000" alt="Visitors">
 </p>
 
-<p><a href="https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js">Cài Đặt Script</a> · <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/CHANGELOG.md">Lịch sử thay đổi</a> · <a href="https://github.com/huyvu2512/youtube-customizer/issues">Báo Lỗi</a> · <a href="https://github.com/huyvu2512/youtube-customizer/issues">Yêu Cầu Tính Năng</a></p>
+<p><a href="https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js">Install Script</a> · <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/huyvu2512/youtube-customizer/issues">Report Bug</a> · <a href="https://github.com/huyvu2512/youtube-customizer/issues">Request Feature</a></p>
 
 </div>
 
@@ -33,94 +33,94 @@
 <table align="center">
   <tr>
     <td align="center" valign="top" width="33%">
-      <img src="web/assets/preview.png" alt="Tab Giao diện" width="260" height="323"><br>
-      <sub><b>1. Giao diện</b> — Lưới 3–5 cột, Ambilight, Live Chat &amp; thông số</sub>
+      <img src="web/assets/preview-en.png" alt="Interface Tab" width="260" height="323"><br>
+      <sub><b>1. Interface</b> — 3–5 columns, Ambilight, Live Chat &amp; stats</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <img src="web/assets/preview1.png" alt="Tab Phụ đề" width="260" height="323"><br>
-      <sub><b>2. Phụ đề</b> — Dịch AI song ngữ, live giọng nói &amp; nạp file</sub>
+      <img src="web/assets/preview1-en.png" alt="Subtitles Tab" width="260" height="323"><br>
+      <sub><b>2. Subtitles</b> — AI translation, live speech &amp; external files</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <img src="web/assets/preview2.png" alt="Tab Lọc" width="260" height="323"><br>
-      <sub><b>3. Lọc</b> — Ẩn Shorts, Playables, Hội viên &amp; SponsorBlock</sub>
+      <img src="web/assets/preview2-en.png" alt="Filter Tab" width="260" height="323"><br>
+      <sub><b>3. Filter</b> — Shorts, Playables, Members, Mix &amp; SponsorBlock</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top" width="33%">
-      <img src="web/assets/preview3.png" alt="Tab Trình phát" width="260" height="323"><br>
-      <sub><b>4. Trình phát</b> — Watermark, thẻ kết thúc, chia đoạn &amp; Live</sub>
+      <img src="web/assets/preview3-en.png" alt="Player Tab" width="260" height="323"><br>
+      <sub><b>4. Player</b> — Endscreens, watermark, chapters &amp; Live DVR</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <img src="web/assets/preview4.png" alt="Tab Tối ưu" width="260" height="323"><br>
-      <sub><b>5. Tối ưu</b> — Độ phân giải, CPU Tamer, phím tắt &amp; AV1</sub>
+      <img src="web/assets/preview4-en.png" alt="Optimize Tab" width="260" height="323"><br>
+      <sub><b>5. Optimize</b> — Quality, CPU Tamer, keys &amp; AV1</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <img src="web/assets/preview5.png" alt="Tab Thông tin" width="260" height="323"><br>
-      <sub><b>6. Thông tin</b> — Báo lỗi GitHub, API Key AI &amp; cập nhật</sub>
+      <img src="web/assets/preview5-en.png" alt="About Tab" width="260" height="323"><br>
+      <sub><b>6. About</b> — GitHub bug report, AI API key &amp; updates</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## Giới thiệu
+## Introduction
 
-**YouTube Customizer** là tiện ích mở rộng dạng Userscript chạy trên nền Tampermonkey / Violentmonkey, được thiết kế nhằm mang lại trải nghiệm xem YouTube gọn gàng, mượt mà và trực quan hơn. Sản phẩm được thiết kế và phát triển bởi Huy Vũ (@huyvu2512) với mục tiêu nghiên cứu chuyên sâu về cơ chế can thiệp DOM (DOM Manipulation), tối ưu hóa hiệu năng render trình phát và điều khiển tương tác trên nền tảng YouTube.
+**YouTube Customizer** is a high-performance Userscript running on Tampermonkey / Violentmonkey, engineered to deliver a clean, distraction-free, and immersive YouTube viewing experience. Designed and developed by Huy Vũ (@huyvu2512), this project serves as an in-depth exploration of advanced DOM manipulation, video player rendering pipeline optimization, and fine-tuned browser event interactions on YouTube.
 
-Phiên bản **v3.10.0** tự động ghi nhận phiên ngày mới và cộng chuỗi ngày hoạt động (Streak/DAU) ngay cả khi người dùng mở cùng một tab YouTube xuyên qua mốc 00:00. Xem [CHANGELOG.md](CHANGELOG.md) để biết chi tiết.
-
----
-
-## Tính năng chính
-
-- **Ánh sáng phòng (Ambilight)** - Tạo ánh sáng nền theo khung hình trên trang xem video thông thường. Tính năng mặc định tắt và không áp dụng trên Shorts.
-- **Bảng cài đặt 5 tab** - Quản lý giao diện, bộ lọc, trình phát, tối ưu và thông tin; hỗ trợ chọn giao diện bằng tiếng Việt, tiếng Anh và các ngôn ngữ khác.
-- **Ngôn ngữ giao diện** - Có 20 ngôn ngữ và chế độ tự động.
-- **Tùy chỉnh lưới video** - Chọn 3, 4 hoặc 5 cột cho trang chủ và trang kênh.
-- **Lọc nội dung** - Có thể ẩn Shorts, Playables, video hội viên, bài đăng cộng đồng, chủ đề khám phá, Mix/playlist, sản phẩm gắn thẻ, kết quả tìm kiếm được tài trợ và bỏ qua tài trợ (SponsorBlock).
-- **Tùy chỉnh trình phát** - Có tùy chọn ẩn watermark, thẻ kết thúc và chú thích; đóng banner hoặc thông báo; tắt chia đoạn video; ẩn khung chat gốc và biểu tượng trong Live Chat.
-- **Công cụ phát trực tiếp** - Mở khóa tua Live DVR và đồng bộ về thời gian thực bằng Auto Live Sync.
-- **Live Chat Overlay** - Hiển thị tin nhắn dạng chạy ngang (Danmaku) hoặc trong khung nổi (Streamer), mặc định tự ẩn tin nhắn Nightbot và các chatbot tự động. Mặc định tắt.
-- **Ưu tiên độ phân giải** - Chọn Tự động, Cao nhất, 1440p, 1080p hoặc 720p. Chất lượng cuối cùng còn phụ thuộc video và khả năng phát của YouTube.
-- **Tùy chọn tối ưu** - Chế độ chỉ phát âm thanh hạ chất lượng xuống mức thấp nhất; các tùy chọn khác có thể giảm tải timer YouTube (CPU Tamer), chặn AV1, dọn DOM Live Chat hoặc đóng hộp thoại hỏi tiếp tục xem. Các tùy chọn này mặc định tắt.
-- **Thông số phát video** - Bảng cài đặt có thể hiển thị FPS, thời lượng buffer, độ trễ phản hồi HTTP tới YouTube và tốc độ tải ước tính.
-- **Phím tắt** - Khi bật, A/D tua lùi/tiến và S phát/tạm dừng khi con trỏ ở trên trình phát hoặc đang toàn màn hình; Numpad 4/6 tua 10 giây mỗi nhịp khi giữ phím, 5 phát/tạm dừng, 8/2 chỉnh âm lượng.
-- **Khóa thời gian đã phát** - Chuẩn hóa hiển thị thời gian đã xem trên video thường; không áp dụng cho livestream.
+Release **v3.10.0** automatically rolls over daily sessions and user activity streaks (Streak/DAU) even when keeping the same YouTube tab open past midnight. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ---
 
-## Công nghệ
+## Key Features
 
-| Thành phần | Công nghệ |
+- **Ambient lighting (Ambilight)** - Adds a frame-based glow on standard video watch pages. It is off by default and does not run on Shorts.
+- **Five-tab settings panel** - Settings for layout, filters, player, optimization, and project information, with a choice of interface language.
+- **Interface languages** - 20 languages plus automatic selection.
+- **Video grid** - Choose 3, 4, or 5 columns on Home and channel pages.
+- **Content filters** - Optional filters for Shorts, Playables, members-only videos, Community posts, Explore topics, Mixes/playlists, tagged products, sponsored search results, and SponsorBlock skipping.
+- **Player options** - Hide channel watermarks, end screens, and info cards; dismiss banners or interruption prompts; disable video chapters; hide native Live Chat and its emoji/stickers.
+- **Live playback tools** - Unlock Live DVR seeking and use Auto Live Sync to return toward the live edge.
+- **Live Chat overlay** - Show chat as Danmaku or in a floating Streamer box, automatically filtering Nightbot and common chat bots by default. The overlay is off by default.
+- **Video quality preference** - Choose Auto, Maximum, 1440p, 1080p, or 720p. The available result still depends on each video and YouTube playback support.
+- **Optional optimization controls** - Audio-only mode lowers playback quality to the lowest level; other controls tame YouTube timer load (CPU Tamer), block AV1, clean up Live Chat DOM, or dismiss the continue-watching prompt. These controls are off by default.
+- **Playback statistics** - The settings panel can show video FPS, buffered seconds, HTTP response latency to YouTube, and estimated download speed.
+- **Keyboard shortcuts** - When enabled, A/D seek and S toggles playback while the pointer is over the player or in fullscreen; holding Numpad 4/6 seeks in 10-second steps, 5 toggles playback, and 8/2 adjust volume.
+- **Elapsed-time display** - Normalizes elapsed-time display on standard videos and leaves live streams alone.
+
+---
+
+## Technology Stack
+
+| Component | Technology |
 | :--- | :--- |
-| Nền tảng | Userscript (Tampermonkey, Violentmonkey) |
-| Ngôn ngữ | Vanilla JavaScript (ES6+, IIFE Bundle) |
-| Kiểu dáng | Vanilla CSS3 |
-| Đóng gói & Xây dựng | Node.js, esbuild |
-| Xử lý DOM | Trusted Types và các hàm hỗ trợ chèn nội dung an toàn |
-| Trình duyệt hỗ trợ | Các trình duyệt có hỗ trợ Tampermonkey hoặc userscript manager tương thích |
+| Platform | Userscript (Tampermonkey, Violentmonkey) |
+| Language | Vanilla JavaScript (ES6+, IIFE Bundle) |
+| Styling | Vanilla CSS3 |
+| Packaging & Build | Node.js, esbuild |
+| DOM Handling | Trusted Types and helpers for safe content insertion |
+| Supported Browsers | Browsers that support a compatible userscript manager |
 
 ---
 
-## Cấu trúc thư mục
+## Directory Structure
 
-`src` chứa mã nguồn được chia theo chức năng. `youtube_customizer.js` là bundle tạo bởi lệnh build.
+Source modules live in `src/`; `youtube_customizer.js` is the generated distribution bundle.
 
 ```text
  youtube-customizer/
  ├── CHANGELOG.md
  ├── scripts/build.js
- ├── web/                      # Trang web giới thiệu, API (/api) & ảnh minh họa (web/assets/)
+ ├── web/                      # Website, API endpoints (/api) & preview assets (web/assets/)
  ├── src/
- │   ├── chat.js              # Xuất các module chat
- │   ├── features.js          # Xuất các module tính năng và trình phát
- │   ├── ui.js                # Xuất các module giao diện
- │   ├── chat/                 # Live Chat Overlay
- │   ├── core/                 # Cấu hình, hằng số, đa ngôn ngữ và tiện ích
- │   ├── features/             # Bộ lọc, lưới video và quản lý chất lượng
- │   ├── optimization/         # Chế độ âm thanh, codec, chat GC và tự dừng
- │   ├── player/               # Ambilight và điều khiển trình phát
- │   ├── ui/                   # Bảng cài đặt và đo thông số
+ │   ├── chat.js              # Chat module exports
+ │   ├── features.js          # Feature/player module exports
+ │   ├── ui.js                # UI module exports
+ │   ├── chat/                 # Live Chat overlay
+ │   ├── core/                 # Config, constants, localization, utilities
+ │   ├── features/             # Filters, video grid, quality manager
+ │   ├── optimization/         # Audio mode, codec, chat cleanup, auto-pause
+ │   ├── player/               # Ambilight and player controls
+ │   ├── ui/                   # Settings panel and performance display
  │   ├── index.js
  │   └── styles.css
  ├── package.json
@@ -132,94 +132,94 @@ Phiên bản **v3.10.0** tự động ghi nhận phiên ngày mới và cộng c
  └── LICENSE
 ```
 
-### Đóng gói mã nguồn (Dành cho lập trình viên)
+### Building from Source (For Developers)
 
-- Cài đặt thư viện: `npm install`
-- Build bundle: `npm run build`
-- Theo dõi và build khi source thay đổi: `npm run dev`
+- Install dependencies: `npm install`
+- Build the bundle: `npm run build`
+- Watch source files and rebuild: `npm run dev`
 
 ---
 
-## Điều khiển video bằng bàn phím
+## Keyboard Controls
 
-| Phím | Chức năng | Điều kiện kích hoạt |
+| Key | Action | Active Scope |
 | :--- | :--- | :--- |
-| **A / D** | Tua lùi / Tua tiến 10 giây | Chuột nằm trong player hoặc chế độ Fullscreen |
-| **S** | Tạm dừng / Phát tiếp video | Chuột nằm trong player hoặc chế độ Fullscreen |
-| **Numpad 4 / 6** | Tua lùi / Tua tiến 10 giây | Toàn cục (khi player đang hoạt động) |
-| **Numpad 5** | Tạm dừng / Phát tiếp video | Toàn cục (khi player đang hoạt động) |
-| **Numpad 8 / 2** | Tăng / Giảm âm lượng 5% | Toàn cục (hỗ trợ nhấn giữ phím) |
-| **Numpad 1, 3, 7, 9** | Vô hiệu hóa (chống nhảy % video) | Toàn cục |
+| **A / D** | Rewind / Fast-forward 10s | Cursor inside player or Fullscreen mode |
+| **S** | Pause / Resume playback | Cursor inside player or Fullscreen mode |
+| **Numpad 4 / 6** | Rewind / Fast-forward 10s | Global (while player is active) |
+| **Numpad 5** | Pause / Resume playback | Global (while player is active) |
+| **Numpad 8 / 2** | Volume Up / Down (5%) | Global (supports key hold) |
+| **Numpad 1, 3, 7, 9** | Suppressed (prevents % jump) | Global |
 
-- **Tương thích bộ gõ tiếng Việt:** Phím A/S/D bắt mã phím vật lý `e.code` (`KeyA`, `KeyS`, `KeyD`), hoàn toàn không bị ảnh hưởng bởi Unikey / EVKey.
-- **Chống gõ nhầm:** Tự động vô hiệu hóa phím tắt khi người dùng đang nhập văn bản trong ô tìm kiếm, viết bình luận hoặc khung chat trực tiếp.
-
----
-
-## Hướng dẫn cài đặt Userscript
-
-### Bước 1: Cài đặt tiện ích Tampermonkey
-
-Cài đặt Tampermonkey từ cửa hàng tiện ích của trình duyệt:
-
-[![Tải Tampermonkey](https://img.shields.io/badge/TẢI%20TIỆN%20ÍCH-TAMPERMONKEY-black?style=for-the-badge)](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo)
-
-> Dùng trình duyệt có hỗ trợ Tampermonkey hoặc userscript manager tương thích.
+- **IME-Safe Detection:** Keys A/S/D bind directly to physical `e.code` (`KeyA`, `KeyS`, `KeyD`), completely unaffected by accented language input engines (Vietnamese IME, Japanese IME, etc.).
+- **Smart Focus Protection:** Hotkeys are automatically disabled when the cursor is focused inside search inputs, comment boxes, or live chat text fields.
 
 ---
 
-### Bước 2: Bật "Cho phép tập lệnh của người dùng" (Bắt buộc trên Chrome / Chromium)
+## Installation Guide
 
-Trên các trình duyệt nhân Chromium phiên bản mới chạy chuẩn Manifest V3, bạn **bắt buộc** phải kích hoạt quyền chạy Userscript cho Tampermonkey:
+### Step 1: Install Tampermonkey Extension
 
-[![Bật Tập Lệnh Người Dùng](https://img.shields.io/badge/BẬT%20TẬP%20LỆNH-NGƯỜI%20DÙNG-1a73e8?style=for-the-badge)](chrome://extensions/?id=dhdgffkkebhmkfjojejmpbldmpobfkfo)
+Install Tampermonkey from your browser’s extension store:
 
-1. Nhấp vào nút trên hoặc sao chép đường dẫn sau dán vào thanh địa chỉ trình duyệt:
+[![Download Tampermonkey](https://img.shields.io/badge/DOWNLOAD-TAMPERMONKEY-black?style=for-the-badge)](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo)
+
+> Use a browser that supports Tampermonkey or another compatible userscript manager.
+
+---
+
+### Step 2: Enable "Allow User Scripts" (Required on Chrome / Chromium)
+
+On recent Chromium-based browsers running Manifest V3, you **must enable user scripts execution permission** for Tampermonkey:
+
+[![Enable User Scripts](https://img.shields.io/badge/ENABLE-USER%20SCRIPTS-1a73e8?style=for-the-badge)](chrome://extensions/?id=dhdgffkkebhmkfjojejmpbldmpobfkfo)
+
+1. Open the following URL in your browser address bar:
    ```text
    chrome://extensions/?id=dhdgffkkebhmkfjojejmpbldmpobfkfo
    ```
-2. Tìm và gạt bật công tắc: **"Cho phép tập lệnh của người dùng"** (*"Allow user scripts"*).
+2. Locate and toggle ON: **"Allow user scripts"**.
 
 ---
 
-### Bước 3: Cài đặt YouTube Customizer
+### Step 3: Install YouTube Customizer
 
-#### Cách 1: Cài đặt trực tiếp từ GitHub (Khuyên dùng)
+#### Method 1: One-Click Installation (Recommended)
 
-[![Cài đặt Script](https://img.shields.io/badge/CÀI%20ĐẶT-SCRIPT-2ea44f?style=for-the-badge)](https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js)
+[![Install Script](https://img.shields.io/badge/INSTALL-SCRIPT-2ea44f?style=for-the-badge)](https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js)
 
-1. Nhấp vào nút **CÀI ĐẶT SCRIPT** ở trên (hoặc mở [liên kết tệp script trực tiếp](https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js)).
-2. Tiện ích Tampermonkey sẽ tự động mở giao diện cài đặt, chọn **Install** (hoặc **Update** nếu đã cài bản cũ).
-3. Mở YouTube hoặc tải lại trang (`F5`) để bắt đầu sử dụng.
+1. Click the **INSTALL SCRIPT** button above (or open the [direct script link](https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js)).
+2. Tampermonkey will open the installation window; click **Install** (or **Update**).
+3. Open YouTube or refresh any active tab (`F5`) to enjoy!
 
-#### Cách 2: Cài đặt thủ công bằng mã nguồn cục bộ
+#### Method 2: Manual Installation via Source Code
 
-1. Mở bảng điều khiển Tampermonkey trên trình duyệt, chọn **Tạo script mới** (`+`).
-2. Xóa toàn bộ nội dung mẫu có sẵn.
-3. Mở tệp [`tampermonkey.user.js`](./tampermonkey.user.js), xóa dòng `@require ...`.
-4. Sao chép toàn bộ nội dung từ tệp [`youtube_customizer.js`](./youtube_customizer.js) và dán tiếp nối vào bên dưới phần header metadata.
-5. Nhấn tổ hợp phím `Ctrl + S` để lưu, sau đó tải lại YouTube.
+1. Open Tampermonkey Dashboard, click **Create a new script** (`+`).
+2. Clear the default template content.
+3. Open [`tampermonkey.user.js`](./tampermonkey.user.js), remove the `@require ...` line.
+4. Copy the entire contents of [`youtube_customizer.js`](./youtube_customizer.js) and paste directly below the metadata header.
+5. Press `Ctrl + S` to save, then reload YouTube.
 
 ---
 
-## Tài liệu
+## Documentation
 
-| Tài liệu | Nội dung |
+| Document | Description |
 | :--- | :--- |
-| [CHANGELOG.md](./CHANGELOG.md) | Lịch sử thay đổi theo phiên bản |
-| [SECURITY.md](./SECURITY.md) | Chính sách bảo mật cho Userscript, an toàn dữ liệu và quy trình báo lỗi |
-| [LICENSE](./LICENSE) | Giấy phép mã nguồn mở GNU GPL v3.0 |
+| [CHANGELOG.md](./CHANGELOG.md) | Version-by-version change history |
+| [SECURITY.md](./SECURITY.md) | Security policy, DOM data privacy, and vulnerability disclosure |
+| [LICENSE](./LICENSE) | GNU General Public License v3.0 (GPL-3.0) |
 
 ---
 
-## Tuyên bố miễn trừ trách nhiệm
+## Disclaimer
 
-Dự án này là một Userscript được phát triển hoàn toàn vì mục đích học tập, nghiên cứu về cơ chế can thiệp DOM và tối ưu hóa trải nghiệm người dùng cá nhân trên trình duyệt mang tính chất phi thương mại. Dự án không liên kết, không được tài trợ và không đại diện cho Google LLC hoặc YouTube. Tên gọi, logo "YouTube" và các nhãn hiệu liên quan thuộc quyền sở hữu của Google LLC.
+This project is an open-source Userscript created solely for educational and research purposes into client-side DOM manipulation, web performance optimization, and personalized browsing experience. It is not affiliated with, sponsored by, or endorsed by Google LLC or YouTube. "YouTube" and its associated logos and trademarks are the property of Google LLC.
 
-Người sử dụng chịu trách nhiệm về việc cài đặt và sử dụng Userscript trên trình duyệt của mình. Tác giả hoàn toàn không chịu bất kỳ trách nhiệm nào liên quan đến việc sử dụng sai mục đích.
+Users assume full responsibility for installing and using this script in their browser. The author assumes no liability for unintended or improper usage.
 
 ---
 
-## Giấy phép
+## License
 
-Mã nguồn được phát hành theo giấy phép [GNU General Public License v3.0 (GPL-3.0)](./LICENSE).
+Released under the [GNU General Public License v3.0 (GPL-3.0)](./LICENSE).
