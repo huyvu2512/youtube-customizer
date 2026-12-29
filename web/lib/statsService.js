@@ -192,7 +192,7 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
         fetchDoc(cfg, 'traffic_daily', meta.day, fetchImpl),
         queryDocs(cfg, {
             from: [{ collectionId: 'traffic_daily' }],
-            orderBy: [{ field: { fieldPath: 'day' }, direction: 'ASCENDING' }],
+            orderBy: [{ field: { fieldPath: 'day' }, direction: 'DESCENDING' }],
             limit: 35
         }, fetchImpl),
         queryDocs(cfg, {
@@ -202,6 +202,7 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
         }, fetchImpl)
     ]);
 
+    const sortedDaily = dailyDocs.slice().sort((a, b) => String(a.day).localeCompare(String(b.day)));
     const sortedMonthly = monthlyDocs.slice().sort((a, b) => String(a.month).localeCompare(String(b.month)));
     const currentMonthDoc = sortedMonthly.find(m => m.month === meta.month) || null;
     const yearMonths = sortedMonthly.filter(m => Number(m.year) === meta.year);
@@ -253,7 +254,7 @@ export async function getTrafficData(cfgInput = null, { nowMs = Date.now(), fetc
             months_recorded: yearMonths.length,
             peak_dau: peakMonthDau
         },
-        daily: dailyDocs.map(d => ({
+        daily: sortedDaily.map(d => ({
             day: d.day,
             month: d.month,
             active_users: Number(d.activeUsers ?? d.active_users) || 0,
@@ -309,6 +310,7 @@ export async function getRecentLogsData(cfgInput = null, { limit = 60, eventType
     const cfg = resolveEnvFirebaseConfig(cfgInput);
     const rawDocs = await queryDocs(cfg, {
         from: [{ collectionId: 'feature_logs' }],
+        orderBy: [{ field: { fieldPath: 'logDate' }, direction: 'DESCENDING' }],
         limit: 200
     }, fetchImpl);
 
@@ -349,7 +351,7 @@ export async function getFullStatsSnapshot(cfgInput = null, { nowMs = Date.now()
     const [traffic, lbRes, logsRes] = await Promise.all([
         getTrafficData(cfg, { nowMs, fetchImpl }),
         getLeaderboardData(cfg, { limit: 10, fetchImpl }),
-        getRecentLogsData(cfg, { limit: 50, fetchImpl })
+        getRecentLogsData(cfg, { limit: 100, fetchImpl })
     ]);
 
     const userProfileByAlias = new Map();

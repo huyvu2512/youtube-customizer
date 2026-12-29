@@ -455,9 +455,10 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
 
         const isGuest = Boolean(user.isGuest ?? user.is_guest ?? uid.startsWith('guest_'));
         const prevDate = remoteUser?.lastActiveDate || null;
-        const isNewDauToday = prevDate !== todayParts.day && payload?.seen_dau_day !== todayParts.day;
+        // Chỉ dựa vào dữ liệu server (lastActiveDate), không tin seen_dau_day/seen_mau_month từ đồng hồ máy khách
+        const isNewDauToday = prevDate !== todayParts.day;
         const remoteMonth = typeof prevDate === 'string' ? prevDate.slice(0, 7) : '';
-        const isNewMauThisMonth = remoteMonth !== todayParts.month && payload?.seen_mau_month !== todayParts.month;
+        const isNewMauThisMonth = remoteMonth !== todayParts.month;
 
         const nestedDoc = buildNestedUserPayload({
             uid,
@@ -798,7 +799,7 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         const isGuest = uid.startsWith('guest_');
         for (const [dayStr, count] of countsByDay.entries()) {
             const parts = getVietnamDateMeta(Date.parse(`${dayStr}T12:00:00+07:00`) || nowMs);
-            await upsertTrafficDaily(
+            const dailyFallbackRes = await upsertTrafficDaily(
                 cfg,
                 { ...parts, day: dayStr },
                 { isNewDauToday: false, isGuest, sessionDelta: 0, eventDelta: count },
@@ -807,7 +808,7 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
             await upsertTrafficMonthlyLive(
                 cfg,
                 { ...parts, day: dayStr },
-                { isNewMauThisMonth: false, isGuest, todayActiveUsers: 1, sessionDelta: 0, eventDelta: count },
+                { isNewMauThisMonth: false, isGuest, todayActiveUsers: Number(dailyFallbackRes?.todayActiveUsers) || 0, sessionDelta: 0, eventDelta: count },
                 fetchImpl
             );
         }
