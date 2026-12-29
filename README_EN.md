@@ -2,25 +2,29 @@
 
 <img src="web/assets/logo.png" alt="YouTube Customizer" width="88" height="88">
 
-# YouTube Customizer
+<h1>YouTube Customizer</h1>
 
-**Customize the YouTube interface, clean up your feed, optimize playback performance, translate subtitles with AI, and control videos intelligently in one lightweight Userscript.**
+<p><b>Customize the YouTube interface, clean up your feed, optimize playback performance, translate subtitles with AI, and control videos intelligently in one lightweight Userscript.</b></p>
 
-[Tiếng Việt](README.md) · [English](README_EN.md)
+<p><a href="https://github.com/huyvu2512/youtube-customizer/blob/main/README.md">Tiếng Việt</a> · <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/README_EN.md">English</a></p>
 
-[![Tampermonkey](https://img.shields.io/badge/Tampermonkey-Userscript-black)](https://www.tampermonkey.net/)
-[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![CSS3](https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6)](https://www.w3.org/Style/CSS/)
-[![Version](https://img.shields.io/badge/Version-3.10.0-red)](https://github.com/huyvu2512/youtube-customizer)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
+<p>
+  <a href="https://www.tampermonkey.net/"><img src="https://img.shields.io/badge/Tampermonkey-Userscript-black" alt="Tampermonkey"></a>
+  <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript"><img src="https://img.shields.io/badge/JavaScript-ES6+-F7DF1E" alt="JavaScript"></a>
+  <a href="https://www.w3.org/Style/CSS/"><img src="https://img.shields.io/badge/CSS3-Vanilla%20Dark-1572B6" alt="CSS3"></a>
+  <a href="https://github.com/huyvu2512/youtube-customizer"><img src="https://img.shields.io/badge/Version-3.10.0-red" alt="Version"></a>
+  <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a>
+</p>
 
-[![Stars](https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00)](https://github.com/huyvu2512/youtube-customizer/stargazers)
-[![Forks](https://img.shields.io/github/forks/huyvu2512/youtube-customizer?style=flat-square&label=Forks&color=6e7681)](https://github.com/huyvu2512/youtube-customizer/forks)
-[![Issues](https://img.shields.io/github/issues/huyvu2512/youtube-customizer?style=flat-square&label=Issues&color=f85149)](https://github.com/huyvu2512/youtube-customizer/issues)
-[![Last Commit](https://img.shields.io/github/last-commit/huyvu2512/youtube-customizer?style=flat-square&label=Last%20Commit&color=3fb950)](https://github.com/huyvu2512/youtube-customizer/commits/main)
-![Visitors](https://visitor-badge.laobi.icu/badge?page_id=huyvu2512.youtube-customizer&left_text=Visitors&left_color=6e7681&right_color=FF0000)
+<p>
+  <a href="https://github.com/huyvu2512/youtube-customizer/stargazers"><img src="https://img.shields.io/github/stars/huyvu2512/youtube-customizer?style=flat-square&label=Stars&color=FFCC00" alt="Stars"></a>
+  <a href="https://github.com/huyvu2512/youtube-customizer/forks"><img src="https://img.shields.io/github/forks/huyvu2512/youtube-customizer?style=flat-square&label=Forks&color=6e7681" alt="Forks"></a>
+  <a href="https://github.com/huyvu2512/youtube-customizer/issues"><img src="https://img.shields.io/github/issues/huyvu2512/youtube-customizer?style=flat-square&label=Issues&color=f85149" alt="Issues"></a>
+  <a href="https://github.com/huyvu2512/youtube-customizer/commits/main"><img src="https://img.shields.io/github/last-commit/huyvu2512/youtube-customizer?style=flat-square&label=Last%20Commit&color=3fb950" alt="Last Commit"></a>
+  <img src="https://visitor-badge.laobi.icu/badge?page_id=huyvu2512.youtube-customizer&left_text=Visitors&left_color=6e7681&right_color=FF0000" alt="Visitors">
+</p>
 
-[Install Script](https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js) · [Changelog](CHANGELOG.md) · [Report Bug](https://github.com/huyvu2512/youtube-customizer/issues) · [Request Feature](https://github.com/huyvu2512/youtube-customizer/issues)
+<p><a href="https://raw.githubusercontent.com/huyvu2512/youtube-customizer/main/tampermonkey.user.js">Install Script</a> · <a href="https://github.com/huyvu2512/youtube-customizer/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/huyvu2512/youtube-customizer/issues">Report Bug</a> · <a href="https://github.com/huyvu2512/youtube-customizer/issues">Request Feature</a></p>
 
 </div>
 
