@@ -123,6 +123,7 @@ async function upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, ses
     const docName = getDocFullName(cfg, 'traffic_daily', todayParts.day);
 
     if (!existing) {
+        const activeDelta = isNewDauToday ? 1 : 0;
         const res = await commitWrites(cfg, [{
             currentDocument: { exists: false },
             update: {
@@ -132,9 +133,9 @@ async function upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, ses
                     month: todayParts.month,
                     year: todayParts.year,
                     monthIndex: todayParts.monthIndex,
-                    activeUsers: 1,
-                    guestUsers: isGuest ? 1 : 0,
-                    loggedUsers: isGuest ? 0 : 1,
+                    activeUsers: activeDelta,
+                    guestUsers: isNewDauToday && isGuest ? 1 : 0,
+                    loggedUsers: isNewDauToday && !isGuest ? 1 : 0,
                     sessions: sessionDelta,
                     eventsCount: eventDelta
                 })
@@ -142,7 +143,7 @@ async function upsertTrafficDaily(cfg, todayParts, { isNewDauToday, isGuest, ses
             updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }]
         }], fetchImpl);
         if (res && !res.error) {
-            return { res, todayActiveUsers: 1 };
+            return { res, todayActiveUsers: activeDelta };
         }
     }
 
@@ -647,10 +648,9 @@ export async function collectTelemetryPayload(payload, cfgInput = null, { nowMs 
         if (!featKey || !VALID_FEATURE_KEYS.has(featKey)) continue;
         if (evType === 'toggle_on' || evType === 'toggle_off') toggleDelta++;
 
-        const rawDate = String(rawEv?.logDate ?? rawEv?.log_date ?? '');
-        const logDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayParts.day;
-        const rawSlot = rawEv?.daySlot ?? rawEv?.day_slot;
-        const daySlot = Number.isInteger(rawSlot) && rawSlot >= 0 && rawSlot <= 6 ? rawSlot : todayParts.daySlot;
+        // Luôn dùng ngày/slot theo giờ VN trên server, không tin đồng hồ/múi giờ máy khách
+        const logDate = todayParts.day;
+        const daySlot = todayParts.daySlot;
 
         countsByDay.set(logDate, (countsByDay.get(logDate) || 0) + 1);
         const logMonth = logDate.slice(0, 7);

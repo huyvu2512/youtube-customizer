@@ -86,16 +86,20 @@ export function renderTrafficChart(container, rows, mode, t, fmtNum = (n) => Str
     let barsSvg = '';
     const labelStride = Math.max(1, Math.ceil(series.length / 8));
 
+    const lastIdx = series.length - 1;
     series.forEach((pt, idx) => {
         const cx = padL + idx * step + step / 2;
         const barH = pt.users > 0 ? Math.max(4, (pt.users / yMax) * chartH) : 2;
         const barY = padT + chartH - barH;
+        const isRegularTick = idx % labelStride === 0;
+        const tooCloseToLast = idx !== lastIdx && (lastIdx - idx) < Math.max(1, Math.ceil(labelStride * 0.6));
+        const showLabel = idx === lastIdx || (isRegularTick && !tooCloseToLast);
 
         barsSvg += `
             <g class="chart-col" data-idx="${idx}">
                 <rect x="${(cx - step / 2).toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${chartH}" fill="transparent" />
                 <rect x="${(cx - barW / 2).toFixed(1)}" y="${barY.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="4" class="chart-bar" />
-                ${idx % labelStride === 0 || idx === series.length - 1
+                ${showLabel
                     ? `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" class="chart-axis">${escapeXml(pt.label)}</text>`
                     : ''}
             </g>
