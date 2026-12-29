@@ -1,5 +1,6 @@
-## v3.10.0 — 09/12/2026 00:30
+## v3.10.0 — 29/12/2026 22:09
 
+- **[d543f57](https://github.com/huyvu2512/youtube-customizer/commit/d543f57efee9c6ce178781d26aecdde4c997da1a)** Chuyển phần đầu README sang HTML chuẩn để hiển thị đẹp trên Greasy Fork.
 - **[a948a2b](https://github.com/huyvu2512/youtube-customizer/commit/a948a2b1a0c067c1fded7b0a7c45213c7c1bc344)** So khớp ngày phiên theo `batch.logDate` tránh rò request khi chạy test.
 - **[816bd03](https://github.com/huyvu2512/youtube-customizer/commit/816bd0303ab9e18a0572f89669fe24540c04f024)** Tự động đồng bộ phiên ngày mới khi dùng YouTube xuyên qua mốc 00:00.
 
